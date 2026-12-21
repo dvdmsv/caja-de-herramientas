@@ -15,6 +15,8 @@ pide («facturas, balances»). Pero convertir a lo bruto estropea datos: un cód
 postal «08001» se convertiría en 8001 y un DNI perdería su forma. Por eso sólo se
 convierte lo que **no puede ser otra cosa que un importe**: hace falta una coma
 decimal o puntos de millar bien puestos. Un número a secas se queda como texto.
+También se conserva literalmente un importe que Excel redondearía por superar
+su precisión o su intervalo de valores.
 """
 import csv
 import io
@@ -48,12 +50,16 @@ _IMPORTE = re.compile(r"""
 # las dos lecturas son defendibles, y por eso ninguna puede hacerse en silencio.
 _PORCENTAJE = re.compile(r'%')
 
+MAXIMO_CIFRAS_EXCEL = 15
+MINIMO_POSITIVO_EXCEL = 2.2250738585072014e-308
+MAXIMO_EXCEL = 9.99999999999999e307
+
 # Lo que Excel no admite en el nombre de una hoja, más su tope de 31 caracteres.
 _PROHIBIDOS_EN_HOJA = re.compile(r'[\[\]:*?/\\]')
 MAXIMO_NOMBRE_HOJA = 31
 
 
-def a_numero(texto: str):
+def a_numero(texto: str | None) -> float | None:
     """El valor de una celda si es un importe, o `None` si hay que dejarla como texto.
 
     Deliberadamente estrecho: «08001», «2026», «12345678» y «45 %» devuelven
@@ -75,7 +81,13 @@ def a_numero(texto: str):
     if bool(encontrado.group('abre')) != bool(encontrado.group('cierra')):
         return None
 
-    valor = float(encontrado.group('numero').replace('.', '').replace(',', '.'))
+    cantidad = suelto.replace('.', '').replace(',', '.')
+    cifras = cantidad.replace('.', '').strip('0')
+    if len(cifras) > MAXIMO_CIFRAS_EXCEL:
+        return None
+    valor = float(cantidad)
+    if cifras and not MINIMO_POSITIVO_EXCEL <= valor <= MAXIMO_EXCEL:
+        return None
     if encontrado.group('abre') or encontrado.group('signo') == '-':
         valor = -valor
     return valor
@@ -105,13 +117,24 @@ def a_xlsx(tablas: list, destino: str) -> None:
     en cada una cabe igual.
     """
     from openpyxl import Workbook
+    from openpyxl.cell import WriteOnlyCell
 
     libro = Workbook(write_only=True)
     usados: set[str] = set()
     for nombre, filas in tablas:
         hoja = libro.create_sheet(_nombre_de_hoja(nombre, usados))
         for fila in filas:
-            hoja.append([_valor(celda) for celda in fila])
+            valores = []
+            for celda in fila:
+                valor = _valor(celda)
+                if isinstance(valor, str):
+                    # El texto viene del PDF, incluidas las celdas que empiezan por «=».
+                    texto = WriteOnlyCell(hoja, value=valor)
+                    texto.data_type = 's'
+                    valores.append(texto)
+                else:
+                    valores.append(valor)
+            hoja.append(valores)
     libro.save(destino)
 
 

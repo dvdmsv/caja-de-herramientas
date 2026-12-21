@@ -1,0 +1,37 @@
+[
+  {
+    "opciones": { "tipo": "wifi", "red": "Casa; 1\"", "seguridad": "WPA", "clave": "a:b,c\\", "oculta": true },
+    "contenido": "WIFI:S:Casa\\; 1\\\";T:WPA;P:a\\:b\\,c\\\\;H:true;;",
+    "clase": "wifi"
+  },
+  {
+    "opciones": { "tipo": "wifi", "red": "Invitados", "seguridad": "nopass", "clave": "ignorar", "oculta": false },
+    "contenido": "WIFI:S:Invitados;T:nopass;;",
+    "clase": "wifi"
+  },
+  {
+    "opciones": { "tipo": "contacto", "nombre": "Ana; Pérez", "organizacion": "Estudio, S. L.\nMadrid", "web": "https://ejemplo.es/ruta;a?b=c,d" },
+    "contenido": "BEGIN:VCARD\nVERSION:3.0\nFN:Ana\\; Pérez\nN:Ana\\; Pérez;;;;\nORG:Estudio\\, S. L.\\nMadrid\nURL:https://ejemplo.es/ruta;a?b=c,d\nEND:VCARD",
+    "clase": "contacto"
+  },
+  {
+    "opciones": { "tipo": "correo", "correo": "ana@ejemplo.es" },
+    "contenido": "mailto:ana@ejemplo.es",
+    "clase": "correo"
+  },
+  {
+    "opciones": { "tipo": "correo", "correo": "ana@ejemplo.es", "asunto": "¡Hola! (Ana)", "mensaje": "Línea\r\n2 & más" },
+    "contenido": "mailto:ana@ejemplo.es?subject=%C2%A1Hola%21%20%28Ana%29&body=L%C3%ADnea%0A2%20%26%20m%C3%A1s",
+    "clase": "correo"
+  },
+  {
+    "opciones": { "tipo": "telefono", "telefono": " +34 600 123 456 " },
+    "contenido": "tel:+34 600 123 456",
+    "clase": "telefono"
+  },
+  {
+    "opciones": { "tipo": "texto", "texto": " Café y té ☕\r\nLínea dos " },
+    "contenido": "Café y té ☕\nLínea dos",
+    "clase": "texto"
+  }
+]

@@ -4,7 +4,7 @@
 //!
 //! No son varias copias de la aplicación a propósito: cada copia arrancaría su
 //! propio backend (~100 MB y dos segundos más), y la que arrancase después
-//! borraría al empezar las sesiones de la otra (`borrar_sesiones_anteriores` en
+//! trataría las sesiones de la otra como anteriores (`preparar_sesiones_anteriores` en
 //! `backend/escritorio.py`). Aquí cada ventana es una página más contra el mismo
 //! `127.0.0.1:<puerto>`, y cada una lleva su propia sesión (`SessionService` usa
 //! `sessionStorage` dentro de la aplicación).

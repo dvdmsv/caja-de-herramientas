@@ -16,6 +16,8 @@ x-backend: &backend
   restart: unless-stopped
   build:
     context: ./backend
+    args:
+      CAJA_REVISION: ${CAJA_REVISION:-}
   image: merge-pdf-backend
   volumes:
     - ./backend/uploads:/app/uploads
@@ -126,6 +128,10 @@ services:
     restart: unless-stopped
     build:
       context: ./frontend
+      args:
+        CAJA_REVISION: ${CAJA_REVISION:-}
+    environment:
+      MAX_CONTENT_LENGTH_MB: ${MAX_CONTENT_LENGTH_MB:-200}
     logging:
       driver: json-file
       options:

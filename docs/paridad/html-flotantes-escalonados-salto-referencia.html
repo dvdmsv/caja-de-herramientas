@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Flotante escalonado al final de página</title>
+<style>
+  body { margin: 0; font: 10pt/14pt sans-serif }
+  p, aside { margin: 0 }
+  .relleno { height: 728pt }
+  .primera { float: left; width: 70pt; height: 27pt; margin-right: 10pt; background: #e4f0fa }
+  .segunda { float: right; width: 100pt; height: 55pt; margin-left: 12pt; text-align: right; background: #f5e9d8 }
+  .derecha { text-align: right }
+</style>
+</head>
+<body>
+<div class="relleno" id="inicio"><p>Inicio del documento</p></div>
+<aside class="primera"><a href="#inicio">Nota primera</a></aside>
+<p>Texto entre las notas</p>
+<aside class="segunda"><a href="#inicio">Nota segunda</a></aside>
+<p>Texto junto a la nota</p>
+<p class="derecha">Línea al margen derecho</p>
+<p class="derecha">Siguiente línea derecha</p>
+<p>Fin del documento</p>
+</body>
+</html>

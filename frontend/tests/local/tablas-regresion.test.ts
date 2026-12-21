@@ -1,6 +1,7 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import * as m from 'mupdf';
 import * as XLSX from 'xlsx';
+import { readFile } from 'node:fs/promises';
 import {guardarPdf} from '../../src/app/core/local/pdf';
 import {extraerTablas,importe} from '../../src/app/core/local/extraer-tablas';
 
@@ -26,6 +27,59 @@ async function run(contents:string,formato='json',rotation=0,inspect=false) {
 async function json(contents:string,rotation=0) {const r=await run(contents,'json',rotation);return JSON.parse(await r.archivos[0].blob.text());}
 
 describe('Auditoria independiente tablas Android',()=>{
+ it('conserva los importes que superan la precisión de Excel', async () => {
+   const corpus = new URL('../../../docs/paridad/', import.meta.url);
+   const name = 'tablas-precision-referencia.pdf';
+   const bytes = await readFile(new URL(name, corpus));
+   const esperado = JSON.parse(await readFile(new URL('tablas-precision-esperado.json', corpus), 'utf8'));
+   const archivos = [{ name, blob: new Blob([new Uint8Array(bytes)]) }];
+   const ejecutar = (formato: string) => extraerTablas(m, { slug: 'extraer-tablas', archivos, opciones: { formato } }, () => {});
+   const json = await ejecutar('json');
+   expect(JSON.parse(await json.archivos[0].blob.text())).toEqual(esperado);
+   const xlsx = await ejecutar('xlsx');
+   const libro = XLSX.read(await xlsx.archivos[0].blob.arrayBuffer());
+   expect(libro.SheetNames).toEqual(['Página 1']);
+   esperado.tablas[0].filas.forEach(([, valor]: [string, string | number], i: number) => {
+     expect(libro.Sheets['Página 1'][`B${i + 1}`]).toMatchObject({ v: valor, t: typeof valor === 'string' ? 's' : 'n' });
+   });
+ });
+
+ it('reparte un renglón por columnas y conserva la celda combinada de cada página', async () => {
+   const bytes = await readFile(new URL('../../../docs/paridad/tablas-celdas-referencia.pdf', import.meta.url));
+   const archivos = [{ name: 'tablas-celdas-referencia.pdf', blob: new Blob([new Uint8Array(bytes)]) }];
+   const ejecutar = (slug: string, formato = 'json') => extraerTablas(m, { slug, archivos, opciones: { formato } }, () => {});
+   const inspeccion = await ejecutar('extraer-tablas/inspeccionar');
+   expect(inspeccion.datos).toEqual({ total: 2, tablas: [1, 2].map(pagina => ({ pagina, filas: 3, columnas: 3 })) });
+   const json = await ejecutar('extraer-tablas');
+   const tablas = JSON.parse(await json.archivos[0].blob.text()).tablas;
+   expect(tablas).toEqual([
+     { pagina: 1, indice: 1, filas: [['Pedido y total', '', 'Centro'], ['A001', 1234.56, 'Grupo Norte'], ['A002', -35.5, '']] },
+     { pagina: 2, indice: 2, filas: [['Pedido y total', '', 'Centro'], ['A003', 1234.56, 'Grupo Sur'], ['A004', -35.5, '']] },
+   ]);
+   const xlsx = await ejecutar('extraer-tablas', 'xlsx');
+   const libro = XLSX.read(await xlsx.archivos[0].blob.arrayBuffer());
+   expect(libro.SheetNames).toEqual(['Página 1', 'Página 2']);
+   expect(libro.Sheets['Página 1'].B2).toMatchObject({ t: 'n', v: 1234.56 });
+   expect(libro.Sheets['Página 2'].C2).toMatchObject({ t: 's', v: 'Grupo Sur' });
+ });
+
+ it('iguala los datos y nombres de hoja de las tres tablas de la muestra común', async () => {
+   const bytes = await readFile(new URL('../../../docs/paridad/tablas-referencia.pdf', import.meta.url));
+   const archivos = [{ name: 'tablas-referencia.pdf', blob: new Blob([new Uint8Array(bytes)]) }];
+   const extraer = (formato: string) => extraerTablas(m, { slug: 'extraer-tablas', archivos, opciones: { formato } }, () => {});
+   const json = await extraer('json');
+   expect(JSON.parse(await json.archivos[0].blob.text()).tablas).toEqual([
+     { pagina: 1, indice: 1, filas: [['Código', 'Importe'], ['08001', 1234.56]] },
+     { pagina: 1, indice: 2, filas: [['Producto', 'Descuento'], ['=1+2', -35.5]] },
+     { pagina: 2, indice: 3, filas: [['Artículo', 'Porcentaje'], ['Partida Z', '45 %']] },
+   ]);
+   const xlsx = await extraer('xlsx');
+   const libro = XLSX.read(await xlsx.archivos[0].blob.arrayBuffer());
+   expect(libro.SheetNames).toEqual(['Página 1 · 1', 'Página 1 · 2', 'Página 2']);
+   expect(libro.Sheets['Página 1 · 2'].A2).toMatchObject({ t: 's', v: '=1+2' });
+   expect(libro.Sheets['Página 1 · 2'].A2.f).toBeUndefined();
+ });
+
  it('extrae rejilla simple y tipa importes conservando codigos',async()=>{
    const r=await json(grid());expect(r.tablas).toHaveLength(1);expect(r.tablas[0].filas).toEqual([['Codigo','Importe'],['08001',1234.56]]);
  });
@@ -41,9 +95,8 @@ describe('Auditoria independiente tablas Android',()=>{
  it('no convierte marco sencillo en tabla',async()=>{
    const r=await run('40 340 200 60 re S\n'+txt(45,382,'Aviso importante')+txt(45,352,'Texto dentro del recuadro'),'json',0,true);expect(r.datos?.['total']).toBe(0);
  });
- it.each([90,180,270])('iguala Windows con Rotate %s',async rotation=>{
-   const esperado:Record<number,unknown>={90:[['08001','Codigo'],[1234.56,'Importe']],180:[[1234.56,'08001'],['Importe','Codigo']],270:[['Importe',1234.56],['Codigo','08001']]};
-   const r=await json(grid(),rotation);expect(r.tablas).toHaveLength(1);expect(r.tablas[0].filas).toEqual(esperado[rotation]);
+ it.each([90,180,270])('lee derecha una tabla en una página con Rotate %s',async rotation=>{
+   const r=await json(grid(),rotation);expect(r.tablas).toHaveLength(1);expect(r.tablas[0].filas).toEqual([['Codigo','Importe'],['08001',1234.56]]);
  });
  it('xlsx almacena codigos como texto e importes como numeros',async()=>{
    const r=await run(grid(),'xlsx');const book=XLSX.read(await r.archivos[0].blob.arrayBuffer());const sheet=book.Sheets[book.SheetNames[0]];
@@ -60,6 +113,11 @@ describe('Auditoria independiente tablas Android',()=>{
  it('numero español sin corromper codigos y porcentajes',()=>{
    expect(['08001','2026','45 %','(12,00','1.23','12345678'].map(importe)).toEqual(['08001','2026','45 %','(12,00','1.23','12345678']);
    expect(['(1.234,56)','€ 12','12,50','1.234'].map(importe)).toEqual([-1234.56,12,12.5,1234]);
+ });
+ it('conserva los importes fuera del rango o de la precisión de Excel', () => {
+   const importes = ['0,1234567890123456', '0,' + '0'.repeat(308) + '1', '€ 1' + '0'.repeat(308)];
+   expect(importes.map(importe)).toEqual(importes);
+   expect(importe('1.000.000.000.000.000,00')).toBe(1e15);
  });
  it('respeta texto largo en celda combinada sin desplazarlo a otra columna',async()=>{
    let s=line(40,400,240,400)+line(40,370,240,370)+line(40,340,240,340)+line(40,400,40,340)+line(240,400,240,340)+line(140,370,140,340);
@@ -81,9 +139,85 @@ describe('Auditoria independiente tablas Android',()=>{
      ['Concepto','Uds','Precio','Importe'],['Horas de desarrollo','12',45,540],['Licencia anual','1',1200,1200],['Descuento','1',-120,-120],['Total','','',1620]
    ]);
  });
- it('rechaza formato desconocido',async()=>{await expect(run(grid(),'docx')).rejects.toThrow('formato');});
- it('rechaza PDF corrupto',async()=>{await expect(extraerTablas(m,{slug:'extraer-tablas',archivos:[{name:'roto.pdf',blob:new Blob(['%PDF-1.7 basura'])}],opciones:{}},()=>{})).rejects.toThrow();});
- it('rechaza archivo no PDF por extension',async()=>{
-   const e=pdf(grid());await expect(extraerTablas(m,{slug:'extraer-tablas',archivos:[{...e,name:'documento.txt'}],opciones:{}},()=>{})).rejects.toThrow();
+ it.each(['docx', null, ['xlsx'], { formato: 'xlsx' }].map(formato => ({ formato })))('rechaza $formato al exportar y lo ignora al inspeccionar', async ({ formato }) => {
+   const peticion = { slug: 'extraer-tablas', archivos: [pdf(grid())], opciones: { formato } };
+   await expect(extraerTablas(m, peticion, () => {})).rejects.toMatchObject({ estado: 400,
+     message: 'Opción no válida para "formato". Admitidas: csv, json, markdown, xlsx.' });
+   await expect(extraerTablas(m, { ...peticion, slug: 'extraer-tablas/inspeccionar' }, () => {})).resolves.toMatchObject({ datos: { total: 1 } });
  });
+ it('distingue PDF dañado o vacío de un PDF sin tablas', async () => {
+   const vacio = new m.PDFDocument();
+   const sinPaginas = { name: 'vacio.pdf', blob: guardarPdf(vacio) };
+   vacio.destroy();
+   const roto = { name: 'roto.pdf', blob: new Blob(['%PDF-1.7\ntruncado\n%%EOF\n']) };
+   const ejecutar = (entrada: ReturnType<typeof pdf>, slug = 'extraer-tablas') =>
+     extraerTablas(m, { slug, archivos: [entrada], opciones: {} }, () => {});
+   await expect(ejecutar(roto)).rejects.toMatchObject({ estado: 422, message: 'No se ha podido abrir el PDF. Puede estar dañado.' });
+   await expect(ejecutar(sinPaginas)).rejects.toMatchObject({ estado: 422, message: 'El PDF no tiene páginas.' });
+   const sinTablas = pdf(txt(45, 382, 'Un texto'));
+   const contarPaginas = vi.spyOn(m.PDFDocument.prototype, 'countPages').mockImplementationOnce(() => {
+     throw new Error('Invalid number of pages');
+   });
+   try {
+     await expect(ejecutar(sinTablas)).rejects.toMatchObject({ estado: 422, message: 'No se ha podido abrir el PDF. Puede estar dañado.' });
+   } finally { contarPaginas.mockRestore(); }
+   await expect(ejecutar(sinTablas, 'extraer-tablas/inspeccionar')).resolves.toMatchObject({ datos: { total: 0 } });
+   await expect(ejecutar(sinTablas)).rejects.toMatchObject({ estado: 422, message: expect.stringContaining('tabla dibujada') });
+ });
+ it('devuelve 422 para un PDF protegido y 413 al detectar la tabla número 301', async () => {
+   const documento = new m.PDFDocument();
+   const fuente = new m.Font('Helvetica'), referencia = documento.addSimpleFont(fuente);
+   try {
+     const ejecutar = (blob: Blob) => extraerTablas(m, { slug: 'extraer-tablas/inspeccionar',
+       archivos: [{ name: 'tablas.pdf', blob }], opciones: {} }, () => {});
+     for (let i = 0; i < 301; i++) {
+       const pagina = documento.addPage([0, 0, 600, 600], 0, { Font: { F1: referencia } }, grid());
+       try { documento.insertPage(-1, pagina); }
+       finally { pagina.destroy(); }
+     }
+     await expect(ejecutar(guardarPdf(documento))).rejects.toMatchObject({ estado: 413, message: expect.stringContaining('más de 300 tablas') });
+     const protegido = guardarPdf(documento, { encrypt: 'aes-256', 'owner-password': 'propietaria', 'user-password': 'lectora' });
+     await expect(ejecutar(protegido)).rejects.toMatchObject({ estado: 422, message: expect.stringContaining('contraseña') });
+   } finally { referencia.destroy(); fuente.destroy(); documento.destroy(); }
+ });
+ it('rechaza archivo no PDF por extension',async()=>{
+   const e=pdf(grid());await expect(extraerTablas(m,{slug:'extraer-tablas',archivos:[{...e,name:'documento.txt'}],opciones:{}},()=>{})).rejects.toMatchObject({ estado: 400 });
+ });
+ it('extrae el inventario exportado por Calc con la cabecera de la página siguiente', async () => {
+   const bytes = await readFile(new URL('../../../docs/paridad/tablas-calc-referencia.pdf', import.meta.url));
+   const archivos = [{ name: 'tablas-calc-referencia.pdf', blob: new Blob([new Uint8Array(bytes)]) }];
+   const ejecutar = (slug: string) => extraerTablas(m, { slug, archivos, opciones: { formato: 'json' } }, () => {});
+   const recuentos = [6, 6, 6, 6, 6, 39, 21];
+   const inspeccion = await ejecutar('extraer-tablas/inspeccionar');
+   expect(inspeccion.datos).toEqual({ total: 7, tablas: recuentos.map((filas, i) => ({ pagina: i + 1, filas, columnas: 4 })) });
+   const resultado = await ejecutar('extraer-tablas');
+   const { tablas } = JSON.parse(await resultado.archivos[0].blob.text()) as {
+     tablas: { pagina: number; indice: number; filas: (string | number)[][] }[];
+   };
+   expect(tablas.map(t => [t.pagina, t.indice, t.filas.length])).toEqual(recuentos.map((filas, i) => [i + 1, i + 1, filas]));
+   const inventario = [
+     ['Inventario mensual', '', '', ''], ['Referencia', 'Descripción', 'Unidades', 'Importe'],
+     ['08001', 'Material de reposición', '12', 1234.56],
+     ['08002', 'Conector industrial resistente al agua', '3', -35.5],
+     ['08003', 'Tornillería', '20', 45.75], ['Total', '', '', 1244.81],
+   ];
+   for (const tabla of tablas.slice(0, 5)) expect(tabla.filas).toEqual(inventario);
+   expect(tablas[5].filas.slice(0, 6)).toEqual(inventario);
+   expect(tablas[6].filas.slice(0, 2)).toEqual(inventario.slice(0, 2));
+   const continuacion = Array.from({ length: 52 }, (_, i) => String(i + 7).padStart(3, '0'));
+   expect([...tablas[5].filas.slice(6), ...tablas[6].filas.slice(2)])
+     .toEqual(continuacion.map(n => [`L-${n}`, `Artículo de la serie ${n}`, '3', 19.95]));
+ });
+});
+
+const muestrasDeTablas = new URL('../../../docs/paridad/tablas/', import.meta.url);
+const tablasEsperadas: Record<string, object> = JSON.parse(await readFile(new URL('esperado.json', muestrasDeTablas), 'utf8'));
+
+// `backend/tests/test_tablas.py` compara los mismos PDF con el mismo resultado.
+it.each(Object.keys(tablasEsperadas))('tablas de cada estilo: %s', async nombre => {
+  const entrada = { name: nombre, blob: new Blob([new Uint8Array(await readFile(new URL(nombre, muestrasDeTablas)))]) };
+  const extraer = () => extraerTablas(m, { slug: 'extraer-tablas', archivos: [entrada], opciones: { formato: 'json' } }, () => {});
+  if ('error' in tablasEsperadas[nombre]) return expect(extraer()).rejects.toMatchObject({ estado: 422 });
+  const { archivos: [salida] } = await extraer();
+  expect(JSON.parse(await salida.blob.text())).toEqual(tablasEsperadas[nombre]);
 });

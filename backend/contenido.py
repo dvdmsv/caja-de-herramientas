@@ -25,6 +25,7 @@ CABECERA = 4096
 # que admite Acrobat. Y cuánto del final se mira buscando su `%%EOF`.
 HOLGURA_PDF = 1024
 COLA_PDF = 64 * 1024
+FIRMAS_TIFF = (b'II*\x00', b'MM\x00*', b'II+\x00', b'MM\x00+')
 
 # Firma → nombre para una persona. El orden importa: la primera que encaje gana.
 FIRMAS = [
@@ -34,8 +35,7 @@ FIRMAS = [
     (b'GIF87a', 'una imagen GIF'),
     (b'GIF89a', 'una imagen GIF'),
     (b'BM', 'una imagen BMP'),
-    (b'II*\x00', 'una imagen TIFF'),
-    (b'MM\x00*', 'una imagen TIFF'),
+    *((firma, 'una imagen TIFF') for firma in FIRMAS_TIFF),
     (b'\xd0\xcf\x11\xe0', 'un documento antiguo de Office (.doc/.xls/.ppt)'),
     (b'{\\rtf', 'un documento RTF'),
     (b'PK\x03\x04', 'un archivo comprimido o un documento de Office moderno'),
@@ -56,8 +56,8 @@ ESPERADO = {
     '.png': (b'\x89PNG\r\n\x1a\n',),
     '.gif': (b'GIF87a', b'GIF89a'),
     '.bmp': (b'BM',),
-    '.tif': (b'II*\x00', b'MM\x00*'),
-    '.tiff': (b'II*\x00', b'MM\x00*'),
+    '.tif': FIRMAS_TIFF,
+    '.tiff': FIRMAS_TIFF,
     '.rtf': (b'{\\rtf',),
     '.doc': (b'\xd0\xcf\x11\xe0',),
     '.msg': (b'\xd0\xcf\x11\xe0',),
@@ -93,10 +93,11 @@ MARCAS_HEIF = tuple(b'ftyp' + marca for marca in (
     b'mif1', b'msf1', b'avic',
 ))
 
-# WebP, AVIF y HEIC llevan la firma a partir del byte 4 (son contenedores
-# RIFF/ISO-BMFF), no al principio.
+# En RIFF el tipo WebP sigue a la cabecera de ocho bytes. La marca ISO-BMFF
+# de AVIF y HEIF empieza después de los cuatro bytes de longitud.
+FIRMA_WEBP = (b'WEBP',)
 DESPLAZADAS = {
-    '.webp': (4, (b'WEBP',), 'una imagen WebP'),
+    '.webp': (8, FIRMA_WEBP, 'una imagen WebP'),
     '.avif': (4, (b'ftypavif', b'ftypavis'), 'una imagen AVIF'),
     '.heic': (4, MARCAS_HEIF, 'una imagen HEIC'),
     '.heif': (4, MARCAS_HEIF, 'una imagen HEIF'),
@@ -192,6 +193,8 @@ def _recortar_pdf(ruta: str, inicio: int) -> None:
 
 def _casa_desplazada(cabecera: bytes, desplazamiento: int, firmas: tuple) -> bool:
     """Si alguna de las firmas está en su sitio, que no es el principio."""
+    if firmas == FIRMA_WEBP and not cabecera.startswith(b'RIFF'):
+        return False
     return any(cabecera[desplazamiento:desplazamiento + len(firma)] == firma
                for firma in firmas)
 

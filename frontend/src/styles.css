@@ -22,7 +22,8 @@ app-root {
   display: contents;
 }
 
-main {
+/* El marco de las páginas; en el visor, a pantalla completa, no lleva el rol. */
+app-root > [role="main"] {
   flex: 1 0 auto;
 }
 

@@ -32,13 +32,12 @@ from storage import storage
 bp = Blueprint('leer_codigo', __name__, url_prefix='/api/tools')
 
 # Resolución a la que se miran las páginas de un PDF. A 150 ppp una A4 son 2,2
-# megapíxeles: de sobra para cualquier código impreso y poco para el servicio
-# `ligeros`, que es quien atiende esto y tiene 192 MB y 30 s de CPU por trabajo.
+# megapíxeles. Las páginas de gran formato pueden llegar a 40 MP y necesitan
+# la memoria del servicio de trabajos pesados.
 PPP = 150
 
 # Cuántas páginas se miran como mucho, sumando todos los archivos de la petición.
-# Lo pone el mismo perfil de `ligeros`: un código está en la primera página o en
-# la última, no repartido por un documento de doscientas.
+# Mantiene acotado el trabajo de inspección con independencia del tamaño del PDF.
 MAXIMO_PAGINAS = 30
 
 # Cuántos códigos se devuelven como mucho. Una hoja de etiquetas puede traer
@@ -98,8 +97,7 @@ def _de_un_pdf(ruta: str, nombre: str, presupuesto: list) -> list:
             if presupuesto[0] <= 0:
                 break
             presupuesto[0] -= 1
-            escala = PPP / 72
-            limites.comprobar_lienzo(pagina.rect.width * escala, pagina.rect.height * escala,
+            limites.comprobar_lienzo(pagina.rect.width * PPP / 72, pagina.rect.height * PPP / 72,
                                      'La página')
             pixmap = pagina.get_pixmap(dpi=PPP, alpha=False)
             with Image.open(io.BytesIO(pixmap.tobytes('ppm'))) as imagen:
@@ -125,7 +123,8 @@ def _leer(imagen) -> list:
     """
     zxingcpp = _biblioteca()
 
-    rgb = imagen if imagen.mode == 'RGB' else imagen.convert('RGB')
+    # Sobre blanco: un QR de fondo transparente quedaba en negro sobre negro.
+    rgb = imaging.adaptar_modo(imagen, 'JPEG')
     resultados = zxingcpp.read_barcodes(rgb)
     if not resultados and max(rgb.size) < 1000:
         doble = rgb.resize((rgb.width * 2, rgb.height * 2), Image.LANCZOS)

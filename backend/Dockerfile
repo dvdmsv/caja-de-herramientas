@@ -64,6 +64,9 @@ RUN pip install --no-cache-dir -r requirements.txt \
 # Copia los archivos de la aplicación
 COPY . /app
 
+ARG CAJA_REVISION=
+ENV CAJA_REVISION=$CAJA_REVISION
+
 # Exponer el puerto
 EXPOSE 5000
 

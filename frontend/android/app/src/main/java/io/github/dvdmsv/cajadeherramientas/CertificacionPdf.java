@@ -11,6 +11,12 @@ import java.util.*;
 
 /** Compara las revisiones certificadas antes de permitir otra firma o una TSA. */
 final class CertificacionPdf {
+    static final class IncumplePermisos extends IOException {
+        IncumplePermisos() {
+            super("La certificación anterior del PDF no permite los cambios que contiene. No se ha consultado a la autoridad de tiempo.");
+        }
+    }
+
     private static Set<String> set(String... names){return new HashSet<>(Arrays.asList(names));}
     static void comprobar(PDDocument actual,File entrada)throws Exception {
         for(PDSignature signature:actual.getSignatureDictionaries()) {
@@ -80,11 +86,15 @@ final class CertificacionPdf {
         }
     }
     private static Map<String,PDField> campos(PDDocument doc) {
-        Map<String,PDField> fields=new TreeMap<>();PDAcroForm form=doc.getDocumentCatalog().getAcroForm();
+        return campos(doc.getDocumentCatalog().getAcroForm());
+    }
+
+    static Map<String,PDField> campos(PDAcroForm form) {
+        Map<String,PDField> fields=new TreeMap<>();
         if(form!=null)for(PDField f:form.getFieldTree())fields.put(f.getFullyQualifiedName(),f);return fields;
     }
-    private static void rechazar()throws IOException {throw new IOException("La certificación anterior del PDF no permite los cambios que contiene. No se ha consultado a la autoridad de tiempo.");}
-    private static byte[] hash(COSBase value,Set<String> ignorar)throws Exception {
+    private static void rechazar() throws IOException { throw new IncumplePermisos(); }
+    static byte[] hash(COSBase value,Set<String> ignorar)throws Exception {
         MessageDigest digest=MessageDigest.getInstance("SHA-256");long[] limite={0,0};
         visitar(value,ignorar,digest,new IdentityHashMap<>(),0,limite);return digest.digest();
     }

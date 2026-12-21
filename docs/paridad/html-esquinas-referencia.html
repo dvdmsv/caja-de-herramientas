@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Recortes de fondos con esquinas redondeadas</title>
+  <style>
+    body { margin: 0; font: 10pt/14pt sans-serif; background: #354c62; }
+    table { border-collapse: separate; border-spacing: 8pt; table-layout: fixed; width: 400pt; }
+    td { padding: 10pt 12pt; border: 6pt solid transparent; vertical-align: top; }
+    .esquinas { background: #bedee1; border-radius: 24pt 0 14pt 0 / 20pt 0 10pt 0; }
+    .elipse { background: #e2cbd8; border-width: 6pt 10pt 8pt 4pt; border-color: rgba(96, 16, 48, .5);
+      border-radius: 64% 64% 52% 52% / 65% 60% 50% 45%; }
+    .contenido { background: #f0c279; background-clip: content-box; border-radius: 32pt 0 0 0 / 26pt 0 0 0; }
+    .degradado { background: linear-gradient(90deg, #32b976, #2c96c9) no-repeat padding-box;
+      border-radius: 24pt 0 0 0 / 22pt 0 0 0; }
+    .imagen { border-radius: 20pt 0 0 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'%3E%3Cpath fill='%23ad78df' d='M0 0h40v20H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat border-box; }
+    .solido { background: #fff0bc; border-color: #3a212e; border-radius: 24pt 0 0 0; }
+  </style>
+</head>
+<body>
+  <table><tbody>
+    <tr><td class="esquinas">Esquinas independientes</td><td class="elipse">Radios porcentuales</td></tr>
+    <tr><td class="contenido">Recorte del contenido</td><td class="degradado">Degradado en relleno</td></tr>
+    <tr><td class="imagen">Imagen recortada</td><td class="solido">Borde sólido redondeado</td></tr>
+  </tbody></table>
+  <p><a href="https://ejemplo.es/esquinas">Más detalles de las esquinas</a></p>
+</body>
+</html>

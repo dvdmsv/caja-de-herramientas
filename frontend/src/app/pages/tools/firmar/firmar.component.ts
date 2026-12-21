@@ -1,8 +1,10 @@
 
 import { Component, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import type { Subscription } from 'rxjs';
 
 import { DocumentoPdf, PdfService } from '../../../core/pdf.service';
+import { IMAGENES_PARA_FIRMA } from '../../../core/tools';
 import { ArchivoEnCola, FileQueueComponent, aCola } from '../../../shared/file-queue/file-queue.component';
 import { PaginaHerramienta } from '../../../shared/pagina-herramienta';
 import { ResultListComponent } from '../../../shared/result-list/result-list.component';
@@ -38,6 +40,7 @@ const ESPERA_UMBRAL = 350;
 })
 export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
   protected readonly slug = 'firmar';
+  protected readonly aceptaFirma = IMAGENES_PARA_FIRMA;
   protected override get mensajeExito(): string {
     return 'Documento firmado';
   }
@@ -62,60 +65,80 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
   fondo = '';
   firmaPreparada = '';
   preparando = false;
+  preparandoFondo = false;
 
   private documento: DocumentoPdf | null = null;
+  private generacionFondo = 0;
+  private idImagen?: string;
+  private solicitudFondo?: Subscription;
+  private solicitudFirma?: Subscription;
   private temporizador?: ReturnType<typeof setTimeout>;
+  private falloFondo = false;
+  private falloFirma = false;
+  private destruido = false;
   private readonly pdf = inject(PdfService);
 
   ngOnDestroy(): void {
-    this.olvidarFondo();
-    this.olvidarFirma();
-    this.cerrarPdf();
-    clearTimeout(this.temporizador);
+    this.destruido = true;
+    this.cancelarDocumento();
+    this.cancelarFirma();
   }
 
   // --- documento --------------------------------------------------------
 
   alAgregarDocumento(nuevos: ArchivoEnCola[]): void {
-    this.alAgregar(nuevos);
     const archivo = nuevos[0]?.file;
     if (archivo) {
-      this.abrirDocumento(archivo);
+      this.cancelarDocumento();
+      this.colocacion = { ...COLOCACION_INICIAL };
+      this.todas = false;
+      this.contarPaginas(0);
+      if (archivo.name.toLowerCase().endsWith('.pdf')) void this.abrirDocumento(archivo);
     }
+    this.alAgregar(nuevos);
   }
 
   alQuitarDocumento(): void {
     this.alCambiarLista();
     if (this.archivos.length === 0) {
-      this.olvidarFondo();
-      this.cerrarPdf();
+      this.cancelarDocumento();
       this.contarPaginas(0);
     }
   }
 
   /** El documento se previsualiza desde el archivo local, sin esperar al servidor. */
   private async abrirDocumento(archivo: File): Promise<void> {
-    this.olvidarFondo();
-    this.cerrarPdf();
-    this.colocacion = { ...COLOCACION_INICIAL };
-
-    if (!archivo.name.toLowerCase().endsWith('.pdf')) {
-      this.contarPaginas(1);
-      this.fondo = URL.createObjectURL(archivo);
-      return;
-    }
-
+    const generacion = ++this.generacionFondo;
+    this.preparandoFondo = true;
     try {
-      this.documento = await this.pdf.abrir(archivo);
+      const documento = await this.pdf.abrir(archivo);
+      if (generacion !== this.generacionFondo) {
+        documento.cerrar();
+        return;
+      }
+      this.documento = documento;
       // Se empieza por la última página, que es donde se firma casi siempre.
       this.contarPaginas(this.documento.paginas);
       await this.renderizar();
     } catch (err) {
-      // El motivo real es valiosísimo para diagnosticar (un worker que no
-      // carga, un PDF con contraseña, un archivo corrupto): no se esconde.
-      console.error('pdf.js no ha podido abrir el documento:', err);
-      avisoError(this.porQueNoAbre(err));
+      if (generacion === this.generacionFondo) this.errorDeFondo(this.porQueNoAbre(err));
     }
+  }
+
+  protected override alTerminarSubida(): void {
+    const archivo = this.archivos[0];
+    if (this.destruido || !archivo?.id || archivo.id === this.idImagen || /\.pdf$/i.test(archivo.name)) return;
+    this.idImagen = archivo.id;
+    this.preparandoFondo = true;
+    this.falloFondo = false;
+    this.solicitudFondo = this.api.previsualizar(this.slug, { file_ids: [archivo.id] }).subscribe({
+      next: url => {
+        this.fondo = url;
+        this.preparandoFondo = false;
+        this.contarPaginas(1);
+      },
+      error: err => this.errorDeFondo(mensajeDeError(err, 'No se ha podido preparar la vista previa de la imagen.')),
+    });
   }
 
   private contarPaginas(total: number): void {
@@ -143,23 +166,43 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
   }
 
   private async renderizar(): Promise<void> {
-    if (this.documento) {
-      this.fondo = await this.documento.imagen(this.paginaActual);
+    if (!this.documento) return;
+    const generacion = ++this.generacionFondo;
+    this.preparandoFondo = true;
+    this.falloFondo = false;
+    try {
+      const fondo = await this.documento.imagen(this.paginaActual);
+      if (generacion === this.generacionFondo) {
+        this.fondo = fondo;
+        this.preparandoFondo = false;
+      }
+    } catch (err) {
+      if (generacion === this.generacionFondo) this.errorDeFondo(this.porQueNoAbre(err));
     }
+  }
+
+  private errorDeFondo(mensaje: string): void {
+    this.preparandoFondo = false;
+    this.falloFondo = true;
+    this.olvidarFondo();
+    avisoError(mensaje);
   }
 
   // --- firma ------------------------------------------------------------
 
   alAgregarFirma(nuevos: ArchivoEnCola[], deLaBoveda = false): void {
     this.firmaDeLaBoveda = deLaBoveda;
+    this.cancelarFirma();
     this.olvidarResultadoDeFirma();
-    this.subir(nuevos, () => this.prepararFirma());
+    this.subir(nuevos, () => {
+      if (nuevos.includes(this.firmas[0])) this.prepararFirma();
+    });
   }
 
   alQuitarFirma(): void {
     this.olvidarResultadoDeFirma();
     if (this.firmas.length === 0) {
-      this.olvidarFirma();
+      this.cancelarFirma();
     }
   }
 
@@ -188,17 +231,19 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
 
   alCambiarFondo(): void {
     this.alCambiarLista();
-    clearTimeout(this.temporizador);
+    this.cancelarFirma();
+    if (!this.firmas[0]?.id) return;
+    this.preparando = true;
     this.temporizador = setTimeout(() => this.prepararFirma(), ESPERA_UMBRAL);
   }
 
   private prepararFirma(): void {
     const id = this.firmas[0]?.id;
-    if (!id) {
+    if (this.destruido || !id) {
       return;
     }
     this.preparando = true;
-    this.api.prepararFirma(id, this.quitarFondo, this.umbral).subscribe({
+    this.solicitudFirma = this.api.prepararFirma(id, this.quitarFondo, this.umbral).subscribe({
       next: url => {
         this.preparando = false;
         this.olvidarFirma();
@@ -206,6 +251,7 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
       },
       error: err => {
         this.preparando = false;
+        this.falloFirma = true;
         avisoError(mensajeDeError(err, 'No se ha podido preparar la firma.'));
       },
     });
@@ -214,17 +260,21 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
   // --- ejecución --------------------------------------------------------
 
   override get listo(): boolean {
-    return super.listo && !!this.firmas[0]?.id && !!this.firmaPreparada;
+    return super.listo && !this.preparandoFondo && !!this.fondo && !!this.firmas[0]?.id && !!this.firmaPreparada;
   }
 
   override get motivoBloqueo(): string | null {
     if (super.motivoBloqueo || this.archivos.length === 0) {
       return super.motivoBloqueo;
     }
+    if (this.preparandoFondo || !this.fondo) {
+      return this.falloFondo ? 'Elige un documento que pueda previsualizarse.' : 'Preparando la vista del documento…';
+    }
     if (!this.firmas[0]?.id) {
       return 'Añade tu firma: dibújala o sube una foto de ella.';
     }
-    return this.firmaPreparada ? null : 'Preparando la firma…';
+    return this.firmaPreparada ? null : this.falloFirma
+      ? 'Ajusta el recorte del fondo o elige otra firma.' : 'Preparando la firma…';
   }
 
   protected override opciones(): Record<string, unknown> {
@@ -245,9 +295,8 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
     super.alReiniciar();
     this.firmas = [];
     this.contarPaginas(0);
-    this.cerrarPdf();
-    this.olvidarFondo();
-    this.olvidarFirma();
+    this.cancelarDocumento();
+    this.cancelarFirma();
   }
 
   centrar(): void {
@@ -259,9 +308,25 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
     this.alCambiarLista();
   }
 
-  private cerrarPdf(): void {
+  private cancelarDocumento(): void {
+    this.generacionFondo++;
+    this.solicitudFondo?.unsubscribe();
+    this.solicitudFondo = undefined;
+    this.idImagen = undefined;
+    this.preparandoFondo = false;
+    this.falloFondo = false;
     this.documento?.cerrar();
     this.documento = null;
+    this.olvidarFondo();
+  }
+
+  private cancelarFirma(): void {
+    clearTimeout(this.temporizador);
+    this.solicitudFirma?.unsubscribe();
+    this.solicitudFirma = undefined;
+    this.preparando = false;
+    this.falloFirma = false;
+    this.olvidarFirma();
   }
 
   private olvidarFondo(): void {

@@ -1,0 +1,30 @@
+From: =?utf-8?B?UMOpcmV6LCBBbmE=?= <ana@ejemplo.es>
+To: turno@ejemplo.es
+Date: Mon, 21 Dec 2026 09:17:00 +0100
+MIME-Version: 1.0
+Subject: Adjuntos
+Content-Type: multipart/mixed; boundary="=_x"
+
+--=_x
+Content-Type: text/plain
+
+Hola
+--=_x
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename*0*=utf-8''Acta%20de%20la%20reuni; filename*1*=%C3%B3n%20anual;
+ filename*2=" 39.bin"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgcHJ1ZWJhIDE3
+--=_x
+Content-Type: application/pdf; name="=?utf-8?B?QcOxbyBudWV2by5wZGY=?="
+Content-Disposition: attachment; filename="=?utf-8?B?QcOxbyBudWV2by5wZGY=?="
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgcHJ1ZWJhIDE3
+--=_x
+Content-Type: image/jpeg
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgcHJ1ZWJhIDE3
+--=_x--

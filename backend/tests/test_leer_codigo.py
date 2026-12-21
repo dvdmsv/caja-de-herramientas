@@ -6,11 +6,13 @@ encuentre lo que hay, que diga en qué página está, que clasifique el contenid
 reintento que se ha puesto sirva para algo.
 """
 import io
+import json
+from pathlib import Path
 
 import fitz
 import pytest
 import segno
-from PIL import Image, ImageFilter
+from PIL import Image
 
 from tests.conftest import SESION, subida
 
@@ -74,6 +76,34 @@ def test_un_qr_en_una_imagen(cliente):
     assert codigos[0]['formato'] == 'QR Code'
 
 
+def test_un_qr_de_fondo_transparente_se_lee(cliente):
+    with Image.open(io.BytesIO(qr('https://ejemplo.es/a'))) as original:
+        tinta = original.convert('L').point(lambda valor: 255 - valor)
+    transparente = Image.new('RGBA', tinta.size, (0, 0, 0, 0))
+    transparente.putalpha(tinta)
+    salida = io.BytesIO()
+    transparente.save(salida, 'PNG')
+
+    respuesta = leer(cliente, (salida.getvalue(), 'qr.png'))
+
+    assert [c['contenido'] for c in respuesta.get_json()['informes'][0]['codigos']] == ['https://ejemplo.es/a']
+
+
+def test_generacion_qr_conserva_el_contenido_de_los_casos_compartidos(cliente):
+    from storage import storage
+
+    ruta = Path(__file__).resolve().parents[2] / 'docs/paridad/codigos-qr.json'
+    casos = json.loads(ruta.read_text(encoding='utf-8'))
+    cabeceras = {'X-Session-Id': SESION}
+    for caso in casos:
+        generado = cliente.post('/api/tools/generar-qr', headers=cabeceras, json=caso['opciones'])
+        assert generado.status_code == 201, generado.json
+        archivo = generado.json['files'][0]
+        imagen = Path(storage.path_of(SESION, archivo['id'])).read_bytes()
+        codigo, = leer(cliente, (imagen, 'codigo.png')).json['informes'][0]['codigos']
+        assert (codigo['contenido'], codigo['clase'], codigo['formato']) == (caso['contenido'], caso['clase'], 'QR Code')
+
+
 def test_varios_codigos_en_un_pdf_dicen_su_pagina(cliente):
     archivo = fitz.open()
     archivo.new_page().insert_image(fitz.Rect(72, 72, 272, 272),
@@ -88,6 +118,15 @@ def test_varios_codigos_en_un_pdf_dicen_su_pagina(cliente):
 
     assert [(c['pagina'], c['contenido']) for c in codigos] == [
         (1, 'https://ejemplo.es/uno'), (3, 'https://ejemplo.es/dos')]
+
+
+def test_lee_codigos_lineales_del_tiff_y_pdf_compartidos(cliente):
+    ruta = Path(__file__).resolve().parents[2] / 'docs/paridad'
+    nombres = ['codigo-referencia.tiff', 'codigos-referencia.pdf']
+    tiff, pdf = leer(cliente, *((ruta.joinpath(n).read_bytes(), n) for n in nombres)).json['informes']
+    assert [(c['formato'], c['contenido']) for c in tiff['codigos']] == [('Code 128', 'CAJA-01357')]
+    assert [(c['formato'], c['contenido'], c['pagina']) for c in pdf['codigos']] == [
+        ('Code 128', 'CAJA-01357', 1), ('EAN-13', '5901234123457', 3)]
 
 
 def test_varios_archivos_salen_cada_uno_con_su_nombre(cliente):
@@ -136,13 +175,10 @@ def test_el_reintento_al_doble_rescata_un_codigo_diminuto():
 
     from api.tools.leer_codigo import _leer
 
-    grande = Image.open(io.BytesIO(qr('https://ejemplo.es/factura/2026-014', escala=10)))
-    diminuto = (grande.convert('RGB')
-                .resize((grande.width // 8, grande.height // 8), Image.LANCZOS)
-                .filter(ImageFilter.GaussianBlur(0.6)))
-
-    assert zxingcpp.read_barcodes(diminuto) == []
-    assert _leer(diminuto)[0]['contenido'] == 'https://ejemplo.es/factura/2026-014'
+    muestra = Path(__file__).resolve().parents[2] / 'docs/paridad/codigo-diminuto.png'
+    with Image.open(muestra) as diminuto:
+        assert zxingcpp.read_barcodes(diminuto) == []
+        assert _leer(diminuto)[0]['contenido'] == 'https://ejemplo.es/factura/2026-014'
 
 
 def test_si_la_biblioteca_no_esta_se_dice_en_vez_de_dar_error_interno(entorno, monkeypatch):
@@ -193,6 +229,20 @@ def test_una_imagen_desmedida_se_corta_con_sus_medidas(entorno):
 
     assert respuesta.status_code == 413
     assert '2000×2000' in respuesta.get_json()['error']
+
+
+@pytest.mark.parametrize(('alto', 'estado'), [(2400, 200), (2401, 413)])
+def test_pagina_en_el_limite_de_40_mp_a_150_ppp(cliente, alto, estado):
+    with fitz.open() as documento:
+        pagina = documento.new_page(width=3840, height=alto)
+        pagina.insert_image(fitz.Rect(2800, 1600, 2950, 1750), stream=qr('QR-al-limite'))
+        respuesta = leer(cliente, (documento.tobytes(), 'grande.pdf'))
+
+    assert respuesta.status_code == estado
+    if estado == 200:
+        assert respuesta.json['informes'][0]['codigos'][0]['contenido'] == 'QR-al-limite'
+    else:
+        assert '8000×5002' in respuesta.json['error']
 
 
 def test_lo_que_no_es_una_imagen_se_dice(cliente):

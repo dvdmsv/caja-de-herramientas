@@ -14,6 +14,14 @@ describe('markdownUnido', () => {
   it('nada si a alguno le falta el texto', () => {
     expect(markdownUnido([vista('uno.txt', 'hola'), vista('grande.pdf', null)])).toBeNull();
   });
+
+  it('distingue las anclas de dos PDF y conserva las marcas literales dentro de código', () => {
+    const texto = '[Ir](#pdf-dest-1-1)\n\n<a id="pdf-dest-1-1"></a>\n\n```\n[Ir](#pdf-dest-1-1)\n```';
+    const unido = markdownUnido([vista('a.pdf', texto), vista('b.pdf', texto)]);
+    expect(unido).toContain('[Ir](#pdf-doc-1-pdf-dest-1-1)\n\n<a id="pdf-doc-1-pdf-dest-1-1"></a>');
+    expect(unido).toContain('[Ir](#pdf-doc-2-pdf-dest-1-1)\n\n<a id="pdf-doc-2-pdf-dest-1-1"></a>');
+    expect(unido?.match(/```\n\[Ir\]\(#pdf-dest-1-1\)\n```/g)).toHaveLength(2);
+  });
 });
 
 describe('adelgazamiento', () => {

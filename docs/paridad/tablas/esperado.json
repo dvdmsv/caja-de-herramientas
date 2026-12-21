@@ -1,0 +1,1092 @@
+{
+ "apaisada-rotate.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "Ref",
+      "Nombre",
+      "Importe",
+      "Fecha"
+     ],
+     [
+      "R-001",
+      "Pieza 1",
+      1234.5,
+      "02/12/2026"
+     ],
+     [
+      "R-002",
+      "Pieza 2",
+      2469,
+      "03/12/2026"
+     ],
+     [
+      "R-003",
+      "Pieza 3",
+      3703.5,
+      "04/12/2026"
+     ],
+     [
+      "R-004",
+      "Pieza 4",
+      4938,
+      "05/12/2026"
+     ],
+     [
+      "R-005",
+      "Pieza 5",
+      6172.5,
+      "06/12/2026"
+     ],
+     [
+      "R-006",
+      "Pieza 6",
+      7407,
+      "07/12/2026"
+     ],
+     [
+      "R-007",
+      "Pieza 7",
+      8641.5,
+      "08/12/2026"
+     ]
+    ]
+   }
+  ]
+ },
+ "apaisada.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "Ref",
+      "Nombre",
+      "Importe",
+      "Fecha"
+     ],
+     [
+      "R-001",
+      "Pieza 1",
+      1234.5,
+      "02/12/2026"
+     ],
+     [
+      "R-002",
+      "Pieza 2",
+      2469,
+      "03/12/2026"
+     ],
+     [
+      "R-003",
+      "Pieza 3",
+      3703.5,
+      "04/12/2026"
+     ],
+     [
+      "R-004",
+      "Pieza 4",
+      4938,
+      "05/12/2026"
+     ],
+     [
+      "R-005",
+      "Pieza 5",
+      6172.5,
+      "06/12/2026"
+     ],
+     [
+      "R-006",
+      "Pieza 6",
+      7407,
+      "07/12/2026"
+     ],
+     [
+      "R-007",
+      "Pieza 7",
+      8641.5,
+      "08/12/2026"
+     ]
+    ]
+   }
+  ]
+ },
+ "cebra.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "Ref",
+      "Nombre",
+      "Importe",
+      "Fecha"
+     ],
+     [
+      "R-001 Pieza 1 1.234,50 € 02/12/2026",
+      "",
+      "",
+      ""
+     ]
+    ]
+   }
+  ]
+ },
+ "combinada.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "Zona",
+      "Turnos",
+      ""
+     ],
+     [
+      "",
+      "Día",
+      "Noche"
+     ],
+     [
+      "Norte",
+      "17",
+      "26"
+     ],
+     [
+      "Suma parcial",
+      "",
+      "43"
+     ]
+    ]
+   }
+  ]
+ },
+ "dos-tablas.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "Ref",
+      "Nombre",
+      "Importe",
+      "Fecha"
+     ],
+     [
+      "R-001",
+      "Pieza 1",
+      1234.5,
+      "02/12/2026"
+     ],
+     [
+      "R-002",
+      "Pieza 2",
+      2469,
+      "03/12/2026"
+     ],
+     [
+      "R-003",
+      "Pieza 3",
+      3703.5,
+      "04/12/2026"
+     ],
+     [
+      "R-004",
+      "Pieza 4",
+      4938,
+      "05/12/2026"
+     ],
+     [
+      "R-005",
+      "Pieza 5",
+      6172.5,
+      "06/12/2026"
+     ],
+     [
+      "R-006",
+      "Pieza 6",
+      7407,
+      "07/12/2026"
+     ],
+     [
+      "R-007",
+      "Pieza 7",
+      8641.5,
+      "08/12/2026"
+     ]
+    ]
+   },
+   {
+    "pagina": 1,
+    "indice": 2,
+    "filas": [
+     [
+      "X",
+      "Y"
+     ],
+     [
+      "1",
+      "2"
+     ]
+    ]
+   }
+  ]
+ },
+ "exterior.pdf": {
+  "error": "No se ha encontrado ninguna tabla dibujada en este PDF. Si sus tablas están alineadas sólo con espacios, no se pueden distinguir del texto corriente. Y si es un escaneado, pásalo antes por \"PDF con OCR\"."
+ },
+ "girada.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "Ref",
+      "Nombre",
+      "Importe",
+      "Fecha"
+     ],
+     [
+      "R-001",
+      "Pieza 1",
+      1234.5,
+      "02/12/2026"
+     ],
+     [
+      "R-002",
+      "Pieza 2",
+      2469,
+      "03/12/2026"
+     ],
+     [
+      "R-003",
+      "Pieza 3",
+      3703.5,
+      "04/12/2026"
+     ],
+     [
+      "R-004",
+      "Pieza 4",
+      4938,
+      "05/12/2026"
+     ],
+     [
+      "R-005",
+      "Pieza 5",
+      6172.5,
+      "06/12/2026"
+     ],
+     [
+      "R-006",
+      "Pieza 6",
+      7407,
+      "07/12/2026"
+     ],
+     [
+      "R-007",
+      "Pieza 7",
+      8641.5,
+      "08/12/2026"
+     ]
+    ]
+   }
+  ]
+ },
+ "gruesa.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "Ref",
+      "Nombre",
+      "Importe",
+      "Fecha"
+     ],
+     [
+      "R-001",
+      "Pieza 1",
+      1234.5,
+      "02/12/2026"
+     ],
+     [
+      "R-002",
+      "Pieza 2",
+      2469,
+      "03/12/2026"
+     ],
+     [
+      "R-003",
+      "Pieza 3",
+      3703.5,
+      "04/12/2026"
+     ],
+     [
+      "R-004",
+      "Pieza 4",
+      4938,
+      "05/12/2026"
+     ],
+     [
+      "R-005",
+      "Pieza 5",
+      6172.5,
+      "06/12/2026"
+     ],
+     [
+      "R-006",
+      "Pieza 6",
+      7407,
+      "07/12/2026"
+     ],
+     [
+      "R-007",
+      "Pieza 7",
+      8641.5,
+      "08/12/2026"
+     ]
+    ]
+   }
+  ]
+ },
+ "horizontales.pdf": {
+  "error": "No se ha encontrado ninguna tabla dibujada en este PDF. Si sus tablas están alineadas sólo con espacios, no se pueden distinguir del texto corriente. Y si es un escaneado, pásalo antes por \"PDF con OCR\"."
+ },
+ "lado-a-lado.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "X",
+      "Y"
+     ],
+     [
+      "1",
+      "2"
+     ]
+    ]
+   },
+   {
+    "pagina": 1,
+    "indice": 2,
+    "filas": [
+     [
+      "P",
+      "Q"
+     ],
+     [
+      "3",
+      "4"
+     ]
+    ]
+   }
+  ]
+ },
+ "multilinea.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "A",
+      "B"
+     ],
+     [
+      "Un texto que ocupa varios renglones dentro de la celda",
+      "uno dos tres"
+     ],
+     [
+      "",
+      -1234.5
+     ]
+    ]
+   }
+  ]
+ },
+ "punteada.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "Ref",
+      "Nombre",
+      "Importe",
+      "Fecha"
+     ],
+     [
+      "R-001",
+      "Pieza 1",
+      1234.5,
+      "02/12/2026"
+     ],
+     [
+      "R-002",
+      "Pieza 2",
+      2469,
+      "03/12/2026"
+     ],
+     [
+      "R-003",
+      "Pieza 3",
+      3703.5,
+      "04/12/2026"
+     ],
+     [
+      "R-004",
+      "Pieza 4",
+      4938,
+      "05/12/2026"
+     ],
+     [
+      "R-005",
+      "Pieza 5",
+      6172.5,
+      "06/12/2026"
+     ],
+     [
+      "R-006",
+      "Pieza 6",
+      7407,
+      "07/12/2026"
+     ],
+     [
+      "R-007",
+      "Pieza 7",
+      8641.5,
+      "08/12/2026"
+     ]
+    ]
+   }
+  ]
+ },
+ "rejilla.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "Ref",
+      "Nombre",
+      "Importe",
+      "Fecha"
+     ],
+     [
+      "R-001",
+      "Pieza 1",
+      1234.5,
+      "02/12/2026"
+     ],
+     [
+      "R-002",
+      "Pieza 2",
+      2469,
+      "03/12/2026"
+     ],
+     [
+      "R-003",
+      "Pieza 3",
+      3703.5,
+      "04/12/2026"
+     ],
+     [
+      "R-004",
+      "Pieza 4",
+      4938,
+      "05/12/2026"
+     ],
+     [
+      "R-005",
+      "Pieza 5",
+      6172.5,
+      "06/12/2026"
+     ],
+     [
+      "R-006",
+      "Pieza 6",
+      7407,
+      "07/12/2026"
+     ],
+     [
+      "R-007",
+      "Pieza 7",
+      8641.5,
+      "08/12/2026"
+     ]
+    ]
+   }
+  ]
+ },
+ "separada.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "Ref",
+      "Nombre",
+      "Importe",
+      "Fecha"
+     ],
+     [
+      "R-001",
+      "Pieza 1",
+      1234.5,
+      "02/12/2026"
+     ],
+     [
+      "R-002",
+      "Pieza 2",
+      2469,
+      "03/12/2026"
+     ]
+    ]
+   },
+   {
+    "pagina": 1,
+    "indice": 2,
+    "filas": [
+     [
+      "R-003",
+      "Pieza 3",
+      3703.5,
+      "04/12/2026"
+     ],
+     [
+      "R-004",
+      "Pieza 4",
+      4938,
+      "05/12/2026"
+     ],
+     [
+      "R-005",
+      "Pieza 5",
+      6172.5,
+      "06/12/2026"
+     ]
+    ]
+   },
+   {
+    "pagina": 1,
+    "indice": 3,
+    "filas": [
+     [
+      "R-006",
+      "Pieza 6",
+      7407,
+      "07/12/2026"
+     ],
+     [
+      "R-007",
+      "Pieza 7",
+      8641.5,
+      "08/12/2026"
+     ]
+    ]
+   }
+  ]
+ },
+ "sin-bordes.pdf": {
+  "error": "No se ha encontrado ninguna tabla dibujada en este PDF. Si sus tablas están alineadas sólo con espacios, no se pueden distinguir del texto corriente. Y si es un escaneado, pásalo antes por \"PDF con OCR\"."
+ },
+ "varias-paginas.pdf": {
+  "tablas": [
+   {
+    "pagina": 1,
+    "indice": 1,
+    "filas": [
+     [
+      "Ref",
+      "Nombre",
+      "Uds"
+     ],
+     [
+      "R-001",
+      "Pieza 1",
+      "1"
+     ],
+     [
+      "R-002",
+      "Pieza 2",
+      "2"
+     ],
+     [
+      "R-003",
+      "Pieza 3",
+      "3"
+     ],
+     [
+      "R-004",
+      "Pieza 4",
+      "4"
+     ],
+     [
+      "R-005",
+      "Pieza 5",
+      "5"
+     ],
+     [
+      "R-006",
+      "Pieza 6",
+      "6"
+     ],
+     [
+      "R-007",
+      "Pieza 7",
+      "7"
+     ],
+     [
+      "R-008",
+      "Pieza 8",
+      "8"
+     ],
+     [
+      "R-009",
+      "Pieza 9",
+      "9"
+     ],
+     [
+      "R-010",
+      "Pieza 10",
+      "10"
+     ],
+     [
+      "R-011",
+      "Pieza 11",
+      "11"
+     ],
+     [
+      "R-012",
+      "Pieza 12",
+      "12"
+     ],
+     [
+      "R-013",
+      "Pieza 13",
+      "13"
+     ],
+     [
+      "R-014",
+      "Pieza 14",
+      "14"
+     ],
+     [
+      "R-015",
+      "Pieza 15",
+      "15"
+     ],
+     [
+      "R-016",
+      "Pieza 16",
+      "16"
+     ],
+     [
+      "R-017",
+      "Pieza 17",
+      "17"
+     ],
+     [
+      "R-018",
+      "Pieza 18",
+      "18"
+     ],
+     [
+      "R-019",
+      "Pieza 19",
+      "19"
+     ],
+     [
+      "R-020",
+      "Pieza 20",
+      "20"
+     ],
+     [
+      "R-021",
+      "Pieza 21",
+      "21"
+     ],
+     [
+      "R-022",
+      "Pieza 22",
+      "22"
+     ],
+     [
+      "R-023",
+      "Pieza 23",
+      "23"
+     ],
+     [
+      "R-024",
+      "Pieza 24",
+      "24"
+     ],
+     [
+      "R-025",
+      "Pieza 25",
+      "25"
+     ],
+     [
+      "R-026",
+      "Pieza 26",
+      "26"
+     ],
+     [
+      "R-027",
+      "Pieza 27",
+      "27"
+     ],
+     [
+      "R-028",
+      "Pieza 28",
+      "28"
+     ],
+     [
+      "R-029",
+      "Pieza 29",
+      "29"
+     ],
+     [
+      "R-030",
+      "Pieza 30",
+      "30"
+     ],
+     [
+      "R-031",
+      "Pieza 31",
+      "31"
+     ]
+    ]
+   },
+   {
+    "pagina": 2,
+    "indice": 2,
+    "filas": [
+     [
+      "Ref",
+      "Nombre",
+      "Uds"
+     ],
+     [
+      "R-032",
+      "Pieza 32",
+      "32"
+     ],
+     [
+      "R-033",
+      "Pieza 33",
+      "33"
+     ],
+     [
+      "R-034",
+      "Pieza 34",
+      "34"
+     ],
+     [
+      "R-035",
+      "Pieza 35",
+      "35"
+     ],
+     [
+      "R-036",
+      "Pieza 36",
+      "36"
+     ],
+     [
+      "R-037",
+      "Pieza 37",
+      "37"
+     ],
+     [
+      "R-038",
+      "Pieza 38",
+      "38"
+     ],
+     [
+      "R-039",
+      "Pieza 39",
+      "39"
+     ],
+     [
+      "R-040",
+      "Pieza 40",
+      "40"
+     ],
+     [
+      "R-041",
+      "Pieza 41",
+      "41"
+     ],
+     [
+      "R-042",
+      "Pieza 42",
+      "42"
+     ],
+     [
+      "R-043",
+      "Pieza 43",
+      "43"
+     ],
+     [
+      "R-044",
+      "Pieza 44",
+      "44"
+     ],
+     [
+      "R-045",
+      "Pieza 45",
+      "45"
+     ],
+     [
+      "R-046",
+      "Pieza 46",
+      "46"
+     ],
+     [
+      "R-047",
+      "Pieza 47",
+      "47"
+     ],
+     [
+      "R-048",
+      "Pieza 48",
+      "48"
+     ],
+     [
+      "R-049",
+      "Pieza 49",
+      "49"
+     ],
+     [
+      "R-050",
+      "Pieza 50",
+      "50"
+     ],
+     [
+      "R-051",
+      "Pieza 51",
+      "51"
+     ],
+     [
+      "R-052",
+      "Pieza 52",
+      "52"
+     ],
+     [
+      "R-053",
+      "Pieza 53",
+      "53"
+     ],
+     [
+      "R-054",
+      "Pieza 54",
+      "54"
+     ],
+     [
+      "R-055",
+      "Pieza 55",
+      "55"
+     ],
+     [
+      "R-056",
+      "Pieza 56",
+      "56"
+     ],
+     [
+      "R-057",
+      "Pieza 57",
+      "57"
+     ],
+     [
+      "R-058",
+      "Pieza 58",
+      "58"
+     ],
+     [
+      "R-059",
+      "Pieza 59",
+      "59"
+     ],
+     [
+      "R-060",
+      "Pieza 60",
+      "60"
+     ],
+     [
+      "R-061",
+      "Pieza 61",
+      "61"
+     ],
+     [
+      "R-062",
+      "Pieza 62",
+      "62"
+     ],
+     [
+      "R-063",
+      "Pieza 63",
+      "63"
+     ],
+     [
+      "R-064",
+      "Pieza 64",
+      "64"
+     ],
+     [
+      "R-065",
+      "Pieza 65",
+      "65"
+     ]
+    ]
+   },
+   {
+    "pagina": 3,
+    "indice": 3,
+    "filas": [
+     [
+      "Ref",
+      "Nombre",
+      "Uds"
+     ],
+     [
+      "R-066",
+      "Pieza 66",
+      "66"
+     ],
+     [
+      "R-067",
+      "Pieza 67",
+      "67"
+     ],
+     [
+      "R-068",
+      "Pieza 68",
+      "68"
+     ],
+     [
+      "R-069",
+      "Pieza 69",
+      "69"
+     ],
+     [
+      "R-070",
+      "Pieza 70",
+      "70"
+     ],
+     [
+      "R-071",
+      "Pieza 71",
+      "71"
+     ],
+     [
+      "R-072",
+      "Pieza 72",
+      "72"
+     ],
+     [
+      "R-073",
+      "Pieza 73",
+      "73"
+     ],
+     [
+      "R-074",
+      "Pieza 74",
+      "74"
+     ],
+     [
+      "R-075",
+      "Pieza 75",
+      "75"
+     ],
+     [
+      "R-076",
+      "Pieza 76",
+      "76"
+     ],
+     [
+      "R-077",
+      "Pieza 77",
+      "77"
+     ],
+     [
+      "R-078",
+      "Pieza 78",
+      "78"
+     ],
+     [
+      "R-079",
+      "Pieza 79",
+      "79"
+     ],
+     [
+      "R-080",
+      "Pieza 80",
+      "80"
+     ],
+     [
+      "R-081",
+      "Pieza 81",
+      "81"
+     ],
+     [
+      "R-082",
+      "Pieza 82",
+      "82"
+     ],
+     [
+      "R-083",
+      "Pieza 83",
+      "83"
+     ],
+     [
+      "R-084",
+      "Pieza 84",
+      "84"
+     ],
+     [
+      "R-085",
+      "Pieza 85",
+      "85"
+     ],
+     [
+      "R-086",
+      "Pieza 86",
+      "86"
+     ],
+     [
+      "R-087",
+      "Pieza 87",
+      "87"
+     ],
+     [
+      "R-088",
+      "Pieza 88",
+      "88"
+     ],
+     [
+      "R-089",
+      "Pieza 89",
+      "89"
+     ]
+    ]
+   }
+  ]
+ },
+ "verticales.pdf": {
+  "error": "No se ha encontrado ninguna tabla dibujada en este PDF. Si sus tablas están alineadas sólo con espacios, no se pueden distinguir del texto corriente. Y si es un escaneado, pásalo antes por \"PDF con OCR\"."
+ }
+}

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Inventario con tablas y notas</title>
+  <style>
+    body { margin: 0; font: 10pt/14pt sans-serif; }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+    th, td { padding: 5pt 8pt; border: 1pt solid #456; text-align: left; vertical-align: top; }
+    caption { caption-side: top; text-align: left; padding: 0; color: #295e86; }
+    .lote-b td, .lote-b th { padding-top: 6pt; padding-bottom: 6pt; }
+    .lote-c td, .lote-c th { padding-top: 7pt; padding-bottom: 7pt; }
+    .lote-b caption { caption-side: bottom; }
+    p { margin: 3pt 0 5pt; }
+    .nota { display: block; margin-top: 2pt; }
+  </style>
+</head>
+<body>
+  <table>
+    <thead><tr><th>Cabecera general</th><th><a href="https://ejemplo.es/inventario">Columnas de inventario</a></th></tr></thead>
+    <tfoot><tr><td colspan="2">Subtotal general</td></tr></tfoot>
+    <tbody>
+      <tr><td>Entrada anterior</td><td><a href="#final-b">Ir al cierre de B</a></td></tr>
+      <tr>
+        <td>
+          Contexto del inventario y <a href="https://ejemplo.es/contexto">fuente de los datos</a>.
+          <p>Inicio de la revisión</p>
+          <table class="lote-a" id="lote-a">
+            <caption>Título A</caption>
+            <thead><tr><th><a href="https://ejemplo.es/lote-a">Cabecera A</a></th><th>Importe A</th></tr></thead>
+            <tfoot><tr><td colspan="2">Subtotal A</td></tr></tfoot>
+            <tbody>
+              <tr><td>A-01</td><td>2</td></tr>
+              <tr><td>A-02</td><td>4</td></tr>
+              <tr><td>A-03</td><td>6</td></tr>
+              <tr><td>A-04</td><td>8</td></tr>
+              <tr><td>A-05</td><td>10</td></tr>
+              <tr><td>A-06</td><td>12</td></tr>
+              <tr><td>A-07</td><td>14</td></tr>
+              <tr><td>A-08</td><td>16</td></tr>
+              <tr><td>A-09</td><td>18</td></tr>
+              <tr><td>A-10</td><td>20</td></tr>
+              <tr><td>A-11</td><td>22</td></tr>
+              <tr><td>A-12</td><td>24</td></tr>
+              <tr><td>A-13</td><td>26</td></tr>
+              <tr><td>A-14</td><td>28</td></tr>
+              <tr><td>A-15</td><td>30</td></tr>
+              <tr><td>A-16</td><td>32</td></tr>
+              <tr><td>A-17</td><td>34</td></tr>
+              <tr><td>A-18</td><td>36</td></tr>
+              <tr><td>A-19</td><td>38</td></tr>
+              <tr><td>A-20</td><td>40</td></tr>
+              <tr><td>A-21</td><td>42</td></tr>
+              <tr><td>A-22</td><td rowspan="7"><a href="https://ejemplo.es/agrupado">Importe agrupado</a></td></tr>
+              <tr><td>A-23</td></tr>
+              <tr><td>A-24</td></tr>
+              <tr><td>A-25</td></tr>
+              <tr><td>A-26</td></tr>
+              <tr><td>A-27</td></tr>
+              <tr><td>A-28</td></tr>
+              <tr><td>A-29</td><td>58</td></tr>
+              <tr><td>A-30</td><td>60</td></tr>
+              <tr><td>A-31</td><td>62</td></tr>
+              <tr><td>A-32</td><td>64</td></tr>
+              <tr><td>A-33</td><td>66</td></tr>
+              <tr><td>A-34</td><td>68</td></tr>
+              <tr><td>A-35</td><td>70</td></tr>
+              <tr><td>A-36</td><td>72</td></tr>
+              <tr><td>A-37</td><td>74</td></tr>
+              <tr><td>A-38</td><td>76</td></tr>
+              <tr><td>A-39</td><td>78</td></tr>
+              <tr><td>A-40</td><td>80</td></tr>
+              <tr><td>A-41</td><td>82</td></tr>
+              <tr><td>A-42</td><td>84</td></tr>
+            </tbody>
+          </table>
+          <p id="nota-intermedia">Paso al segundo lote</p>
+          <span class="nota">Nota de contraste</span>
+          <table class="lote-b" id="lote-b">
+            <caption>Título B</caption>
+            <thead><tr><th><a href="https://ejemplo.es/lote-b">Cabecera B</a></th><th>Importe B</th></tr></thead>
+            <tfoot><tr><td colspan="2">Subtotal B</td></tr></tfoot>
+            <tbody>
+              <tr><td>B-01</td><td>2</td></tr>
+              <tr><td>B-02</td><td>4</td></tr>
+              <tr><td>B-03</td><td>6</td></tr>
+              <tr><td>B-04</td><td>8</td></tr>
+              <tr><td>B-05</td><td>10</td></tr>
+              <tr><td>B-06</td><td>12</td></tr>
+              <tr><td>B-07</td><td>14</td></tr>
+              <tr><td>B-08</td><td>16</td></tr>
+              <tr><td>B-09</td><td>18</td></tr>
+              <tr><td>B-10</td><td>20</td></tr>
+              <tr><td>B-11</td><td>22</td></tr>
+              <tr><td>B-12</td><td>24</td></tr>
+              <tr><td>B-13</td><td>26</td></tr>
+              <tr><td>B-14</td><td>28</td></tr>
+              <tr><td>B-15</td><td>30</td></tr>
+              <tr><td>B-16</td><td>32</td></tr>
+              <tr><td>B-17</td><td>34</td></tr>
+              <tr><td>B-18</td><td>36</td></tr>
+              <tr><td>B-19</td><td>38</td></tr>
+              <tr><td>B-20</td><td>40</td></tr>
+              <tr><td>B-21</td><td>42</td></tr>
+              <tr><td>B-22</td><td>44</td></tr>
+              <tr><td>B-23</td><td>46</td></tr>
+              <tr><td>B-24</td><td>48</td></tr>
+              <tr><td>B-25</td><td>50</td></tr>
+              <tr><td>B-26</td><td>52</td></tr>
+              <tr><td>B-27</td><td>54</td></tr>
+              <tr><td>B-28</td><td>56</td></tr>
+              <tr><td>B-29</td><td>58</td></tr>
+              <tr id="final-b"><td>B-30</td><td>60</td></tr>
+            </tbody>
+          </table>
+          <p>Validación del segundo lote</p>
+          <p><a href="#nota-intermedia">Volver a la nota</a></p>
+        </td>
+        <td>
+          <p>Columna de contraste</p>
+          <table class="lote-c" id="lote-c">
+            <caption>Título C</caption>
+            <thead><tr><th><a href="https://ejemplo.es/lote-c">Cabecera C</a></th><th>Importe C</th></tr></thead>
+            <tfoot><tr><td colspan="2">Subtotal C</td></tr></tfoot>
+            <tbody>
+              <tr><td>C-01</td><td>2</td></tr>
+              <tr><td>C-02</td><td>4</td></tr>
+              <tr><td>C-03</td><td>6</td></tr>
+              <tr><td>C-04</td><td>8</td></tr>
+              <tr><td>C-05</td><td>10</td></tr>
+              <tr><td>C-06</td><td>12</td></tr>
+              <tr><td>C-07</td><td>14</td></tr>
+              <tr><td>C-08</td><td>16</td></tr>
+              <tr><td>C-09</td><td>18</td></tr>
+              <tr><td>C-10</td><td>20</td></tr>
+              <tr><td>C-11</td><td>22</td></tr>
+              <tr><td>C-12</td><td>24</td></tr>
+              <tr><td>C-13</td><td>26</td></tr>
+              <tr><td>C-14</td><td>28</td></tr>
+              <tr><td>C-15</td><td>30</td></tr>
+              <tr><td>C-16</td><td>32</td></tr>
+              <tr><td>C-17</td><td>34</td></tr>
+              <tr><td>C-18</td><td>36</td></tr>
+              <tr><td>C-19</td><td>38</td></tr>
+              <tr><td>C-20</td><td>40</td></tr>
+              <tr><td>C-21</td><td>42</td></tr>
+              <tr><td>C-22</td><td>44</td></tr>
+              <tr><td>C-23</td><td>46</td></tr>
+              <tr><td>C-24</td><td>48</td></tr>
+              <tr><td>C-25</td><td>50</td></tr>
+              <tr><td>C-26</td><td>52</td></tr>
+              <tr><td>C-27</td><td>54</td></tr>
+              <tr><td>C-28</td><td>56</td></tr>
+              <tr><td>C-29</td><td>58</td></tr>
+              <tr><td>C-30</td><td>60</td></tr>
+            </tbody>
+          </table>
+          <p>Fin del contraste</p>
+        </td>
+      </tr>
+      <tr><td>Entrada posterior</td><td>Inventario completo</td></tr>
+    </tbody>
+  </table>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Fondos de una factura</title>
+  <style>
+    html, body, p { margin: 0; }
+    .renglon { width: 120pt; }
+    .sello {
+      height: 60pt;
+      background-color: #f5ddb0;
+      background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAF0lEQVR4nGPco2XAQAgwEVQxqmgAFAEA9yMBLk82xEgAAAAASUVORK5CYII=");
+      background-position: right 8pt bottom 6pt;
+      background-size: 30pt 24pt;
+      background-repeat: no-repeat;
+    }
+    .trama {
+      height: 36pt;
+      background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAF0lEQVR4nGPco2XAQAgwEVQxqmgAFAEA9yMBLk82xEgAAAAASUVORK5CYII="), url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAHElEQVR4nGOU6fJgQAU6Vq1oIkwMRIBRRfRWBAA2WAHxZtzoIQAAAABJRU5ErkJggg==");
+      background-size: 15pt 12pt, 12pt 12pt;
+      background-position: center center, left top;
+      background-repeat: no-repeat, repeat;
+    }
+    .remoto { height: 24pt; background: #e4edf7 url("https://example.com/fondo.png") no-repeat; }
+    .vector {
+      height: 24pt;
+      padding: 5pt;
+      background-color: #f8e6e3;
+      background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='18'%3E%3Crect%20width='24'%20height='18'%20fill='%23d020a0'/%3E%3C/svg%3E");
+      background-origin: content-box;
+      background-clip: content-box;
+      background-size: 24pt 18pt;
+      background-position: right bottom;
+      background-repeat: no-repeat;
+    }
+  </style>
+</head>
+<body>
+  <div class="renglon sello"><p>Referencia de la factura</p></div>
+  <div class="renglon trama"><p>Etiqueta sobre un fondo</p></div>
+  <div class="renglon remoto"><p>Resumen del documento</p></div>
+  <div class="renglon vector"><p>Firma de referencia</p></div>
+</body>
+</html>

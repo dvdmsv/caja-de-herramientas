@@ -72,20 +72,12 @@
           Calculando hasta dónde puede bajar {{ archivos.length > 1 ? 'cada PDF' : 'este PDF' }}…
         </p>
       } @else if (minimo) {
-        @if (sinMargen) {
-          <p class="small mb-0 mt-2 text-warning-emphasis" role="status">
-            <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
-            {{ sujeto }} ya no se puede aligerar: pesa {{ minimo.original | peso }} y como mucho
-            baja a {{ minimoMb?.toLocaleString('es-ES') }} MB. Casi todo su peso es texto y fuentes,
-            no imágenes.
-          </p>
-        } @else {
-          <p class="small mb-0 mt-2" role="status">
-            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-            {{ sujeto }} pesa {{ minimo.original | peso }} y como mucho baja a
-            <strong>{{ minimoMb?.toLocaleString('es-ES') }} MB</strong>.
-          </p>
-        }
+        <p class="small mb-0 mt-2" role="status">
+          <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+          {{ sujeto }} pesa {{ minimo.original | peso }}. El menor tamaño que puedes pedir
+          {{ paraWeb ? 'con lectura progresiva' : 'para comprimirlo' }} es
+          <strong>{{ minimoMb?.toLocaleString('es-ES') }} MB</strong>.
+        </p>
         @if (imposible) {
           <p class="small mb-0 mt-1 text-danger" role="alert">
             Con {{ objetivoMb.toLocaleString('es-ES') }} MB no cabe: pide
@@ -96,7 +88,7 @@
 
       <p class="form-text">
         Se busca la compresión más suave que lo cumple, para no estropear las fotos más de lo
-        necesario. Si ya pesa menos, se deja como está.
+        necesario. @if (!paraWeb) { Si ya pesa menos, se deja como está. }
       </p>
     </fieldset>
   }
@@ -132,6 +124,7 @@
     </div>
   }
 
-  <app-result-list [archivos]="resultados" [resumen]="resumen"></app-result-list>
+  <app-result-list [archivos]="resultados" [resumen]="resumen"
+    [devuelveOriginalSinAhorro]="devuelveOriginalSinAhorro"></app-result-list>
 
 </app-tool-page>

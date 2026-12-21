@@ -1,69 +1,102 @@
 import type * as MuPDF from 'mupdf';
-import type { EntradaMotor, OpcionesMotor } from './tipos';
+import { ErrorMotor, type EntradaMotor, type OpcionesMotor } from './tipos';
 import { CUOTA_LOCAL, MAXIMO_PIXELES } from './catalogo';
+import { imagenesDelPdf, originalComprimido, tieneMascara } from './imagenes-pdf';
+import { pngPorFranjas } from './paleta-png';
+import { codificarLienzoPorFranjas, franjasDePagina, MAXIMO_PIXELES_POR_FRANJAS } from './raster-pdf';
+import { formatoImagen } from './formatos-imagen';
+
+type Formato = 'original' | 'PNG' | 'JPEG';
+interface ImagenExtraida { ext: string; blob: Blob }
+const MAXIMO_IMAGENES = 300;
+const JPEG = formatoImagen('JPEG')!;
+
+async function convertirImagen(m: typeof MuPDF, doc: MuPDF.PDFDocument, obj: MuPDF.PDFObject, recursos: MuPDF.PDFObject,
+                               ancho: number, alto: number, formato: Formato): Promise<ImagenExtraida> {
+  const png = formato !== 'JPEG';
+  if (ancho * alto > MAXIMO_PIXELES_POR_FRANJAS) throw new ErrorMotor(413, 'Una imagen supera 40 megapíxeles.');
+  const espacios = recursos.get('ColorSpace');
+  const color = obj.get('ColorSpace');
+  const alias = color.isName() && espacios.isDictionary() ? espacios.get(color.asName()) : undefined;
+  const resolverAlias = alias && !alias.isNull();
+  const numero = doc.countPages();
+  let referencia: MuPDF.PDFObject | undefined;
+  let pagina: MuPDF.PDFPage | undefined;
+  let pix: MuPDF.Pixmap | undefined;
+  let insertada = false;
+  try {
+    // Resuelve la paleta nombrada antes de que MuPDF cargue el XObject por su referencia.
+    if (resolverAlias) obj.put('ColorSpace', alias);
+    referencia = doc.addPage([0, 0, ancho, alto], 0, { XObject: { Im: obj }, ColorSpace: espacios },
+      `q ${ancho} 0 0 ${alto} 0 0 cm /Im Do Q`);
+    doc.insertPage(numero, referencia);
+    insertada = true;
+    pagina = doc.loadPage(numero);
+    if (ancho * alto > MAXIMO_PIXELES) {
+      const franjas = franjasDePagina(m, pagina, m.Matrix.identity, [0, 0, ancho, alto], png);
+      if (png) return { ext: 'png', blob: pngPorFranjas(ancho, alto, 96, franjas, 4) };
+      return { ext: 'jpg', blob: await codificarLienzoPorFranjas(ancho, alto, 96, JPEG, 90, franjas) };
+    }
+    pix = pagina.toPixmap(m.Matrix.identity, m.ColorSpace.DeviceRGB, png, false);
+    const datos = new Uint8Array(png ? pix.asPNG() : pix.asJPEG(90));
+    return png ? { ext: 'png', blob: new Blob([datos], { type: 'image/png' }) }
+      : { ext: 'jpg', blob: new Blob([datos], { type: 'image/jpeg' }) };
+  } finally {
+    pix?.destroy(); pagina?.destroy(); referencia?.destroy();
+    if (resolverAlias) obj.put('ColorSpace', color);
+    alias?.destroy(); color.destroy(); espacios.destroy();
+    if (insertada) doc.deletePage(numero);
+  }
+}
 
 /** Recorre recursos de páginas y formularios XObject sin duplicar imágenes compartidas. */
-export function extraerImagenes(m: typeof MuPDF, doc: MuPDF.PDFDocument, nombre: string,
-                               o: OpcionesMotor, avance: (hechos:number,total:number)=>void): EntradaMotor[] {
-  const formato=String(o['formato']??'original'),minimo=Number(o['lado_minimo']??100);
-  if(!['original','PNG','JPEG'].includes(formato))throw new Error('Elige formato original, PNG o JPG.');
-  if(!Number.isInteger(minimo)||minimo<0||minimo>2000)throw new Error('El tamaño mínimo debe estar entre 0 y 2000 píxeles.');
-  const vistas=new Set<number>(),formularios=new Set<number>(),extraidas:{ext:string;blob:Blob}[]=[];
-  let bytes=0;
-  const recoger=(resources:MuPDF.PDFObject,depth=0):void=>{
-    if(depth>64)throw new Error('El PDF tiene una estructura de imágenes demasiado profunda.');
-    const objects=resources.get('XObject');
+export async function extraerImagenes(m: typeof MuPDF, entrada: EntradaMotor | undefined,
+                                      opciones: OpcionesMotor, avance: (hechos: number, total: number) => void): Promise<EntradaMotor[]> {
+  if (!entrada) throw new ErrorMotor(400, 'Selecciona un PDF.');
+  const formato = opciones['formato'] === undefined ? 'original' : opciones['formato'];
+  if (formato !== 'original' && formato !== 'PNG' && formato !== 'JPEG') throw new ErrorMotor(400, 'Elige formato original, PNG o JPG.');
+  const valor = opciones['lado_minimo'] === undefined ? 100 : opciones['lado_minimo'];
+  if ((typeof valor !== 'number' && typeof valor !== 'boolean' && (typeof valor !== 'string' || !/^[+-]?\d+$/.test(valor.trim())))
+      || !Number.isFinite(Number(valor))) throw new ErrorMotor(400, 'El tamaño mínimo debe ser un número entero.');
+  const minimo = Math.max(0, Math.min(2000, Math.trunc(Number(valor))));
+  const { name: nombre, blob } = entrada;
+  if (!/\.pdf$/i.test(nombre)) throw new ErrorMotor(400, `"${nombre}" no es un PDF.`);
+  const datos = await blob.arrayBuffer();
+  let doc: MuPDF.PDFDocument;
+  try { doc = new m.PDFDocument(datos); }
+  catch { throw new ErrorMotor(422, `No se ha podido abrir "${nombre}".`); }
+  try {
+    if (doc.needsPassword()) throw new ErrorMotor(422, `"${nombre}" está protegido con contraseña. Quítasela primero.`);
+    return await extraerRecursos(m, doc, nombre, formato, minimo, avance);
+  } finally { doc.destroy(); }
+}
+
+async function extraerRecursos(m: typeof MuPDF, doc: MuPDF.PDFDocument, nombre: string, formato: Formato, minimo: number,
+                               avance: (hechos: number, total: number) => void): Promise<EntradaMotor[]> {
+  const extraidas: ImagenExtraida[] = [];
+  let bytes = 0;
+
+  for (const { imagen: obj, recursos } of imagenesDelPdf(doc, avance)) {
+    const w = obj.get('Width'), h = obj.get('Height');
+    const ancho = w.asNumber(), alto = h.asNumber();
+    w.destroy(); h.destroy();
+    if (ancho <= 0 || alto <= 0 || Math.min(ancho, alto) < minimo) continue;
+    let imagen: ImagenExtraida;
     try {
-      objects.forEach(obj=>{
-        if(extraidas.length>=300)return;
-        const id=obj.asIndirect(),subtype=obj.get('Subtype');
-        try {
-          if(subtype.asName()==='Form') {
-            if(formularios.has(id))return;
-            formularios.add(id);
-            const nested=obj.get('Resources');try {recoger(nested,depth+1);}finally{nested.destroy();}
-          } else if(subtype.asName()==='Image') {
-            if(vistas.has(id))return;
-            vistas.add(id);
-            const w=obj.get('Width'),h=obj.get('Height');
-            const ancho=w.asNumber(),alto=h.asNumber();w.destroy();h.destroy();
-            if(Math.min(ancho,alto)<minimo)return;
-            if(ancho*alto>MAXIMO_PIXELES)throw new Error('Una imagen supera 20 megapíxeles.');
-            const filter=obj.get('Filter');
-            const filtro=filter.isArray()&&filter.length===1?filter.get(0).asName():filter.asName();
-            filter.destroy();
-            let blob:Blob,ext:string;
-            if(formato==='original'&&['DCTDecode','JPXDecode'].includes(filtro)) {
-              const buffer=obj.readRawStream();
-              try {ext=filtro==='DCTDecode'?'jpg':'jpx';blob=new Blob([buffer.asUint8Array().slice()],{type:filtro==='DCTDecode'?'image/jpeg':'image/jp2'});}
-              finally{buffer.destroy();}
-            } else {
-              const image=doc.loadImage(obj);
-              try {
-                const original=image.toPixmap();
-                try {
-                  const pix=original.convertToColorSpace(m.ColorSpace.DeviceRGB,false);
-                  try {
-                    ext=formato==='JPEG'?'jpg':'png';
-                    const data=formato==='JPEG'?pix.asJPEG(90):pix.asPNG();
-                    blob=new Blob([data.slice()],{type:formato==='JPEG'?'image/jpeg':'image/png'});
-                  } finally{pix.destroy();}
-                } finally{original.destroy();}
-              } finally{image.destroy();}
-            }
-            bytes+=blob.size;if(bytes>CUOTA_LOCAL)throw new Error('Las imágenes extraídas superan 250 MB.');
-            extraidas.push({ext,blob});
-          }
-        } finally{subtype.destroy();}
-      });
-    } finally{objects.destroy();}
-  };
-  for(let n=0;n<doc.countPages()&&extraidas.length<300;n++) {
-    const page=doc.findPage(n),resources=page.getInheritable('Resources');
-    try{recoger(resources);}finally{resources.destroy();page.destroy();}
-    avance(n+1,doc.countPages());
+      const original = formato === 'original' && !tieneMascara(obj) ? originalComprimido(m, obj) : undefined;
+      imagen = original ? { ext: original.ext, blob: new Blob([original.datos], { type: original.tipo }) }
+        : await convertirImagen(m, doc, obj, recursos, ancho, alto, formato);
+    } catch (error) {
+      if (error instanceof ErrorMotor) throw error;
+      // Una imagen dañada no debe impedir la extracción del resto del documento.
+      continue;
+    }
+    bytes += imagen.blob.size;
+    if (bytes > CUOTA_LOCAL) throw new ErrorMotor(413, 'Las imágenes extraídas superan 250 MB.');
+    extraidas.push(imagen);
+    if (extraidas.length >= MAXIMO_IMAGENES) break;
   }
-  if(!extraidas.length)throw new Error('No se ha encontrado ninguna imagen de ese tamaño. Prueba a bajar el tamaño mínimo.');
-  const ancho=String(extraidas.length).length,base=nombre.replace(/\.[^.]+$/,'');
-  return extraidas.map((r,i)=>({name:`${base}-imagen-${String(i+1).padStart(ancho,'0')}.${r.ext}`,blob:r.blob}));
+  if (!extraidas.length) throw new ErrorMotor(422, 'No se ha encontrado ninguna imagen de ese tamaño. Prueba a bajar el tamaño mínimo.');
+  const ancho = String(extraidas.length).length, base = nombre.replace(/\.[^.]+$/, '');
+  return extraidas.map(({ ext, blob }, i) => ({ name: `${base}-imagen-${String(i + 1).padStart(ancho, '0')}.${ext}`, blob }));
 }

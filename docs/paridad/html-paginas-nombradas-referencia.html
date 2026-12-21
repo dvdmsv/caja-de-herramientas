@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Informe con páginas nombradas</title>
+  <style>
+    @page {
+      font: 10pt sans-serif;
+      @top-left { content: "Informe general"; color: #295e86; }
+      @bottom-right { content: counter(page) " de " counter(pages); }
+    }
+    @page Portada, Ánexo {
+      @bottom-left { content: "Archivo"; }
+    }
+    @page Portada {
+      @top-left { content: "Portada"; }
+    }
+    @page Cuerpo {
+      @top-left { content: "Cuerpo"; }
+    }
+    @page Cuerpo:left {
+      @top-left { content: "Cuerpo izquierdo"; color: #672c4c; }
+    }
+    @page :nth(1 of Cuerpo) {
+      @top-right { content: "Primera del cuerpo"; }
+    }
+    @page :nth(2 of Cuerpo) {
+      @top-right { content: "Segunda del cuerpo"; }
+    }
+    @page \00c1 nexo {
+      @top-left { content: "Anexo"; }
+    }
+    @page :blank {
+      @top-center { content: "Página en blanco"; }
+    }
+    .portada { page: Portada; }
+    .contenido { page: Cuerpo; }
+    .anexo { page: Ánexo; break-before: right; }
+    .nueva { break-before: page; }
+    .oculto { display: none; page: Portada; }
+    p { margin: 0 0 10pt; font: 12pt sans-serif; }
+    .registros { line-height: 36pt; }
+    @media screen {
+      .contenido { page: Portada !important; }
+    }
+  </style>
+</head>
+<body>
+  <section class="portada"><p>Cubierta del documento</p></section>
+  <section class="contenido">
+    <article><p>Primer movimiento del informe</p></article>
+    <p class="oculto">Bloque descartado</p>
+    <div><p class="nueva">Segundo movimiento del informe</p></div>
+  </section>
+  <section class="anexo"><p>Inventario del anexo</p></section>
+  <p>Nota sin nombre en la misma página</p>
+  <p class="nueva">Cláusulas generales del informe</p>
+  <section style="page: Cuerpo">
+    <p class="registros">Vuelta al cuerpo del informe<br>
+      Registro 01<br>Registro 02<br>Registro 03<br>Registro 04<br>
+      Registro 05<br>Registro 06<br>Registro 07<br>Registro 08<br>
+      Registro 09<br>Registro 10<br>Registro 11<br>Registro 12<br>
+      Registro 13<br>Registro 14<br>Registro 15<br>Registro 16<br>
+      Registro 17<br>Registro 18<br>Registro 19<br>Registro 20<br>
+      Registro 21<br>Registro 22<br>Registro 23<br>Último registro consecutivo
+    </p>
+  </section>
+</body>
+</html>

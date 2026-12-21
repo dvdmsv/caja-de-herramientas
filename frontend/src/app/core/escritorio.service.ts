@@ -18,6 +18,7 @@ import type { AvisoActualizacion, NovedadesDeVersion, ReleaseGitHub } from './no
 import { avisoError, avisoInfo, mensajeDeError } from '../shared/notify';
 import { buscarPorSlug, rutaDe } from './tools';
 import { TraspasoService } from './traspaso.service';
+import { SIN_SERVIDOR } from './plataforma';
 
 /**
  * La aplicación de escritorio vista desde Angular (la lógica, en `escritorio.ts`).
@@ -409,6 +410,11 @@ export class EscritorioService {
    */
   async entregar(llegada: Llegada, pdfEnLaPortada = false): Promise<void> {
     if (!llegada.archivos.length) {
+      return;
+    }
+    if (SIN_SERVIDOR && !llegada.herramienta && this.router.url.split(/[?#]/)[0] === '/visor'
+        && llegada.archivos.every(archivo => /\.pdf$/i.test(archivo.name) || archivo.type === 'application/pdf')) {
+      this.traspaso.entregarAlVisor(llegada.archivos);
       return;
     }
     const slug = vaAlVisor(llegada, pdfEnLaPortada) ? 'visor' : llegada.herramienta;

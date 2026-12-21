@@ -24,7 +24,7 @@ export class ExtraerImagenesComponent extends PaginaHerramienta {
   }
 
   readonly formatos: Opcion[] = [
-    { id: 'original', nombre: 'Como están', detalle: 'sin recomprimir, tal cual' },
+    { id: 'original', nombre: 'Como están', detalle: 'conserva el formato cuando se puede' },
     { id: 'PNG', nombre: 'PNG', detalle: 'todas en el mismo formato' },
     { id: 'JPEG', nombre: 'JPG', detalle: 'más ligeras' },
   ];

@@ -18,3 +18,15 @@
 .cdk-drag-placeholder {
   opacity: 0.4;
 }
+
+@media (max-width: 575.98px) {
+  .acciones-pagina {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+
+  .acciones-pagina .btn {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}

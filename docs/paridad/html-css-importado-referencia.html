@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Factura con hojas importadas</title>
+  <style>
+    @import url("data:text/css;charset=utf-8,%40import%20url%28%22data%3Atext%2Fcss%3Bcharset%3Dutf-8%2C%2540media%2520print%2520%257B%2520.importe%2520%257B%2520color%253A%2520%2523166088%2520%257D%2520%257D%2520.cascada%2520%257B%2520color%253A%2520%2523802040%2520%257D%22%29%20print%3B") print;
+    @import "data:text/css;base64,Lm5vdGEgeyBjb2xvcjogIzgxMzYxNiB9" only screen, print;
+    @import url(data:text/css;charset=utf-8,.solo-pantalla%20%7B%20color%3A%20%23ff00ff%20%7D) screen;
+    @import "https://example.com/estilo.css" print;
+    p { color: #17202a; }
+    .importe { font-weight: bold; }
+    .cascada { color: #3e4850; }
+    @import "data:text/css;charset=utf-8,.cascada%20%7B%20color%3A%20%23ff3300%20%7D";
+  </style>
+</head>
+<body>
+  <p class="importe">Total de la factura</p>
+  <p class="nota">Vencimiento a treinta días</p>
+  <p class="solo-pantalla">Aviso para otra salida</p>
+  <p class="cascada">Estilo del documento</p>
+</body>
+</html>

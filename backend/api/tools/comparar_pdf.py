@@ -12,6 +12,7 @@ compone el informe y se maqueta.
 import base64
 import io
 import os
+from collections import Counter
 
 import fitz  # PyMuPDF
 from PIL import Image, ImageDraw
@@ -31,6 +32,8 @@ PLAZO_EN_PROCESO = config.entorno_entero('COMPARE_TIMEOUT_SECONDS', 180)
 
 # Suficiente para leer lo recuadrado sin que el informe pese como un escáner.
 PPP = 110
+LADO_HUELLA = 32
+MATRIZ_RASTER = fitz.Matrix(PPP / 72, PPP / 72)
 
 # Topes del informe. Comparar dos libros enteros no es lo que hace falta aquí, y
 # más vale decirlo que tardar dos minutos en escupir 300 páginas.
@@ -63,14 +66,13 @@ def comparar_pdf():
         registros.append(record)
         rutas.append(storage.path_of(session_id, file_id))
 
-    antes, despues = _abrir(rutas[0], registros[0].name), _abrir(rutas[1], registros[1].name)
-    with antes, despues:
+    with _abrir(rutas[0], registros[0].name) as antes, _abrir(rutas[1], registros[1].name) as despues:
         if max(antes.page_count, despues.page_count) > MAXIMO_PAGINAS:
             raise ApiError(f'Se comparan documentos de hasta {MAXIMO_PAGINAS} páginas. '
                            'Parte el documento o compara sólo el tramo que te interese.', 413)
 
-        parejas = comparacion.alinear([pagina.get_text() for pagina in antes],
-                                      [pagina.get_text() for pagina in despues])
+        progreso.iniciar('Identificando páginas', total=antes.page_count + despues.page_count)
+        parejas = comparacion.alinear(*_huellas_documentos(antes, despues))
         parejas, imagenes = _mirar_paginas(antes, despues, parejas, con_imagenes)
 
     progreso.fase('Comparando el texto', cancelable=False)
@@ -81,7 +83,7 @@ def comparar_pdf():
         and cuentas[comparacion.ANADIDA] == 0 and cuentas[comparacion.QUITADA] == 0
 
     progreso.fase('Maquetando el informe', cancelable=False)
-    texto = _informe(registros, parejas, cuentas, diferencias, imagenes, identicos)
+    texto = _informe(registros, parejas, cuentas, diferencias, imagenes, identicos, con_imagenes)
     pdf = markdown_a_pdf.generar(texto, 'la comparación', saltos=False)
 
     nombres = [os.path.splitext(nombre_seguro(record.name))[0][:40] for record in registros]
@@ -113,6 +115,35 @@ def _abrir(ruta: str, nombre: str):
     return documento
 
 
+def _huellas_documentos(antes, despues) -> list[list[str]]:
+    textos = []
+    for documento in (antes, despues):
+        huellas = []
+        for pagina in documento:
+            progreso.comprobar_cancelacion()
+            huellas.append(comparacion.huella(pagina.get_text()))
+        textos.append(huellas)
+
+    cuenta_a, cuenta_b = map(Counter, textos)
+    repetidos = {texto for texto in cuenta_a.keys() & cuenta_b.keys()
+                 if cuenta_a[texto] > 1 or cuenta_b[texto] > 1}
+    for documento, huellas in zip((antes, despues), textos):
+        for numero, texto in enumerate(huellas):
+            progreso.comprobar_cancelacion()
+            if not texto or texto in repetidos:
+                # El texto vacío y las cabeceras repetidas no distinguen los escaneos.
+                huellas[numero] = _huella_visual(documento[numero]) + (f'\0{texto}' if texto else '')
+            progreso.paso()
+    return textos
+
+
+def _huella_visual(pagina) -> str:
+    escala = LADO_HUELLA / max(pagina.rect.width, pagina.rect.height)
+    miniatura = pagina.get_pixmap(matrix=fitz.Matrix(escala, escala), colorspace=fitz.csRGB)
+    rgb = bytes(48 + (v >> 5) for v in miniatura.samples).decode('ascii')
+    return f'\0{miniatura.width:02d}{miniatura.height:02d}{rgb}'
+
+
 def _mirar_paginas(antes, despues, parejas: list, con_imagenes: bool) -> tuple[list, dict]:
     """Compara los píxeles de cada pareja y compone las páginas del informe.
 
@@ -125,40 +156,76 @@ def _mirar_paginas(antes, despues, parejas: list, con_imagenes: bool) -> tuple[l
                                             'Comparando páginas'):
         zonas: list = []
         if pareja.a is not None and pareja.b is not None:
-            imagen_a = _rasterizar(antes[pareja.a])
-            imagen_b = _rasterizar(despues[pareja.b])
-            zonas = comparacion.zonas_cambiadas(imagen_a, imagen_b, umbral=UMBRAL)
+            pagina_a, pagina_b = antes[pareja.a], despues[pareja.b]
+            zonas = _comparar_pixeles(pagina_a, pagina_b)
             # El texto puede ser el mismo y la página no serlo: una firma, un
             # sello o un logotipo cambiado no tocan una letra.
             estado = comparacion.CAMBIADA if zonas else pareja.estado
             pareja = comparacion.Pareja(estado, pareja.a, pareja.b)
             if con_imagenes and zonas and len(imagenes) < MAXIMO_IMAGENES:
-                imagenes[indice] = _a_data_uri(_recuadrar(imagen_b, zonas))
+                with _rasterizar(pagina_b) as imagen:
+                    _recuadrar(imagen, zonas)
+                    imagenes[indice] = _a_data_uri(imagen)
         elif con_imagenes and len(imagenes) < MAXIMO_IMAGENES:
             documento, numero = (despues, pareja.b) if pareja.a is None else (antes, pareja.a)
-            imagenes[indice] = _a_data_uri(_rasterizar(documento[numero]))
+            with _rasterizar(documento[numero]) as imagen:
+                imagenes[indice] = _a_data_uri(imagen)
 
         corregidas.append(pareja)
     return corregidas, imagenes
 
 
+def _caja_raster(pagina) -> fitz.IRect:
+    caja = (pagina.rect * MATRIZ_RASTER).irect
+    if caja.width <= 0 or caja.height <= 0:
+        raise ApiError('No se puede rasterizar una página vacía.', 422)
+    limites.comprobar_lienzo(caja.width, caja.height, 'La página')
+    return caja
+
+
+def _franja(lista, caja, fila, fin, a_puntos) -> Image.Image:
+    # Conserva el antialiasing en las filas pegadas a un corte.
+    clip = fitz.Rect(caja.x0, caja.y0 + max(0, fila - 2),
+                     caja.x1, caja.y0 + min(caja.height, fin + 2)) * a_puntos
+    pixmap = lista.get_pixmap(matrix=MATRIZ_RASTER, clip=clip)
+    inicio = (fila + caja.y0 - pixmap.y) * pixmap.stride
+    return Image.frombytes('RGB', (caja.width, fin - fila), pixmap.samples_mv[inicio:])
+
+
+def _comparar_pixeles(a, b) -> list:
+    caja_a, caja_b = _caja_raster(a), _caja_raster(b)
+    ancho, alto = caja_b.width, caja_b.height
+    if (abs(a.rect.width - b.rect.width) > .01 or abs(a.rect.height - b.rect.height) > .01
+            or caja_a.width != ancho or caja_a.height != alto):
+        return [(0, 0, ancho, alto)]
+
+    lista_a, lista_b = a.get_displaylist(), b.get_displaylist()
+    a_puntos = ~MATRIZ_RASTER
+    filas = max(1, 1_000_000 // ancho)
+
+    def franjas():
+        for fila in range(0, alto, filas):
+            progreso.comprobar_cancelacion()
+            fin = min(alto, fila + filas)
+            yield _franja(lista_a, caja_a, fila, fin, a_puntos), _franja(lista_b, caja_b, fila, fin, a_puntos)
+
+    return comparacion.zonas_cambiadas_por_franjas(franjas(), umbral=UMBRAL)
+
+
 def _rasterizar(pagina) -> Image.Image:
-    limites.comprobar_lienzo(pagina.rect.width * PPP / 72, pagina.rect.height * PPP / 72,
-                             'La página')
+    _caja_raster(pagina)
     pixmap = pagina.get_pixmap(dpi=PPP)
-    return Image.frombytes('RGB', (pixmap.width, pixmap.height), pixmap.samples)
+    return Image.frombytes('RGB', (pixmap.width, pixmap.height), pixmap.samples_mv)
 
 
-def _recuadrar(imagen: Image.Image, zonas: list) -> Image.Image:
+def _recuadrar(imagen: Image.Image, zonas: list) -> None:
     """La página con lo cambiado dentro de un recuadro, sin tapar lo que hay."""
-    capa = Image.new('RGBA', imagen.size, (0, 0, 0, 0))
-    lapiz = ImageDraw.Draw(capa)
+    lapiz = ImageDraw.Draw(imagen, 'RGBA')
     ancho, alto = imagen.size
     for x0, y0, x1, y1 in zonas:
         caja = (max(0, x0 - MARGEN), max(0, y0 - MARGEN),
                 min(ancho - 1, x1 + MARGEN), min(alto - 1, y1 + MARGEN))
         lapiz.rectangle(caja, outline=(*TINTA, 255), width=2, fill=(*TINTA, 30))
-    return Image.alpha_composite(imagen.convert('RGBA'), capa).convert('RGB')
 
 
 def _a_data_uri(imagen: Image.Image) -> str:
@@ -181,7 +248,7 @@ def _cuentas(parejas: list) -> dict:
     return cuentas
 
 
-def _informe(registros, parejas, cuentas, diferencias, imagenes, identicos) -> str:
+def _informe(registros, parejas, cuentas, diferencias, imagenes, identicos, con_imagenes) -> str:
     """El Markdown del informe, que "Markdown a PDF" convierte en el documento."""
     antes, despues = registros
     lineas = [
@@ -217,20 +284,16 @@ def _informe(registros, parejas, cuentas, diferencias, imagenes, identicos) -> s
                if pareja.estado != comparacion.IGUAL]
     if paginas:
         lineas += ['## Página a página', '']
+        lineas.extend(f'- {_titulo_de_pagina(pareja)}' for _, pareja in paginas)
+        lineas.append('')
+        lineas += [f'Se incluyen imágenes de {len(imagenes)} páginas.' if con_imagenes
+                   else 'Informe sin imágenes.', '']
         for indice, pareja in paginas:
-            lineas += ['<div style="page-break-after: always"></div>', '',
-                       f'### {_titulo_de_pagina(pareja)}', '']
-            imagen = imagenes.get(indice)
-            if imagen:
-                lineas += [f'![Página]({imagen})', '',
-                           _pie_de_pagina(pareja), '']
-            else:
-                lineas += ['_No se incluye la imagen de esta página._', '']
-
-        enseñadas = sum(1 for indice, _ in paginas if indice in imagenes)
-        if enseñadas < len(paginas):
-            lineas += [f'Se enseñan {enseñadas} páginas de las {len(paginas)} que cambian: '
-                       'el resto se ha dejado fuera para que el informe no se dispare.', '']
+            if (imagen := imagenes.get(indice)):
+                # Deja sitio para el título y el pie dentro del área de impresión A4.
+                ilustracion = f'<p><img src="{imagen}" alt="Página" style="max-height:225mm"></p>'
+                lineas += ['<div style="page-break-after: always"></div>', '',
+                           f'### {_titulo_de_pagina(pareja)}', '', ilustracion, '', _pie_de_pagina(pareja), '']
 
     return '\n'.join(lineas)
 

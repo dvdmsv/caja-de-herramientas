@@ -198,6 +198,14 @@ a Google Play. La release **no** se marca como la última, porque
 etiquetas de Windows son `vX.Y.Z` y las notas y el aviso de novedades de Windows
 no cuentan las de Android.
 
+En **Ajustes → Actualizaciones**, una instalación directa puede consultar las
+publicaciones de Android y abrir la descarga de la APK correspondiente a su
+arquitectura. Android confirma la instalación desde el navegador. Si instalaste
+la aplicación desde Google Play, el ajuste abre su ficha en la tienda. La
+consulta al abrir es opcional, se limita a una vez al día y permite saltar una
+versión. La publicación reúne las novedades y los arreglos desde la etiqueta
+Android anterior.
+
 La versión visible sale de la etiqueta (`CAJA_VERSION_NAME`, de serie 0.8.0), y
 el número que Android compara, de la versión: 0.8.0 es 800. El AAB lleva 8000 y
 cada APK le suma su arquitectura (armeabi-v7a 1, arm64-v8a 2, x86 3, x86_64 4).
@@ -318,10 +326,10 @@ siete JVM aprobadas. APK firmada de prueba y cuatro ABI verificadas.
 ## Anonimización local desde 0.6.0
 
 Busca DNI, NIE, CIF, IBAN, tarjetas, teléfonos, correo, matrículas y códigos
-postales, con las mismas comprobaciones de control que Windows. Las expresiones
-de los patrones incorporados se generan desde `backend/api/patrones.py`.
-`python3 scripts/android/generar-patrones.py --check` impide que el catálogo y
-el corpus de 698 resultados calculados por Python se queden desactualizados.
+postales. Android empaqueta `backend/api/patrones.py` con CPython 3.12 para
+WebAssembly. Los tipos incorporados, la validación y las expresiones propias
+usan el mismo código que Web y Windows. `python3 scripts/android/generar-patrones.py --check`
+comprueba el corpus de resultados calculados por Python.
 
 La búsqueda y el probador se ejecutan en un worker que se termina si supera
 diez segundos. El tachado conserva el límite de cinco minutos y la cancelación.
@@ -329,15 +337,11 @@ No se modifica el original. Se elimina el contenido antes de dibujar la barra
 negra o el hueco blanco; se verifica que el texto y los flujos antiguos no
 conserven los datos borrados, también en páginas giradas 90, 180 y 270 grados.
 
-Las expresiones propias usan JavaScript Unicode, con compatibilidad para las
-banderas iniciales `(?i)`, `(?m)` y `(?s)` y los escapes del ayudante compartido.
-Esto no equivale al motor `re` completo de Python. No se reconocen datos partidos
-entre renglones, ni imágenes sin capa de texto; esos PDF necesitan OCR. Se limita
-el texto a dos millones de caracteres y las coincidencias a 50000.
+La búsqueda se hace por renglón y los escaneos necesitan OCR previo. El límite
+local es de dos millones de caracteres y 50 000 coincidencias.
 
-Los metadatos y adjuntos quedan intactos. Si hay marcas de tachado pendientes,
-la herramienta pide resolverlas antes para no aplicar marcas ajenas a esta
-operación. El visor Android todavía no permite tachado manual.
+El anonimizado y el visor aplican las zonas elegidas y conservan como anotaciones
+los tachados pendientes. Para revisar metadatos y adjuntos se usa su flujo específico.
 
 Validación de 0.6.0: 85 pruebas locales, 20 pruebas de interfaz móvil sin red,
 371 de Angular y siete JVM. La prueba del patrón atascado comprueba que la

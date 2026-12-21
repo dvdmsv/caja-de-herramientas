@@ -86,7 +86,7 @@ LIGEROS_MEM_LIMIT=1536m       # 3 vistas previas (tope del perfil)
 PESADOS_MEM_LIMIT=4096m       # 4 trabajos pesados
 LIGEROS_CPUS=4.0
 PESADOS_CPUS=8.0
-MAX_CONTENT_LENGTH_MB=500     # sube también client_max_body_size en nginx.conf
+MAX_CONTENT_LENGTH_MB=500     # lo aplican Flask y el nginx de Docker Compose
 SESSION_QUOTA_MB=4096
 DISK_RESERVE_MB=4096
 ```
@@ -165,9 +165,8 @@ Hay un quinto reloj que no es un plazo sino un descarte: `REQUEST_MAX_AGE_SECOND
   un tope puesto es mentira y sobredimensiona. Compruébalo con la línea del log:
   si dice más de lo que le has puesto al contenedor, fija `PESADOS_TRABAJOS`,
   `LIGEROS_TRABAJOS` y `OCR_JOBS` a mano.
-- **El tamaño de subida vive en tres sitios** y manda el más bajo:
-  `MAX_CONTENT_LENGTH_MB`, el `client_max_body_size` de `frontend/nginx.conf`
-  (200M) y el del proxy inverso, si lo hay.
+- **El tamaño de subida de Compose** se configura con `MAX_CONTENT_LENGTH_MB`.
+  Si instalas otro proxy inverso delante, su límite también debe admitir ese tamaño.
 - **Al añadir una ruta auxiliar barata hay que añadirla al reparto de nginx**, o
   la atenderá `pesados` y hará cola detrás de un OCR. Y ojo con el orden: un
   prefijo con `^~` gana a las expresiones regulares aunque éstas se declaren

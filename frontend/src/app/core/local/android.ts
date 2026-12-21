@@ -4,21 +4,73 @@ import { App } from '@capacitor/app';
 import type { NgZone } from '@angular/core';
 import type { Router } from '@angular/router';
 import type { Observable } from 'rxjs';
-import { avisoError } from '../../shared/notify';
+import { avisoError, avisoInfo, elegirArchivoDeCarpeta, mensajeDeError } from '../../shared/notify';
+import { ErrorDeCarpetaDeGuardado, ErrorDeGuardado, type CarpetaDeGuardado, type JuntoAlOriginal } from '../../shared/preferencia-guardado';
+import { anotarOrigen } from '../origen-archivo';
 import { rutaDeAtajo } from './atajos';
+import { CUOTA_LOCAL, MAXIMO_ARCHIVO } from './catalogo';
+import { avisoLimiteDeArchivo, MIB } from './limites';
+import { DecodificacionHeicNoDisponible, ErrorMotor } from './tipos';
+
+interface DocumentoTemporal { ruta: string; nombre: string; tipo: string }
+
+type PreferenciaDeGuardadoAndroid = CarpetaDeGuardado | JuntoAlOriginal | { modo: 'preguntar' };
 
 const Documentos = registerPlugin<{
-  guardar(opciones: { ruta: string; nombre: string; tipo: string }): Promise<{ guardado: boolean }>;
-  compartir(opciones: { ruta: string; nombre: string; tipo: string }): Promise<void>;
+  inicioDeAplicacion(): Promise<{ id: string }>;
+  espacioLibre(): Promise<{ bytes: number }>;
+  guardar(opciones: DocumentoTemporal & { idCarpetaOriginal?: string }): Promise<{ guardado: false } | { guardado: true; nombre: string }>;
+  compartir(opciones: DocumentoTemporal): Promise<void>;
+  imprimir(opciones: DocumentoTemporal & { paginas: number }): Promise<void>;
+  elegirCarpetaDeGuardado(): Promise<{ elegida: boolean }>;
+  guardarEnCarpeta(opciones: DocumentoTemporal): Promise<void>;
+  cerrarCarpetaDeGuardado(): Promise<void>;
+  leerPreferenciaDeGuardado(): Promise<PreferenciaDeGuardadoAndroid>;
+  elegirCarpetaPreferida(): Promise<{ elegida: boolean }>;
+  preguntarSiempreAlGuardar(): Promise<void>;
+  guardarJuntoAlOriginal(): Promise<void>;
 }>('Documentos');
-const Imagenes = registerPlugin<{ heicAJpeg(opciones: { ruta: string }): Promise<{ ruta: string }> }>('Imagenes');
-interface Llegado { ruta?: string; nombre: string; tipo?: string; grande?: boolean; error?: boolean }
+
+export async function leerInicioDeAplicacionAndroid(): Promise<string> {
+  const { id } = await Documentos.inicioDeAplicacion();
+  return id;
+}
+export async function leerEspacioLibreAndroid(): Promise<number> {
+  const { bytes } = await Documentos.espacioLibre();
+  return bytes;
+}
+
+const Imagenes = registerPlugin<{
+  heicAJpeg(opciones: { ruta: string }): Promise<{ ruta: string }>;
+  heicAPng(opciones: { ruta: string; conservarTamano?: boolean }): Promise<{ ruta: string }>;
+}>('Imagenes');
+interface Llegado {
+  ruta?: string;
+  nombre: string;
+  tipo?: string;
+  tamano?: number;
+  grande?: boolean;
+  sinCuota?: boolean;
+  sinEspacio?: boolean;
+  error?: boolean;
+}
+type CarpetaDeEntrada = { elegida: false } |
+  { elegida: true; archivos: { id: number; nombre: string; tamano: number }[]; sobran: number; idCarpetaOriginal?: string };
 const Llegadas = registerPlugin<{
-  tomar(): Promise<{ archivos: Llegado[] }>;
+  tomar(): Promise<{ llegadas?: Llegado[][]; archivos?: Llegado[] }>;
   soltar(opciones: { rutas: string[] }): Promise<void>;
   addListener(evento: 'llegada', escuchar: () => void): Promise<unknown>;
+  elegirCarpetaDeEntrada(opciones: { extensiones: string[] }): Promise<CarpetaDeEntrada>;
+  copiarDeCarpeta(opciones: { id: number; maximo: number }): Promise<Llegado>;
+  cerrarCarpetaDeEntrada(): Promise<void>;
 }>('Llegadas');
 const Atajos = registerPlugin<{ fijar(opciones: { atajos: { slug: string; nombre: string }[] }): Promise<void> }>('Atajos');
+const Portapapeles = registerPlugin<{ copiarSecreto(opciones: { texto: string }): Promise<void> }>('Portapapeles');
+
+export async function copiarSecretoEnAndroid(texto: string): Promise<void> {
+  if (Capacitor.getPlatform() === 'android') await Portapapeles.copiarSecreto({ texto });
+  else await navigator.clipboard.writeText(texto);
+}
 
 /** Guardar y compartir abren una ventana del sistema: una cada vez. */
 let ocupado = false;
@@ -30,25 +82,30 @@ let carpetaDeExportacion = false;
  * borra al acabar. Va por bloques de 512 KB para no construir el base64 del
  * archivo entero en memoria.
  */
-async function enCache<T>(blob: Blob, usar: (uri: string) => Promise<T>): Promise<T> {
+async function enCache<T>(blob: Blob, usar: (uri: string) => Promise<T>, senal?: AbortSignal): Promise<T> {
   const path = `exportaciones/${crypto.randomUUID()}`;
   try {
+    senal?.throwIfAborted();
     // Una vez por arranque: crearla cuando ya existe también acaba como error en la consola.
     if (!carpetaDeExportacion) {
       await Filesystem.mkdir({ path: 'exportaciones', directory: Directory.Cache, recursive: true }).catch(() => undefined);
       carpetaDeExportacion = true;
     }
+    if (!blob.size) await Filesystem.writeFile({ path, directory: Directory.Cache, data: '' });
     for (let inicio = 0; inicio < blob.size; inicio += 512 * 1024) {
+      senal?.throwIfAborted();
       const datos = await new Promise<string>((resolve, reject) => {
         const lector = new FileReader();
         lector.onload = () => resolve(String(lector.result).split(',')[1]);
         lector.onerror = () => reject(new Error('No se ha podido preparar el archivo.'));
         lector.readAsDataURL(blob.slice(inicio, inicio + 512 * 1024));
       });
+      senal?.throwIfAborted();
       if (inicio === 0) await Filesystem.writeFile({ path, directory: Directory.Cache, data: datos });
       else await Filesystem.appendFile({ path, directory: Directory.Cache, data: datos });
     }
     const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache });
+    senal?.throwIfAborted();
     return await usar(uri);
   } finally {
     await Filesystem.deleteFile({ path, directory: Directory.Cache }).catch(() => undefined);
@@ -56,29 +113,168 @@ async function enCache<T>(blob: Blob, usar: (uri: string) => Promise<T>): Promis
 }
 
 /** Lee un archivo que ha dejado el lado nativo en la caché, sin pasarlo por base64. */
-async function leerNativo(uri: string, nombre: string, tipo = ''): Promise<File> {
-  const respuesta = await fetch(Capacitor.convertFileSrc(uri));
+async function leerNativo(uri: string, nombre: string, tipo = '', senal?: AbortSignal): Promise<File> {
+  const url = Capacitor.convertFileSrc(uri);
+  const respuesta = await (senal ? fetch(url, { signal: senal }) : fetch(url));
   if (!respuesta.ok) throw new Error(`No se ha podido leer ${nombre}.`);
   return new File([await respuesta.blob()], nombre, { type: tipo });
 }
 
-async function conVentana(accion: () => Promise<void>): Promise<void> {
-  if (ocupado) throw new Error('Termina antes con el archivo anterior.');
-  ocupado = true;
-  try { await accion(); } finally { ocupado = false; }
+async function leerCopiaLlegada(ruta: string, nombre: string, tipo?: string): Promise<File> {
+  try { return await leerNativo(ruta, nombre, tipo); }
+  finally { await Llegadas.soltar({ rutas: [ruta] }).catch(() => undefined); }
 }
 
-export async function guardarEnAndroid(blob: Blob, nombre: string): Promise<void> {
+async function conVentana<T>(accion: () => Promise<T>): Promise<T> {
+  if (ocupado) throw new Error('Termina antes con el archivo anterior.');
+  ocupado = true;
+  try { return await accion(); } finally { ocupado = false; }
+}
+
+/** Lee los archivos de la carpeta elegida y retira cada copia temporal al importarla. */
+export async function leerCarpetaEnAndroid(
+  extensiones: string[], libres = CUOTA_LOCAL, multiple = true, maximo = MAXIMO_ARCHIVO,
+): Promise<File[]> {
+  return conVentana(async () => {
+    const carpeta = await Llegadas.elegirCarpetaDeEntrada({ extensiones });
+    if (!carpeta.elegida) return [];
+    const archivos: File[] = [];
+    let grandes = 0, sinEspacio = 0, discoLleno = 0, fallidos = 0;
+    try {
+      const elegidos = multiple || carpeta.archivos.length === 0 ? carpeta.archivos
+        : await elegirUnoDeAndroid(carpeta.archivos);
+      if (elegidos === null) return [];
+      const origen = carpeta.idCarpetaOriginal
+        ? { plataforma: 'android' as const, idCarpeta: carpeta.idCarpetaOriginal } : undefined;
+      for (const { id, tamano } of elegidos) {
+        if (tamano > maximo) { grandes++; continue; }
+        if (tamano > libres || libres <= 0) { sinEspacio++; continue; }
+        try {
+          const copia = await Llegadas.copiarDeCarpeta({ id, maximo: Math.min(maximo, libres) });
+          if (copia.sinEspacio) { discoLleno++; continue; }
+          if (copia.grande) {
+            if (maximo <= libres) grandes++;
+            else sinEspacio++;
+            continue;
+          }
+          if (!copia.ruta) { fallidos++; continue; }
+          const archivo = await leerCopiaLlegada(copia.ruta, copia.nombre, copia.tipo);
+          if (archivo.size > maximo) { grandes++; continue; }
+          if (archivo.size > libres) { sinEspacio++; continue; }
+          if (!archivo.size) { fallidos++; continue; }
+          if (origen) anotarOrigen(archivo, origen);
+          archivos.push(archivo);
+          libres -= archivo.size;
+        } catch { fallidos++; }
+      }
+    } finally {
+      await Llegadas.cerrarCarpetaDeEntrada().catch(() => undefined);
+    }
+    const avisos = [
+      !carpeta.archivos.length && 'La carpeta no contiene archivos compatibles.',
+      carpeta.sobran && `Quedan ${carpeta.sobran} archivos fuera del límite de 500 por carpeta.`,
+      grandes && `${grandes} archivos superan el límite de ${maximo / MIB} MB por archivo.`,
+      sinEspacio && `${sinEspacio} archivos no caben en el espacio de trabajo.`,
+      discoLleno && `${discoLleno} archivos no se han copiado por falta de espacio en el teléfono.`,
+      fallidos && `No se han podido leer ${fallidos} archivos.`,
+    ].filter(Boolean);
+    if (avisos.length) avisoInfo(avisos.join(' '));
+    return archivos;
+  });
+}
+
+async function elegirUnoDeAndroid<T extends { nombre: string }>(archivos: T[]): Promise<T[] | null> {
+  const indice = await elegirArchivoDeCarpeta(archivos.map(archivo => archivo.nombre));
+  return indice === null ? null : [archivos[indice]];
+}
+
+export async function leerPreferenciaDeGuardadoAndroid(): Promise<PreferenciaDeGuardadoAndroid> {
+  return Documentos.leerPreferenciaDeGuardado();
+}
+
+export async function elegirCarpetaPreferidaAndroid(): Promise<PreferenciaDeGuardadoAndroid | null> {
+  return conVentana(async () => {
+    const { elegida } = await Documentos.elegirCarpetaPreferida();
+    return elegida ? Documentos.leerPreferenciaDeGuardado() : null;
+  });
+}
+
+export async function preguntarSiempreAlGuardarEnAndroid(): Promise<PreferenciaDeGuardadoAndroid> {
+  return conVentana(async () => {
+    await Documentos.preguntarSiempreAlGuardar();
+    return { modo: 'preguntar' };
+  });
+}
+
+export async function guardarJuntoAlOriginalEnAndroid(): Promise<PreferenciaDeGuardadoAndroid> {
+  return conVentana(async () => {
+    await Documentos.guardarJuntoAlOriginal();
+    return { modo: 'junto' };
+  });
+}
+
+export async function guardarEnAndroid(blob: Blob, nombre: string, idCarpetaOriginal?: string): Promise<string | null> {
   if (Capacitor.getPlatform() !== 'android') {
     // Permite comprobar la compilación Android también en un navegador local.
     const url = URL.createObjectURL(blob), enlace = document.createElement('a');
     enlace.href = url; enlace.download = nombre; enlace.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    return;
+    return nombre;
   }
-  await conVentana(() => enCache(blob, async ruta => {
-    await Documentos.guardar({ ruta, nombre, tipo: blob.type || 'application/octet-stream' });
+  return conVentana(() => enCache(blob, async ruta => {
+    try {
+      const resultado = await Documentos.guardar({
+        ruta, nombre, tipo: blob.type || tipoPorNombre(nombre), ...(idCarpetaOriginal ? { idCarpetaOriginal } : {}),
+      });
+      return resultado.guardado ? resultado.nombre || nombre : null;
+    } catch (error) {
+      throw errorDeGuardadoAndroid(error);
+    }
   }));
+}
+
+function errorDeGuardadoAndroid(error: unknown): unknown {
+  const fallo = error as { code?: string; message?: string } | null;
+  if (fallo?.code === 'CARPETA_GUARDADO_NO_DISPONIBLE') {
+    return new ErrorDeCarpetaDeGuardado(
+      'La carpeta de guardado no está disponible. Puedes cambiarla en Ajustes o volver a preguntar al guardar.',
+      { cause: error },
+    );
+  }
+  if ((fallo?.code === 'GUARDADO_FALLIDO' || fallo?.code === 'GUARDADO_INCOMPLETO') && typeof fallo.message === 'string') {
+    return new ErrorDeGuardado(fallo.message, { cause: error });
+  }
+  return error;
+}
+
+export async function imprimirEnAndroid(blob: Blob, nombre: string, paginas: number, senal: AbortSignal): Promise<void> {
+  await conVentana(() => enCache(blob, ruta =>
+    Documentos.imprimir({ ruta, nombre, tipo: blob.type, paginas }), senal));
+}
+
+/** Pide una sola carpeta y prepara en caché un resultado cada vez. */
+export async function guardarTodosEnAndroid(archivos: { nombre: string; contenido: () => Promise<Blob> }[]): Promise<number> {
+  if (!archivos.length) return 0;
+  return conVentana(async () => {
+    const { elegida } = await Documentos.elegirCarpetaDeGuardado();
+    if (!elegida) return 0;
+    let guardados = 0;
+    try {
+      for (const { nombre, contenido } of archivos) {
+        const blob = await contenido();
+        await enCache(blob, ruta => Documentos.guardarEnCarpeta({ ruta, nombre, tipo: blob.type || tipoPorNombre(nombre) }));
+        guardados++;
+      }
+      return guardados;
+    } catch (causa) {
+      const error = errorDeGuardadoAndroid(causa);
+      if (!guardados) throw error;
+      const detalle = mensajeDeError(error, error instanceof Error ? error.message : 'No se ha podido guardar el archivo siguiente.');
+      throw new Error(`Se han guardado ${guardados} de ${archivos.length}. ${detalle}`, { cause: error });
+    } finally {
+      await Documentos.cerrarCarpetaDeGuardado().catch(() => undefined);
+    }
+  });
 }
 
 /** La hoja de compartir de Android, para mandar un resultado a otra app sin guardarlo antes. */
@@ -103,13 +299,33 @@ function tipoPorNombre(nombre: string): string {
 }
 
 /** HEIC/HEIF a JPEG con el decodificador de Android: el WebView no los lee. */
-export async function heicAJpeg(archivo: File): Promise<File> {
-  if (Capacitor.getPlatform() !== 'android') throw new Error('Las fotos HEIC sólo se abren en la aplicación de Android.');
+export async function heicAJpeg(archivo: File, senal?: AbortSignal): Promise<File> {
+  return transformarHeic(archivo, 'jpg', senal);
+}
+
+export async function heicAPng(archivo: File, senal?: AbortSignal, conservarTamano?: boolean): Promise<File> {
+  return transformarHeic(archivo, 'png', senal, conservarTamano);
+}
+
+async function transformarHeic(archivo: File, extension: 'jpg' | 'png', senal?: AbortSignal,
+                               conservarTamano = false): Promise<File> {
+  if (Capacitor.getPlatform() !== 'android') {
+    throw new DecodificacionHeicNoDisponible('El decodificador HEIC de Android no está disponible.');
+  }
   return enCache(archivo, async ruta => {
-    const convertida = await Imagenes.heicAJpeg({ ruta });
-    try { return await leerNativo(convertida.ruta, archivo.name.replace(/(?:\.hei[cf])?$/i, '.jpg'), 'image/jpeg'); }
+    const convertida = await (extension === 'png' ? Imagenes.heicAPng({ ruta, conservarTamano }) : Imagenes.heicAJpeg({ ruta }))
+      .catch(error => {
+        if (error?.code === '413') throw new ErrorMotor(413, error.message);
+        if (error?.code === 'HEIC_DECODIFICACION') throw new DecodificacionHeicNoDisponible(error.message);
+        throw error;
+      });
+    try {
+      senal?.throwIfAborted();
+      return await leerNativo(convertida.ruta, archivo.name.replace(/(?:\.hei[cf])?$/i, `.${extension}`),
+        extension === 'png' ? 'image/png' : 'image/jpeg', senal);
+    }
     finally { await Filesystem.deleteFile({ path: convertida.ruta }).catch(() => undefined); }
-  });
+  }, senal);
 }
 
 /** Lo que está abierto encima de la página: un diálogo, la vista previa, un menú o una hoja. */
@@ -143,27 +359,70 @@ async function atras(router: Router): Promise<void> {
 }
 
 /** Lo que llega de otras apps («Abrir con», «Compartir»), ya copiado por LlegadasPlugin. */
-export async function recogerLlegadas(entregar: (archivos: File[]) => Promise<void>): Promise<void> {
-  const { archivos } = await Llegadas.tomar();
-  if (!archivos.length) return;
-  const leidos: File[] = [];
+export async function recogerLlegadas(
+  entregar: (archivos: File[]) => Promise<void>,
+  limites?: () => Promise<{ maximo?: number; libres: number }>,
+): Promise<void> {
+  const { llegadas, archivos } = await Llegadas.tomar();
+  const grupos = llegadas ?? (archivos?.length ? [archivos] : []);
+  if (!grupos.length) return;
+  const gruposLeidos: File[][] = [];
   const fallidos: string[] = [];
   const grandes: string[] = [];
-  for (const archivo of archivos) {
-    if (archivo.ruta) {
-      try {
-        leidos.push(await leerNativo(archivo.ruta, archivo.nombre, archivo.tipo));
-      } catch {
-        fallidos.push(archivo.nombre);
-      } finally {
-        await Llegadas.soltar({ rutas: [archivo.ruta] }).catch(() => undefined);
-      }
-    } else if (archivo.grande) grandes.push(archivo.nombre);
-    else fallidos.push(archivo.nombre);
+  const sinEspacio: string[] = [];
+  const discoLleno: string[] = [];
+  const disponibles = await limites?.().catch(() => undefined);
+  const maximo = disponibles?.maximo ?? MAXIMO_ARCHIVO;
+  let libres = disponibles?.libres ?? CUOTA_LOCAL;
+  for (const grupo of grupos) {
+    const leidos: File[] = [];
+    for (const archivo of grupo) {
+      if (archivo.ruta) {
+        try {
+          const tamano = archivo.tamano ?? 0;
+          if (tamano > maximo || tamano > libres || !libres) {
+            await Llegadas.soltar({ rutas: [archivo.ruta] }).catch(() => undefined);
+            (tamano > maximo ? grandes : sinEspacio).push(archivo.nombre);
+            continue;
+          }
+          const entrada = await leerCopiaLlegada(archivo.ruta, archivo.nombre, archivo.tipo);
+          if (entrada.size > maximo) grandes.push(archivo.nombre);
+          else if (entrada.size > libres) sinEspacio.push(archivo.nombre);
+          else if (!entrada.size) fallidos.push(archivo.nombre);
+          else {
+            leidos.push(entrada);
+            libres -= entrada.size;
+          }
+        } catch {
+          fallidos.push(archivo.nombre);
+        }
+      } else if (archivo.grande) grandes.push(archivo.nombre);
+      else if (archivo.sinCuota) sinEspacio.push(archivo.nombre);
+      else if (archivo.sinEspacio) discoLleno.push(archivo.nombre);
+      else fallidos.push(archivo.nombre);
+    }
+    if (leidos.length) gruposLeidos.push(leidos);
   }
-  if (leidos.length) await entregar(leidos);
-  if (grandes.length) avisoError(`En Android puedes abrir archivos de hasta 50 MB. No se ha abierto: ${grandes.join(', ')}.`);
-  if (fallidos.length) avisoError(`La otra aplicación no ha dejado leer: ${fallidos.join(', ')}.`);
+  for (const leidos of gruposLeidos) await entregar(leidos);
+  const avisos = [
+    grandes.length && `${avisoLimiteDeArchivo(maximo)} No se ha abierto: ${grandes.join(', ')}.`,
+    sinEspacio.length && `No caben en el espacio de trabajo: ${sinEspacio.join(', ')}.`,
+    discoLleno.length && `Falta espacio en el teléfono para copiar: ${discoLleno.join(', ')}.`,
+    fallidos.length && `La otra aplicación no ha dejado leer: ${fallidos.join(', ')}.`,
+  ].filter(Boolean);
+  if (avisos.length) avisoError(avisos.join(' '));
+}
+
+const CLAVE_PDF_RECIBIDO = 'caja-pdf-recibido-android';
+
+export function abrirPdfRecibidoEnPortada(): boolean {
+  try { return localStorage.getItem(CLAVE_PDF_RECIBIDO) === 'portada'; }
+  catch { return false; }
+}
+
+export function elegirDestinoPdfRecibido(portada: boolean): void {
+  if (portada) localStorage.setItem(CLAVE_PDF_RECIBIDO, 'portada');
+  else localStorage.removeItem(CLAVE_PDF_RECIBIDO);
 }
 
 export interface Arranque {
@@ -171,12 +430,13 @@ export interface Arranque {
   zona: NgZone;
   /** Lleva a la portada o a su herramienta lo que llega de fuera (`EscritorioService.entregar`). */
   entregar(archivos: File[]): Promise<void>;
+  limitesDeEntrada(): Promise<{ maximo?: number; libres: number }>;
   /** Las favoritas, para los atajos del icono, y cuándo cambian. */
   favoritas(): { slug: string; nombre: string }[];
   cambianFavoritas: Observable<void>;
 }
 
-export async function iniciarAndroid({ router, zona, entregar, favoritas, cambianFavoritas }: Arranque): Promise<void> {
+export async function iniciarAndroid({ router, zona, entregar, limitesDeEntrada, favoritas, cambianFavoritas }: Arranque): Promise<void> {
   document.documentElement.classList.add('android-local');
   if (Capacitor.getPlatform() !== 'android') return;
   // En la app, pellizcar no amplía la interfaz entera: medido en el visor, el
@@ -189,18 +449,14 @@ export async function iniciarAndroid({ router, zona, entregar, favoritas, cambia
   // Lo que llega del lado nativo no pasa por zone.js: sin volver a la zona,
   // la página no se repintaría.
   const enZona = <T>(f: () => Promise<T>) => zona.run(f);
-  // Una exportación interrumpida por el sistema no debe acumular documentos en caché.
-  // Se mira antes si existe: el puente registra como error cualquier fallo de
-  // plugin, aunque aquí se capture, y en un arranque normal no hay carpeta.
-  const cache = await Filesystem.readdir({ path: '', directory: Directory.Cache }).catch(() => ({ files: [] }));
-  if (cache.files.some(f => f.name === 'exportaciones')) {
-    await Filesystem.rmdir({ path: 'exportaciones', directory: Directory.Cache, recursive: true }).catch(() => undefined);
-  }
   await App.addListener('backButton', () => void enZona(() => atras(router)));
   // Si se ha abierto desde «Compartir», el aviso ya está esperando: lo entrega
   // en cuanto hay alguien escuchando (`retainUntilConsumed`).
-  await Llegadas.addListener('llegada', () => void enZona(() => recogerLlegadas(entregar))
-    .catch(error => avisoError(error instanceof Error ? error.message : String(error))));
+  let anterior = Promise.resolve();
+  await Llegadas.addListener('llegada', () => {
+    anterior = anterior.then(() => enZona(() => recogerLlegadas(entregar, limitesDeEntrada)))
+      .catch(error => avisoError(error instanceof Error ? error.message : String(error)));
+  });
   const irA = (url: string) => {
     const ruta = rutaDeAtajo(url);
     if (ruta) void enZona(() => router.navigateByUrl(ruta));

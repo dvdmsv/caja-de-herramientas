@@ -56,6 +56,8 @@ from weasyprint import CSS, HTML
 from weasyprint.urls import URLFetcher
 
 from api import current_session, limites, params, progreso
+from api.html_capas_css import normalizar_capas_de_impresion
+from api.svg_estilos_html import aplicar_estilos_svg
 from api.tools.markdown_a_pdf import MAXIMO_PAGINAS, ORIENTACIONES, PAGINAS, PLAZO_EN_PROCESO
 from errors import ApiError
 from storage import storage, cambiar_extension
@@ -103,12 +105,13 @@ def html_a_pdf():
         entradas.append((record, storage.path_of(session_id, file_id)))
 
     resultados = []
-    for record, ruta in progreso.contando(entradas, len(entradas), 'Convirtiendo páginas'):
-        pdf = generar(leer(ruta, record.name), record.name, **opciones)
-        destino, salida = storage.reserve_output(session_id, cambiar_extension(record.name, '.pdf'))
-        with open(destino, 'wb') as fichero:
-            fichero.write(pdf)
-        resultados.append(storage.commit_output(session_id, salida).to_json())
+    with storage.lote_salidas(session_id) as reservar:
+        for record, ruta in progreso.contando(entradas, len(entradas), 'Convirtiendo páginas'):
+            pdf = generar(leer(ruta, record.name), record.name, **opciones)
+            destino, salida = reservar(cambiar_extension(record.name, '.pdf'))
+            with open(destino, 'wb') as fichero:
+                fichero.write(pdf)
+            resultados.append(storage.commit_output(session_id, salida).to_json())
 
     return jsonify({'files': resultados}), 201
 
@@ -138,7 +141,9 @@ def generar(html: str | bytes, nombre: str, pagina: str = 'a4', orientacion: str
         documento = HTML(**fuente, base_url=None,
                          url_fetcher=URLFetcher(allowed_protocols={'data'}))
         _sanear(documento)
-        maquetado = documento.render(stylesheets=[hoja], presentational_hints=True)
+        aplicar_estilos_svg(documento)
+        en_capa = normalizar_capas_de_impresion(documento)
+        maquetado = documento.render(stylesheets=[hoja], presentational_hints=not en_capa)
     except Exception as err:
         if limites.es_falta_de_memoria(err):
             raise

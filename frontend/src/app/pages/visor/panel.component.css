@@ -249,6 +249,16 @@
 }
 
 /* --- índice, resultados y marcas ---------------------------------------- */
+.lista-indice {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-indice .lista-indice {
+  padding-inline-start: 0.8rem;
+}
+
 .entrada,
 .resultado,
 .marca-lista__ir {
@@ -263,10 +273,21 @@
   border-radius: var(--bs-border-radius);
 }
 
-.entrada:hover,
+button.entrada:hover,
+a.entrada:hover,
 .resultado:hover,
 .marca-lista__ir:hover {
   background-color: var(--bs-tertiary-bg);
+}
+
+.entrada--grupo {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.entrada--externa {
+  color: inherit;
+  text-decoration: none;
 }
 
 .entrada__titulo {

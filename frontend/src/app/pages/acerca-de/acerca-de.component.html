@@ -3,9 +3,10 @@
     <section class="card mb-3"><div class="card-body">
       <h2 class="h5">Android · procesamiento sin conexión</h2>
       <p>Los documentos se procesan en este teléfono. La aplicación no incluye anuncios ni analítica y no envía documentos a ningún servidor.
-        Sólo el sello de tiempo opcional necesita Internet: envía una huella criptográfica a la autoridad de tiempo.</p>
+        La consulta de actualizaciones y el sello de tiempo opcional requieren Internet. El sello envía una huella
+        criptográfica a la autoridad de tiempo.</p>
       <p>Los archivos de trabajo se conservan en el almacenamiento privado de la app.
-        Puedes borrarlos desde el indicador de espacio o «Empezar de cero». Al desinstalar se borran
+        Puedes elegir cuánto tiempo se guardan en Ajustes o borrarlos desde el indicador de espacio. Al desinstalar se borran
         esos datos; las copias que hayas guardado fuera de la app permanecen en su destino.</p>
       <p>Si eliges un proveedor de almacenamiento en la nube en el selector de archivos de Android,
         ese proveedor gestionará la transferencia según su propia configuración.</p>
@@ -20,8 +21,8 @@
 
   <header class="mb-4">
     <h1 class="h2 mb-2">Acerca de</h1>
-    @if (version) {
-      <p class="text-body-secondary small mb-2">Aplicación para Windows, versión {{ version }}</p>
+    @if (version(); as compilacion) {
+      <p class="text-body-secondary small mb-2">{{ compilacion }}</p>
     }
     <p class="lead text-body-secondary mb-0">
       Herramientas para PDF e imágenes, gratis y de código abierto. Sin cuentas, sin

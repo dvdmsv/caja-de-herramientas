@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Varias notas flotantes entre folios</title>
+<style>
+  body { margin: 0; font: 10pt/14pt sans-serif }
+  section + section { break-before: page }
+  p, aside { margin: 0 }
+  .relleno { height: 728pt }
+  .a { float: left; width: 70pt; margin-right: 10pt; background: #e4f0fa }
+  .b { float: left; width: 82pt; margin-right: 10pt; background: #f5e9d8 }
+  .c { float: right; width: 100pt; margin-left: 12pt; background: #d7eddf; text-align: right }
+  .d { float: right; width: 78pt; margin-left: 10pt; background: #f8d7dc; text-align: right }
+  .fijas .b { height: 26pt }
+  .fijas .c { height: 55pt }
+  .derecha { text-align: right }
+</style>
+</head>
+<body>
+<section class="fijas">
+  <div class="relleno" id="inicio"><p>Inicio de las notas breves</p></div>
+  <aside class="a"><p><a href="#inicio">Nota breve A</a></p><p>Detalle A</p></aside>
+  <aside class="b"><a href="#inicio">Nota breve B</a></aside>
+  <aside class="c"><a href="#inicio">Nota breve C</a></aside>
+  <p>Texto junto a la nota</p>
+  <p class="derecha">Línea al margen derecho</p>
+</section>
+<section>
+  <div class="relleno"><p>Inicio de las notas largas</p></div>
+  <aside class="a">
+    <p>Nota A 001</p>
+    <p>Nota A 002</p>
+    <p>Nota A 003</p>
+    <p>Nota A 004</p>
+    <p>Nota A 005</p>
+    <p>Nota A 006</p>
+    <p>Nota A 007</p>
+    <p>Nota A 008</p>
+    <p>Nota A 009</p>
+    <p>Nota A 010</p>
+    <p>Nota A 011</p>
+    <p>Nota A 012</p>
+    <p>Nota A 013</p>
+    <p>Nota A 014</p>
+    <p>Nota A 015</p>
+    <p>Nota A 016</p>
+    <p>Nota A 017</p>
+    <p>Nota A 018</p>
+    <p>Nota A 019</p>
+    <p>Nota A 020</p>
+    <p>Nota A 021</p>
+    <p>Nota A 022</p>
+    <p>Nota A 023</p>
+    <p>Nota A 024</p>
+    <p>Nota A 025</p>
+    <p>Nota A 026</p>
+    <p>Nota A 027</p>
+    <p>Nota A 028</p>
+    <p>Nota A 029</p>
+    <p>Nota A 030</p>
+    <p>Nota A 031</p>
+    <p>Nota A 032</p>
+    <p>Nota A 033</p>
+    <p>Nota A 034</p>
+    <p>Nota A 035</p>
+    <p>Nota A 036</p>
+    <p>Nota A 037</p>
+    <p>Nota A 038</p>
+    <p>Nota A 039</p>
+    <p>Nota A 040</p>
+    <p>Nota A 041</p>
+    <p>Nota A 042</p>
+    <p>Nota A 043</p>
+    <p>Nota A 044</p>
+    <p>Nota A 045</p>
+    <p>Nota A 046</p>
+    <p>Nota A 047</p>
+    <p>Nota A 048</p>
+    <p>Nota A 049</p>
+    <p>Nota A 050</p>
+    <p>Nota A 051</p>
+    <p>Nota A 052</p>
+    <p>Nota A 053</p>
+    <p>Nota A 054</p>
+    <p>Nota A 055</p>
+    <p>Nota A 056</p>
+    <p>Nota A 057</p>
+    <p>Nota A 058</p>
+    <p>Nota A 059</p>
+    <p>Nota A 060</p>
+    <p>Nota A 061</p>
+    <p>Nota A 062</p>
+    <p>Nota A 063</p>
+    <p>Nota A 064</p>
+    <p>Nota A 065</p>
+    <p>Nota A 066</p>
+    <p>Nota A 067</p>
+    <p>Nota A 068</p>
+    <p>Nota A 069</p>
+    <p>Nota A 070</p>
+    <p>Nota A 071</p>
+    <p>Nota A 072</p>
+    <p>Nota A 073</p>
+    <p>Nota A 074</p>
+    <p id="ultima-a">Nota A 075</p>
+  </aside>
+  <aside class="b">
+    <p>Nota B 001</p>
+    <p>Nota B 002</p>
+    <p>Nota B 003</p>
+    <p>Nota B 004</p>
+    <p>Nota B 005</p>
+    <p>Nota B 006</p>
+    <p>Nota B 007</p>
+    <p>Nota B 008</p>
+    <p>Nota B 009</p>
+    <p>Nota B 010</p>
+    <p>Nota B 011</p>
+    <p>Nota B 012</p>
+    <p>Nota B 013</p>
+    <p>Nota B 014</p>
+    <p>Nota B 015</p>
+    <p>Nota B 016</p>
+    <p>Nota B 017</p>
+    <p>Nota B 018</p>
+    <p>Nota B 019</p>
+    <p>Nota B 020</p>
+    <p>Nota B 021</p>
+    <p>Nota B 022</p>
+    <p>Nota B 023</p>
+    <p>Nota B 024</p>
+    <p>Nota B 025</p>
+    <p>Nota B 026</p>
+    <p>Nota B 027</p>
+    <p>Nota B 028</p>
+    <p>Nota B 029</p>
+    <p>Nota B 030</p>
+    <p>Nota B 031</p>
+    <p>Nota B 032</p>
+    <p>Nota B 033</p>
+    <p>Nota B 034</p>
+    <p>Nota B 035</p>
+    <p>Nota B 036</p>
+    <p>Nota B 037</p>
+    <p>Nota B 038</p>
+    <p>Nota B 039</p>
+    <p>Nota B 040</p>
+    <p>Nota B 041</p>
+    <p>Nota B 042</p>
+    <p>Nota B 043</p>
+    <p>Nota B 044</p>
+    <p>Nota B 045</p>
+  </aside>
+  <aside class="c">
+    <p>Nota C 001</p>
+    <p>Nota C 002</p>
+    <p>Nota C 003</p>
+    <p>Nota C 004</p>
+    <p>Nota C 005</p>
+    <p>Nota C 006</p>
+    <p>Nota C 007</p>
+    <p>Nota C 008</p>
+    <p>Nota C 009</p>
+    <p>Nota C 010</p>
+    <p>Nota C 011</p>
+    <p>Nota C 012</p>
+    <p>Nota C 013</p>
+    <p>Nota C 014</p>
+    <p>Nota C 015</p>
+    <p>Nota C 016</p>
+    <p>Nota C 017</p>
+    <p>Nota C 018</p>
+    <p>Nota C 019</p>
+    <p>Nota C 020</p>
+    <p>Nota C 021</p>
+    <p>Nota C 022</p>
+    <p>Nota C 023</p>
+    <p>Nota C 024</p>
+    <p>Nota C 025</p>
+    <p>Nota C 026</p>
+    <p>Nota C 027</p>
+    <p>Nota C 028</p>
+    <p>Nota C 029</p>
+    <p>Nota C 030</p>
+    <p>Nota C 031</p>
+    <p>Nota C 032</p>
+    <p>Nota C 033</p>
+    <p>Nota C 034</p>
+    <p>Nota C 035</p>
+    <p>Nota C 036</p>
+    <p>Nota C 037</p>
+    <p>Nota C 038</p>
+    <p>Nota C 039</p>
+    <p>Nota C 040</p>
+    <p>Nota C 041</p>
+    <p>Nota C 042</p>
+    <p>Nota C 043</p>
+    <p>Nota C 044</p>
+    <p>Nota C 045</p>
+    <p>Nota C 046</p>
+    <p>Nota C 047</p>
+    <p>Nota C 048</p>
+    <p>Nota C 049</p>
+    <p>Nota C 050</p>
+    <p>Nota C 051</p>
+    <p>Nota C 052</p>
+    <p>Nota C 053</p>
+    <p>Nota C 054</p>
+    <p>Nota C 055</p>
+    <p>Nota C 056</p>
+    <p>Nota C 057</p>
+    <p>Nota C 058</p>
+    <p>Nota C 059</p>
+    <p>Nota C 060</p>
+    <p>Nota C 061</p>
+    <p>Nota C 062</p>
+    <p>Nota C 063</p>
+    <p>Nota C 064</p>
+    <p>Nota C 065</p>
+    <p>Nota C 066</p>
+    <p>Nota C 067</p>
+    <p>Nota C 068</p>
+    <p>Nota C 069</p>
+    <p>Nota C 070</p>
+    <p>Nota C 071</p>
+    <p>Nota C 072</p>
+    <p>Nota C 073</p>
+    <p>Nota C 074</p>
+    <p>Nota C 075</p>
+  </aside>
+  <aside class="d">
+    <p>Nota D 001</p>
+    <p>Nota D 002</p>
+  </aside>
+  <p><a href="#ultima-a">Movimiento 001</a></p>
+  <p>Movimiento 002</p>
+  <p>Movimiento 003</p>
+  <p>Movimiento 004</p>
+  <p>Movimiento 005</p>
+  <p>Movimiento 006</p>
+  <p>Movimiento 007</p>
+  <p>Movimiento 008</p>
+  <p>Movimiento 009</p>
+  <p>Movimiento 010</p>
+  <p>Movimiento 011</p>
+  <p>Movimiento 012</p>
+  <p>Movimiento 013</p>
+  <p>Movimiento 014</p>
+  <p>Movimiento 015</p>
+  <p>Movimiento 016</p>
+  <p>Movimiento 017</p>
+  <p>Movimiento 018</p>
+  <p>Movimiento 019</p>
+  <p>Movimiento 020</p>
+  <p>Movimiento 021</p>
+  <p>Movimiento 022</p>
+  <p>Movimiento 023</p>
+  <p>Movimiento 024</p>
+  <p>Movimiento 025</p>
+  <p>Movimiento 026</p>
+  <p>Movimiento 027</p>
+  <p>Movimiento 028</p>
+  <p>Movimiento 029</p>
+  <p>Movimiento 030</p>
+  <p>Movimiento 031</p>
+  <p>Movimiento 032</p>
+  <p>Movimiento 033</p>
+  <p>Movimiento 034</p>
+  <p>Movimiento 035</p>
+  <p>Movimiento 036</p>
+  <p>Movimiento 037</p>
+  <p>Movimiento 038</p>
+  <p>Movimiento 039</p>
+  <p>Movimiento 040</p>
+  <p>Movimiento 041</p>
+  <p>Movimiento 042</p>
+  <p>Movimiento 043</p>
+  <p>Movimiento 044</p>
+  <p>Movimiento 045</p>
+  <p>Movimiento 046</p>
+  <p>Movimiento 047</p>
+  <p>Movimiento 048</p>
+  <p>Movimiento 049</p>
+  <p>Movimiento 050</p>
+  <p>Movimiento 051</p>
+  <p>Movimiento 052</p>
+  <p>Movimiento 053</p>
+  <p>Movimiento 054</p>
+  <p>Movimiento 055</p>
+  <p>Movimiento 056</p>
+  <p>Movimiento 057</p>
+  <p>Movimiento 058</p>
+  <p>Movimiento 059</p>
+  <p>Movimiento 060</p>
+  <p>Movimiento 061</p>
+  <p>Movimiento 062</p>
+  <p>Movimiento 063</p>
+  <p>Movimiento 064</p>
+  <p>Movimiento 065</p>
+  <p>Movimiento 066</p>
+  <p>Movimiento 067</p>
+  <p>Movimiento 068</p>
+  <p>Movimiento 069</p>
+  <p>Movimiento 070</p>
+  <p>Movimiento 071</p>
+  <p>Movimiento 072</p>
+  <p>Movimiento 073</p>
+  <p>Movimiento 074</p>
+  <p>Movimiento 075</p>
+  <p>Movimiento 076</p>
+  <p>Movimiento 077</p>
+  <p>Movimiento 078</p>
+  <p>Movimiento 079</p>
+  <p>Movimiento 080</p>
+</section>
+</body>
+</html>

@@ -1,0 +1,38 @@
+From: =?utf-8?B?UMOpcmV6LCBBbmE=?= <ana@ejemplo.es>
+To: turno@ejemplo.es
+Date: Mon, 21 Dec 2026 09:17:00 +0100
+MIME-Version: 1.0
+Subject: Con imagen
+Content-Type: multipart/mixed; boundary=A
+
+Preámbulo que nadie ve
+--A
+Content-Type: multipart/related; boundary=B
+
+--B
+Content-Type: multipart/alternative; boundary=C
+
+--C
+Content-Type: text/plain; charset=utf-8
+
+Versión plana
+--C
+Content-Type: text/html; charset=utf-8
+
+<p>Versión <b>rica</b> con <img src="cid:uno" alt="plano"></p><ul><li>Punto 17</li></ul>
+--C--
+--B
+Content-Type: image/png; name="plano.png"
+Content-ID: <uno>
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgcHJ1ZWJhIDE3
+--B--
+--A
+Content-Type: application/pdf
+Content-Disposition: attachment; filename*=utf-8''Informe%20t%C3%A9cnico%2026.pdf
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgcHJ1ZWJhIDE3
+--A--
+Epílogo

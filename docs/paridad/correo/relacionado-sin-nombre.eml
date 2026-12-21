@@ -1,0 +1,19 @@
+From: =?utf-8?B?UMOpcmV6LCBBbmE=?= <ana@ejemplo.es>
+To: turno@ejemplo.es
+Date: Mon, 21 Dec 2026 09:17:00 +0100
+MIME-Version: 1.0
+Subject: Logo
+Content-Type: multipart/related; boundary=A
+
+--A
+Content-Type: text/html; charset=utf-8
+
+<p>Hola <img src="cid:logo"></p>
+--A
+Content-Type: image/gif
+Content-ID: <logo>
+Content-Disposition: inline
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgcHJ1ZWJhIDE3
+--A--

@@ -7,9 +7,9 @@ on:
     # Una etiqueta android-vX.Y.Z publica la versión: APK firmadas por
     # arquitectura en una release de GitHub. Las de Windows son vX.Y.Z.
     tags: ['android-v*']
-    paths: ['frontend/**', 'backend/api/patrones.py', 'scripts/android/**', '.github/workflows/android.yml']
+    paths: ['frontend/**', 'backend/api/patrones.py', 'backend/api/metadatos_tiff.py', 'backend/api/resaltado_markdown.py', 'backend/requirements.txt', 'docs/paridad/metadatos-multipagina.tiff', 'docs/paridad/imagen-ppp-*', 'docs/paridad/bigtiff-*.tiff', 'docs/paridad/tiff-*.tiff', 'docs/paridad/heic-elemento-unico-27mp.heic', 'docs/paridad/codigo-diminuto.png', 'docs/paridad/firmas/**', 'docs/paridad/imagenes/**', 'scripts/android/**', '.github/workflows/android.yml']
   pull_request:
-    paths: ['frontend/**', 'backend/api/patrones.py', 'scripts/android/**', '.github/workflows/android.yml']
+    paths: ['frontend/**', 'backend/api/patrones.py', 'backend/api/metadatos_tiff.py', 'backend/api/resaltado_markdown.py', 'backend/requirements.txt', 'docs/paridad/metadatos-multipagina.tiff', 'docs/paridad/imagen-ppp-*', 'docs/paridad/bigtiff-*.tiff', 'docs/paridad/tiff-*.tiff', 'docs/paridad/heic-elemento-unico-27mp.heic', 'docs/paridad/codigo-diminuto.png', 'docs/paridad/firmas/**', 'docs/paridad/imagenes/**', 'scripts/android/**', '.github/workflows/android.yml']
 
 permissions:
   contents: read
@@ -64,6 +64,7 @@ jobs:
           fi
       - run: python3 ../scripts/android/verificar-motores.py
       - run: npm ci
+      - run: npm run check:worker
       - run: python3 ../scripts/android/generar-patrones.py --check
       - run: npm run test:local
       - run: npm run android:sync
@@ -95,6 +96,8 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version-file: frontend/.nvmrc
@@ -168,9 +171,20 @@ jobs:
           # --latest=false: «releases/latest» es de Windows. Su actualizador lee
           # latest.json de ahí y la web enlaza su instalador; una release de
           # Android marcada como la última rompería las dos cosas.
+          notas="$RUNNER_TEMP/notas-android.md"
+          printf '%s\n\n' 'APK para Android 8 o posterior. **arm64-v8a** es la de casi todos los teléfonos. **armeabi-v7a** es la de los de 32 bits.' > "$notas"
+          anterior=$(git describe --tags --match 'android-v[0-9]*' --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          rango="${anterior:+$anterior..}$GITHUB_REF_NAME"
+          git log --no-merges --format='%s' "$rango" -- ../frontend ../backend/api/patrones.py ../backend/api/metadatos_tiff.py ../scripts/android |
+            awk '/^feat(\([^)]*\))?!?: / {novedades = novedades "- " $0 "\n"}
+                 /^fix(\([^)]*\))?!?: / {arreglos = arreglos "- " $0 "\n"}
+                 END {
+                   if (novedades) printf "## Novedades\n\n%s\n", novedades
+                   if (arreglos) printf "## Arreglos\n\n%s\n", arreglos
+                 }' >> "$notas"
           gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/publicar/* --verify-tag --latest=false \
             --title "Caja de herramientas para Android $CAJA_VERSION_NAME" \
-            --notes "APK para Android 8 o posterior. **arm64-v8a** es la de casi todos los teléfonos; **armeabi-v7a**, la de los de 32 bits. Funciona sin conexión: los documentos no salen del teléfono."
+            --notes-file "$notas"
       # El AAB no se instala en un teléfono: es lo que se sube a Google Play.
       - uses: actions/upload-artifact@v7
         with:

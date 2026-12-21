@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { filter, finalize, first, map, switchMap } from 'rxjs';
+import { filter, finalize, first, map, switchMap, type Subscription } from 'rxjs';
 
 import { FileQueueComponent } from '../../../shared/file-queue/file-queue.component';
 import { avisoError, mensajeDeError } from '../../../shared/notify';
@@ -82,8 +82,7 @@ export class VisorMarkdownComponent extends PaginaHerramienta implements OnDestr
   descargando: 'md' | 'pdf' | null = null;
 
   private temporizador?: ReturnType<typeof setTimeout>;
-  /** Cuál es la petición vigente: si llegan desordenadas, no debe quedar pintada una vieja. */
-  private peticion = 0;
+  private vista?: Subscription;
   /** Vigila el tema de la aplicación, que se marca en `<html>`, para repintar al cambiarlo. */
   private readonly vigilante = new MutationObserver(() => this.alCambiarAjuste());
 
@@ -94,6 +93,7 @@ export class VisorMarkdownComponent extends PaginaHerramienta implements OnDestr
 
   ngOnDestroy(): void {
     clearTimeout(this.temporizador);
+    this.vista?.unsubscribe();
     this.vigilante.disconnect();
   }
 
@@ -124,6 +124,7 @@ export class VisorMarkdownComponent extends PaginaHerramienta implements OnDestr
   /** Cualquier cambio de texto o de ajuste repinta, sin pedir uno por tecla. */
   alCambiarAjuste(): void {
     clearTimeout(this.temporizador);
+    this.vista?.unsubscribe();
     this.temporizador = setTimeout(() => this.refrescar(), ESPERA);
   }
 
@@ -198,6 +199,7 @@ export class VisorMarkdownComponent extends PaginaHerramienta implements OnDestr
 
   private refrescar(): void {
     clearTimeout(this.temporizador);
+    this.vista?.unsubscribe();
     const fuente = this.modo === 'archivo'
       ? (this.idDocumento ? { file_ids: [this.idDocumento] } : null)
       : (this.texto.trim() ? { texto: this.texto } : null);
@@ -206,23 +208,16 @@ export class VisorMarkdownComponent extends PaginaHerramienta implements OnDestr
       return;
     }
 
-    const mia = ++this.peticion;
     this.cargando = true;
-    this.api.verMarkdown({
+    this.vista = this.api.verMarkdown({
       ...fuente, acento: this.acento, familia: this.familia, saltos: this.saltos, tema: this.tema,
     }).subscribe({
       next: respuesta => {
-        if (mia !== this.peticion) {
-          return;
-        }
         this.cargando = false;
         this.palabras = respuesta.palabras;
         this.documento = this.sanitizer.bypassSecurityTrustHtml(respuesta.html);
       },
       error: err => {
-        if (mia !== this.peticion) {
-          return;
-        }
         this.cargando = false;
         avisoError(mensajeDeError(err, 'No se ha podido preparar la vista.'));
       },
@@ -230,7 +225,7 @@ export class VisorMarkdownComponent extends PaginaHerramienta implements OnDestr
   }
 
   private olvidar(): void {
-    this.peticion++;
+    this.vista?.unsubscribe();
     this.cargando = false;
     this.documento = null;
     this.palabras = 0;

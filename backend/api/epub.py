@@ -30,9 +30,23 @@ from markdown_it import MarkdownIt
 _LECTOR = MarkdownIt('commonmark', {'html': True, 'xhtmlOut': True}).enable('table')
 
 TITULO = re.compile(r'^(#{1,6})\s+(.*?)\s*#*\s*$')
-VALLA = re.compile(r'^\s*(```|~~~)')
+VALLA = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
+ANCLA_PDF = re.compile(r'<a id="(pdf-dest-\d+-\d+)"></a>')
+VINCULO_PDF = re.compile(r'href="#(pdf-dest-\d+-\d+)"')
 
 TIPOS = {'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'gif': 'image/gif'}
+_OFUSCADO_DE_FUENTES = ('http://www.idpf.org/2008/embedding', 'http://ns.adobe.com/pdf/enc#RC')
+
+
+def tiene_drm(paquete: zipfile.ZipFile) -> bool:
+    """Distingue el DRM del ofuscado estándar de fuentes."""
+    try:
+        xml = paquete.read('META-INF/encryption.xml').decode('utf-8', 'replace')
+    except KeyError:
+        return False
+    algoritmos = [valor for _, valor in re.findall(r'\bAlgorithm\s*=\s*(["\'])(.*?)\1', xml, re.DOTALL)]
+    return not algoritmos or any(a not in _OFUSCADO_DE_FUENTES and not a.startswith('http://www.w3.org/2000/09/xmldsig#')
+                                 for a in algoritmos)
 
 ESTILO = """body { font-family: serif; line-height: 1.5; margin: 0 5%; }
 h1, h2, h3, h4 { font-family: sans-serif; line-height: 1.25; page-break-after: avoid; }
@@ -91,32 +105,51 @@ def capitulos(texto: str, sin_titulo: str = 'Inicio') -> list[tuple[str, str]]:
     return [trozo for titulo, cuerpo in partes for trozo in _repartir(titulo, cuerpo)]
 
 
+def _actualizar_valla(linea: str, abierta: str) -> str:
+    coincidencia = VALLA.match(linea)
+    if not coincidencia:
+        return abierta
+    marca, resto = coincidencia.groups()
+    if abierta:
+        return '' if marca.startswith(abierta) and not resto.strip() else abierta
+    return '' if marca.startswith('`') and '`' in resto else marca
+
+
 def _repartir(titulo: str, cuerpo: str) -> list[tuple[str, str]]:
     """Un capítulo demasiado grande, en trozos por párrafos, nunca dentro de un bloque de código."""
     if len(cuerpo) <= CAPITULO_GRANDE:
         return [(titulo, cuerpo)]
-    trozos, actual, tamano, en_codigo = [], [], 0, False
+    trozos, actual, tamano, valla = [], [], 0, ''
     for parrafo in cuerpo.split('\n\n'):
-        if tamano > CAPITULO_GRANDE and not en_codigo:
+        if tamano > CAPITULO_GRANDE and not valla and not ANCLA_PDF.fullmatch(actual[-1]):
             trozos.append('\n\n'.join(actual))
             actual, tamano = [], 0
         actual.append(parrafo)
         tamano += len(parrafo) + 2
-        if sum(1 for linea in parrafo.splitlines() if VALLA.match(linea)) % 2:
-            en_codigo = not en_codigo
+        for linea in parrafo.splitlines():
+            valla = _actualizar_valla(linea, valla)
     trozos.append('\n\n'.join(actual))
     return [(titulo if i == 0 else '', trozo) for i, trozo in enumerate(trozos) if trozo.strip()]
 
 
 def _partir(lineas: list[str], corte: int, sin_titulo: str) -> list[tuple[str, str]]:
     resultado: list[tuple[str, list[str]]] = [(sin_titulo, [])]
-    en_codigo = False
+    valla = ''
     for linea in lineas:
-        if VALLA.match(linea):
-            en_codigo = not en_codigo
-        titulo = None if en_codigo else TITULO.match(linea)
+        valla = _actualizar_valla(linea, valla)
+        titulo = None if valla else TITULO.match(linea)
         if titulo and len(titulo.group(1)) == corte:
-            resultado.append((texto_plano(titulo.group(2)) or sin_titulo, [linea]))
+            previas = resultado[-1][1]
+            primera_ancla = len(previas)
+            for i in range(len(previas) - 1, -1, -1):
+                if not previas[i].strip():
+                    continue
+                if not ANCLA_PDF.fullmatch(previas[i]):
+                    break
+                primera_ancla = i
+            anclas = previas[primera_ancla:]
+            del previas[primera_ancla:]
+            resultado.append((texto_plano(titulo.group(2)) or sin_titulo, [*anclas, linea]))
         else:
             resultado[-1][1].append(linea)
     partes = [(titulo, '\n'.join(cuerpo).strip()) for titulo, cuerpo in resultado]
@@ -125,11 +158,10 @@ def _partir(lineas: list[str], corte: int, sin_titulo: str) -> list[tuple[str, s
 
 def _niveles_de_titulo(lineas: list[str]) -> Counter:
     """Cuántos títulos hay de cada nivel, fuera de los bloques de código."""
-    niveles, en_codigo = Counter(), False
+    niveles, valla = Counter(), ''
     for linea in lineas:
-        if VALLA.match(linea):
-            en_codigo = not en_codigo
-        elif not en_codigo and (titulo := TITULO.match(linea)):
+        valla = _actualizar_valla(linea, valla)
+        if not valla and (titulo := TITULO.match(linea)):
             niveles[len(titulo.group(1))] += 1
     return niveles
 
@@ -155,6 +187,7 @@ def a_xhtml(markdown: str) -> str:
     html = _LECTOR.render(markdown)
     html = re.sub(r'<br\s*>', '<br />', html)
     html = re.sub(r'<p align="(left|center|right|justify)">', r'<p style="text-align: \1">', html)
+    html = re.sub(r'<p>(<a id="pdf-dest-\d+-\d+"></a>)</p>', r'\1', html)
     # Un salto de página marcado a mano no tiene sentido en un texto que fluye.
     html = html.replace('<div style="page-break-after: always"></div>', '')
     return html
@@ -183,7 +216,9 @@ def construir(capitulos_xhtml: list[tuple[str, str]], imagenes: dict[str, bytes]
 
         archivos = [(f'capitulo-{i:03d}.xhtml', nombre, cuerpo)
                     for i, (nombre, cuerpo) in enumerate(capitulos_xhtml, start=1)]
+        destinos = {ancla: archivo for archivo, _, cuerpo in archivos for ancla in ANCLA_PDF.findall(cuerpo)}
         for archivo, nombre, cuerpo in archivos:
+            cuerpo = VINCULO_PDF.sub(lambda m: _ruta_destino(m, archivo, destinos), cuerpo)
             zipf.writestr(f'OEBPS/{archivo}', _pagina(nombre or titulo, cuerpo, idioma))
         for ruta, datos in imagenes.items():
             zipf.writestr(f'OEBPS/{ruta}', datos)
@@ -198,6 +233,12 @@ def construir(capitulos_xhtml: list[tuple[str, str]], imagenes: dict[str, bytes]
         zipf.writestr('OEBPS/content.opf', _opf(identificador, titulo, autor, idioma, archivos,
                                                 imagenes, bool(portada)))
     return salida.getvalue()
+
+
+def _ruta_destino(coincidencia, archivo, destinos):
+    ancla = coincidencia[1]
+    destino = destinos.get(ancla)
+    return f'href="{destino}#{ancla}"' if destino and destino != archivo else coincidencia[0]
 
 
 _CONTENEDOR = """<?xml version="1.0" encoding="UTF-8"?>

@@ -1,11 +1,18 @@
 import { AsyncPipe } from '@angular/common';
 import { Component, HostListener, NgZone, inject, ChangeDetectionStrategy } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter, map, startWith } from 'rxjs';
+import { filter, firstValueFrom, map, startWith } from 'rxjs';
+import { Capacitor } from '@capacitor/core';
 
 import { EscritorioService } from './core/escritorio.service';
+import { ActualizacionesAndroidService } from './core/actualizaciones-android.service';
+import { ActualizacionesWebService } from './core/actualizaciones-web.service';
+import { ApiService } from './core/api.service';
+import { AvisosTrabajosService } from './core/avisos-trabajos.service';
+import { BovedaService } from './core/boveda.service';
 import { FavoritosService } from './core/favoritos.service';
 import { TemaService } from './core/tema.service';
+import { TrabajosService } from './core/trabajos.service';
 import { MenuPrincipalComponent } from './shared/menu-principal/menu-principal.component';
 import { UsoSesionComponent } from './shared/uso-sesion/uso-sesion.component';
 import { SIN_SERVIDOR } from './core/plataforma';
@@ -27,19 +34,42 @@ export class AppComponent {
 
   /** Dentro de la aplicación de Windows; en la web, inactivo. */
   readonly escritorio = inject(EscritorioService);
+  readonly boveda = inject(BovedaService);
+  readonly trabajos = inject(TrabajosService);
+  readonly puedeAbrirAjustes = !SIN_SERVIDOR || Capacitor.getPlatform() === 'android';
 
   constructor() {
     // Dentro de la aplicación de Windows, recoge lo abierto con «Abrir con…».
     // En la web no hace nada.
     this.escritorio.iniciar();
+    const zona = inject(NgZone);
+    inject(AvisosTrabajosService).escucharApertura(() => {
+      void zona.run(() => this.router.navigate(['/trabajos']));
+    });
+    void this.trabajos.recuperar();
+    if (this.escritorio.activo) void this.trabajos.consultarSesionesAnteriores();
     if (SIN_SERVIDOR) {
-      const favoritos = inject(FavoritosService), zona = inject(NgZone);
+      const favoritos = inject(FavoritosService);
+      const api = inject(ApiService);
       void import('./core/local/android').then(m => m.iniciarAndroid({
         router: this.router, zona,
-        entregar: archivos => this.escritorio.entregar({ herramienta: null, archivos }),
+        entregar: archivos => this.escritorio.entregar(
+          { herramienta: null, archivos }, m.abrirPdfRecibidoEnPortada(),
+        ),
+        limitesDeEntrada: async () => {
+          const uso = await firstValueFrom(api.usoDeLaSesion());
+          return { maximo: uso.archivo_maximo, libres: Math.max(0, uso.tope - uso.usado) };
+        },
         favoritas: () => favoritos.herramientas.map(h => ({ slug: h.slug, nombre: h.nombre })),
         cambianFavoritas: favoritos.cambian,
       }));
+      if (Capacitor.getPlatform() === 'android') {
+        void inject(ActualizacionesAndroidService).iniciar(() => {
+          void this.router.navigate(['/ajustes'], { fragment: 'actualizaciones-android' });
+        });
+      }
+    } else if (!this.escritorio.activo) {
+      void inject(ActualizacionesWebService).iniciar();
     }
   }
 

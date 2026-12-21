@@ -1,4 +1,5 @@
-@if ((pantallaCompleta | async) === false) {
+@let completa = (pantallaCompleta | async) !== false;
+@if (!completa) {
   <nav class="navbar navbar-expand-lg border-bottom bg-body sticky-top">
     <div class="container">
       <a class="navbar-brand marca" routerLink="/" [class.marca--app]="escritorio.activo">
@@ -11,15 +12,25 @@
       </a>
       <div class="d-flex align-items-center gap-1 order-lg-last ms-auto ms-lg-2">
         <app-uso-sesion></app-uso-sesion>
-        @if (escritorio.activo) {
+        @if (trabajos.trabajos().length || trabajos.sesionesAnteriores().length) {
+          <a class="btn btn-link boton-tema" routerLink="/trabajos" routerLinkActive="activo" ariaCurrentWhenActive="page"
+            [attr.aria-label]="trabajos.enCurso() ? 'Trabajos en curso: ' + trabajos.enCurso() : 'Trabajos'" title="Trabajos">
+            <i class="bi bi-clock-history" aria-hidden="true"></i>
+          </a>
+        }
+        @if (boveda.disponible) {
           <a class="btn btn-link boton-tema" routerLink="/boveda" routerLinkActive="activo"
             ariaCurrentWhenActive="page" aria-label="Bóveda" title="Bóveda: tus certificados y firmas">
             <i class="bi bi-safe2" aria-hidden="true"></i>
           </a>
+        }
+        @if (puedeAbrirAjustes) {
           <a class="btn btn-link boton-tema" routerLink="/ajustes" routerLinkActive="activo"
             ariaCurrentWhenActive="page" aria-label="Ajustes" title="Ajustes">
             <i class="bi bi-gear" aria-hidden="true"></i>
           </a>
+        }
+        @if (escritorio.activo) {
           <button type="button" class="btn btn-link boton-tema" (click)="escritorio.nuevaVentana()"
             aria-label="Nueva ventana" title="Nueva ventana (Ctrl+N)">
             <i class="bi bi-window-plus" aria-hidden="true"></i>
@@ -43,17 +54,13 @@
   </nav>
 }
 
-<!-- El visor se pinta a pantalla completa; el resto, dentro del marco. -->
-@if ((pantallaCompleta | async) === false) {
-  <main class="container py-4 py-md-5">
-    <router-outlet></router-outlet>
-  </main>
-} @else {
+<!-- Una sola salida mantiene la vista montada mientras cambia el marco. -->
+<div [class]="completa ? 'vista-completa' : 'container py-4 py-md-5'" [attr.role]="completa ? null : 'main'">
   <router-outlet></router-outlet>
-}
+</div>
 
 
-@if ((pantallaCompleta | async) === false) {
+@if (!completa) {
   <footer class="border-top py-3 mt-auto">
     <div class="container text-center text-body-secondary small">
       <p class="mb-1">

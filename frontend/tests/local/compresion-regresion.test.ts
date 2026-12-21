@@ -1,5 +1,6 @@
-import {it,expect} from 'vitest';
+import {it,expect,vi} from 'vitest';
 import * as m from 'mupdf';
+import { readFile } from 'node:fs/promises';
 import {comprimirPdf} from '../../src/app/core/local/comprimir-pdf';
 import {guardarPdf} from '../../src/app/core/local/pdf';
 
@@ -49,13 +50,32 @@ it('el mínimo es repetible y un objetivo con ese tamaño se cumple',async()=>{
  expect(a.datos).toEqual(b.datos);const minimo=Number(a.datos?.['minimo']);
  const r=await run(e,{objetivo_mb:minimo/1024/1024});expect(r.objetivo?.logrado).toBe(true);expect(r.archivos[0].blob.size).toBeLessThanOrEqual(minimo);
 });
+it('mide una pasada intermedia cuando la más fuerte vuelve a subir de tamaño', async () => {
+  const entrada = fixture(500, 300);
+  const codificar = m.Pixmap.prototype.asJPEG;
+  const jpeg = vi.spyOn(m.Pixmap.prototype, 'asJPEG').mockImplementation(function (this: m.Pixmap, calidad) {
+    return codificar.call(this, calidad === 65 ? 15 : 95);
+  });
+  try {
+    const intermedia = await run(entrada, { paso: 3 }, 'comprimir-pdf/paso');
+    const ultima = await run(entrada, { paso: 7 }, 'comprimir-pdf/paso');
+    const bytes = intermedia.archivos[0].blob.size;
+    expect(bytes).toBeLessThan(ultima.archivos[0].blob.size);
+    const minimo = await run(entrada, {}, 'comprimir-pdf/minimo');
+    expect(minimo.datos?.['minimo']).toBe(bytes);
+    const ajustado = await run(entrada, { objetivo_mb: bytes / 1024**2 });
+    expect(ajustado.objetivo).toEqual({ bytes, logrado: true });
+    expect(ajustado.archivos[0].blob.size).toBe(bytes);
+  } finally { jpeg.mockRestore(); }
+});
 it('informa de objetivos imposibles sin devolver algo más grande',async()=>{
- const e=fixture(120,120),r=await run(e,{objetivo_mb:0.000001});expect(r.objetivo?.logrado).toBe(false);expect(r.archivos[0].blob.size).toBeLessThanOrEqual(e.blob.size);
+ const e=fixture(120,120),r=await run(e,{objetivo_mb:0.0000001});
+ expect(r.objetivo).toEqual({bytes:0,logrado:false});expect(r.archivos[0].blob.size).toBeLessThanOrEqual(e.blob.size);
 });
 it('si el original ya cabe conserva exactamente sus bytes',async()=>{
  const e=fixture(120,120),r=await run(e,{objetivo_mb:50});expect(await r.archivos[0].blob.arrayBuffer()).toEqual(await e.blob.arrayBuffer());
 });
-it('rechaza contraseña, documentos dañados, niveles y opción web pendiente',async()=>{
+it('rechaza contraseña, documentos dañados, niveles inválidos y linearización directa en el worker',async()=>{
  const e=fixture(120,120);await expect(run(e,{nivel:'no'})).rejects.toThrow();await expect(run(e,{objetivo_mb:-1})).rejects.toThrow();await expect(run(e,{web:true})).rejects.toThrow('qpdf');
  const d=new m.PDFDocument(await e.blob.arrayBuffer());const blob=guardarPdf(d,{encrypt:'aes-256','user-password':'clave','owner-password':'clave'});d.destroy();
  await expect(run({...e,blob},{objetivo_mb:50})).rejects.toThrow('contraseña');
@@ -72,4 +92,66 @@ it('no recomprime ni cambia a RGB la máscara alfa de una imagen transparente',a
   }
   expect(masks).toBe(1);
  }finally{d.destroy();}
+});
+
+it('reduce escaneos DCT y Flate grandes sin alterar las máscaras ni invertir el gris', async () => {
+  const datos = await readFile(new URL('../../../docs/paridad/compresion-escaneo-referencia.pdf', import.meta.url));
+  const entrada = { name: 'escaneo.pdf', blob: new Blob([new Uint8Array(datos)]) };
+  const salida = (await run(entrada, { nivel: 'media' })).archivos[0].blob;
+  expect(salida.size).toBeLessThan(entrada.blob.size * 0.6);
+  const original = new m.PDFDocument(new Uint8Array(datos));
+  const doc = new m.PDFDocument(await salida.arrayBuffer());
+  const paginas = [doc.findPage(0), doc.findPage(1), doc.findPage(2), original.findPage(1)];
+  const recursos = paginas.map(pagina => pagina.getInheritable('Resources'));
+  const imagen = (n: number, nombre: string) => recursos[n].get('XObject', nombre);
+  try {
+    for (const [i, nombre, alto] of [[0, 'Escaner', 1537], [2, 'Flate', 1481]] as const) {
+      const recurso = imagen(i, nombre), w = recurso.get('Width'), h = recurso.get('Height'), filtro = recurso.get('Filter');
+      try { expect([w.asNumber(), h.asNumber(), filtro.asName()]).toEqual([1600, alto, 'DCTDecode']); }
+      finally { recurso.destroy(); w.destroy(); h.destroy(); filtro.destroy(); }
+    }
+    for (const nombre of ['Alfa', 'Color', 'Clave']) {
+      const actual = imagen(1, nombre), anterior = imagen(3, nombre);
+      const a = actual.readRawStream(), b = anterior.readRawStream();
+      try { expect(a.asUint8Array()).toEqual(b.asUint8Array()); }
+      finally { a.destroy(); b.destroy(); actual.destroy(); anterior.destroy(); }
+    }
+    const color = imagen(1, 'Color'), alfa = imagen(1, 'Alfa'), mascara = color.get('SMask');
+    try { expect(mascara.asIndirect()).toBe(alfa.asIndirect()); }
+    finally { color.destroy(); alfa.destroy(); mascara.destroy(); }
+    const antes = imagen(3, 'Invertida'), despues = imagen(1, 'Invertida');
+    const a = original.loadImage(antes), b = doc.loadImage(despues);
+    const p = a.toPixmap(), q = b.toPixmap();
+    try {
+      expect(Math.abs(p.getPixels()[10 * p.getStride() + 10] - q.getPixels()[10 * q.getStride() + 10])).toBeLessThan(20);
+      const intensidad = (pix: m.Pixmap) => {
+        const muestras = pix.getPixels();
+        return muestras.reduce((total, valor) => total + valor, 0) / muestras.length;
+      };
+      expect(Math.abs(intensidad(p) - intensidad(q))).toBeLessThan(3);
+    } finally { p.destroy(); q.destroy(); a.destroy(); b.destroy(); antes.destroy(); despues.destroy(); }
+  } finally {
+    for (const recurso of [...recursos, ...paginas]) recurso.destroy();
+    original.destroy(); doc.destroy();
+  }
+});
+
+it('conserva la contraseña de propietario al medir y guardar una pasada para qpdf', async () => {
+  const inicial = fixture();
+  const doc = new m.PDFDocument(await inicial.blob.arrayBuffer());
+  const blob = guardarPdf(doc, { encrypt: 'aes-256', 'owner-password': 'propietario', 'user-password': '', permissions: 4 });
+  doc.destroy();
+  const entrada = { name: 'con-permisos.pdf', blob };
+  const minimo = Number((await run(entrada, {}, 'comprimir-pdf/minimo')).datos?.minimo);
+  const normal = await run(entrada, { objetivo_mb: minimo / 1024**2 });
+  const previaQpdf = await run(entrada, { nivel: 'media' }, 'comprimir-pdf/paso');
+  expect(normal.objetivo?.logrado).toBe(true);
+  expect(normal.archivos[0].blob.size).toBe(minimo);
+  for (const resultado of [normal, previaQpdf]) {
+    const salida = new m.PDFDocument(await resultado.archivos[0].blob.arrayBuffer());
+    try {
+      expect(salida.authenticatePassword('')).toBe(2);
+      expect(salida.authenticatePassword('propietario') & 4).toBe(4);
+    } finally { salida.destroy(); }
+  }
 });

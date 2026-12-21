@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Numeración del informe</title>
+  <style>
+    @counter-style fichas {
+      system: fixed 4;
+      symbols: "A-4" "A-5";
+      fallback: decimal-leading-zero;
+    }
+    @counter-style casillas {
+      system: extends decimal;
+      pad: 3 "0";
+      negative: "[" "]";
+    }
+    body { counter-reset: seccion documento 3; }
+    h2 { counter-increment: seccion; }
+    h2::before { content: "Sección " counter(seccion, upper-roman) ": "; color: #295e86; }
+    .pasos { counter-reset: paso; }
+    .paso { counter-increment: paso; }
+    .paso::before { content: counters(paso, ".") " · " attr(data-clave) ": "; }
+    .paso::after { content: " (" counter(seccion, lower-alpha) ")"; }
+    .reinicio { counter-set: paso 7; counter-increment: paso 2; }
+    .silencioso { counter-increment: paso 10; }
+    .silencioso::before { content: none !important; counter-increment: paso 25; }
+    .oculto { display: none; counter-increment: paso 50; }
+    ol { list-style-type: none; }
+    li::before { content: "[" counter(list-item) "] "; }
+    .quieto { counter-increment: none; }
+    .tarjeta::before { counter-increment: documento; content: counter(documento, fichas) ": "; }
+    .saldo { counter-reset: deuda -2; }
+    .saldo::before { content: counter(deuda, casillas) ": "; }
+    @media print { .vision::after { content: " · " counter(seccion, lower-roman); } }
+    @media screen { .vision::after { content: " Solo pantalla"; } }
+  </style>
+</head>
+<body>
+  <h2>Preparación</h2>
+  <div class="pasos">
+    <p class="paso" data-clave="E">Entrada</p>
+    <section>
+      <div class="pasos">
+        <p class="paso" data-clave="A">Anexo</p>
+        <p class="paso oculto" data-clave="O">Omitido</p>
+        <p class="paso" data-clave="R">Revisión</p>
+      </div>
+    </section>
+    <p class="paso" data-clave="V">Validación</p>
+    <p class="paso silencioso" data-clave="S">Ajuste</p>
+    <p class="paso reinicio" data-clave="M">Reinicio manual</p>
+  </div>
+  <h2>Entrega</h2>
+  <ol start="4">
+    <li>Pliego</li>
+    <li class="quieto">Mismo número</li>
+    <li value="8">Acuse</li>
+    <li>Archivo</li>
+  </ol>
+  <p class="tarjeta">Copia interna</p>
+  <p class="tarjeta">Copia externa</p>
+  <p class="tarjeta">Copia adicional</p>
+  <p class="saldo">Saldo</p>
+  <p class="vision">Fin</p>
+</body>
+</html>

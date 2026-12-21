@@ -8,9 +8,8 @@
     (itemsChange)="alQuitar()">
   </app-file-queue>
 
-  @if (conHeicLocal) {
-    <p class="small text-body-secondary mt-3">En HEIC y HEIF se inspecciona la foto original.
-      Para exportar una copia JPG sin metadatos, marca todos sus campos. La edición selectiva requiere otro formato.</p>
+  @if (conHeic) {
+    <p class="small text-body-secondary mt-3">Las fotos HEIC y HEIF se guardan como PNG al cambiar sus metadatos.</p>
   }
 
   @if (inspeccionando) {

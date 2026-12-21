@@ -27,7 +27,7 @@
   @switch (boveda.estado) {
     @case ('no-disponible') {
       <div class="alert alert-info">
-        La bóveda sólo existe en la aplicación de Windows: guarda las cosas cifradas en el propio equipo.
+        Para abrir la bóveda, usa la aplicación instalada o una conexión HTTPS con almacenamiento permitido.
       </div>
     }
 
@@ -44,8 +44,7 @@
             <strong>Si la olvidas, no hay forma de recuperarla.</strong> Sólo se podrá borrar la bóveda y empezar otra.
           </p>
           <p>
-            Al desinstalar la aplicación también se borra, así que haz una copia de seguridad de vez
-            en cuando: te lo ofrece al abrirla.
+            La copia de seguridad permite recuperar la bóveda si borras los datos de la aplicación o cambias de equipo.
           </p>
           <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-primary" (click)="crear()">

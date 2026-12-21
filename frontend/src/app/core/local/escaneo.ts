@@ -1,10 +1,15 @@
+import { MAXIMO_PIXELES_IMAGEN } from './catalogo';
+
 /** Port del tratamiento de iluminación de backend/api/escaneo.py. */
 export function limpiarEscaneo(rgba: Uint8ClampedArray, ancho: number, alto: number,
-                              modo: string, intensidad: number): Uint8ClampedArray {
+                              modo: string, intensidad: number,
+                              salida = new Uint8ClampedArray(rgba.length)): Uint8ClampedArray {
   if (!['blanco-y-negro', 'gris', 'color'].includes(modo)) throw new Error('El modo de escáner no es válido.');
   if (!Number.isInteger(intensidad) || intensidad < 0 || intensidad > 100) throw new Error('La intensidad debe estar entre 0 y 100.');
-  if (!Number.isInteger(ancho) || !Number.isInteger(alto) || ancho < 1 || alto < 1 || ancho * alto > 20_000_000 || rgba.length !== ancho * alto * 4) throw new Error('Las dimensiones de la imagen no son válidas.');
-  const salida = new Uint8ClampedArray(rgba.length);
+  if (!Number.isInteger(ancho) || !Number.isInteger(alto) || ancho < 1 || alto < 1
+      || ancho * alto > MAXIMO_PIXELES_IMAGEN || rgba.length !== ancho * alto * 4 || salida.length !== rgba.length) {
+    throw new Error('Las dimensiones de la imagen no son válidas.');
+  }
   const escala = Math.max(1, Math.max(ancho, alto) / 400);
   const w = Math.max(1, Math.floor(ancho / escala)), h = Math.max(1, Math.floor(alto / escala));
   const puntoBlanco = 0.88 - 0.28 * intensidad / 100;
@@ -54,7 +59,8 @@ export function limpiarEscaneo(rgba: Uint8ClampedArray, ancho: number, alto: num
       const i = (y*ancho+x)*4;
       if (canal < 0) salida[i] = salida[i+1] = salida[i+2] = byte;
       else salida[i+canal] = byte;
-      salida[i+3] = 255;
+      // Si la salida reutiliza la entrada, los canales restantes aún necesitan su alfa.
+      if (canal < 0 || canal === 2) salida[i+3] = 255;
     }
   }
   return salida;

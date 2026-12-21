@@ -5,17 +5,21 @@ PyMuPDF. La maquetación sale aproximada —un PDF no guarda párrafos, sino
 posiciones de letras sobre la página—, pero el resultado se puede editar, que es
 justo lo que no daba "Documento a Markdown".
 
-Se llama a su programa de línea de órdenes en vez de a su API de Python: así
-opencv y numpy no se quedan ocupando memoria en el servidor entre conversión y
-conversión, que es el mismo motivo por el que markitdown se carga tarde.
+Se convierte en un proceso aparte: así opencv y numpy no se quedan ocupando
+memoria en el servidor entre conversiones.
 """
 import os
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import fitz  # PyMuPDF
 from flask import Blueprint, current_app, jsonify
 
 import config
 from api import conversion, current_session, params, progreso
+from api.docx_tablas import ajustar_rejillas_docx
+from api.pdf_estructura import enderezar
 from errors import ApiError
 from storage import storage, cambiar_extension
 
@@ -58,10 +62,10 @@ def pdf_a_word():
     resultados = []
     # Se cuenta por tiempo y no por archivos: lo que manda es el número de
     # páginas del lote, que ya está sumado ahí arriba y antes se tiraba.
-    with progreso.estimando('Reconstruyendo el documento', paginas * SEGUNDOS_POR_PAGINA):
+    with (progreso.estimando('Reconstruyendo el documento', paginas * SEGUNDOS_POR_PAGINA),
+          storage.lote_salidas(session_id) as reservar):
         for record, origen in entradas:
-            destino, salida = storage.reserve_output(
-                session_id, cambiar_extension(record.name, '.docx'))
+            destino, salida = reservar(cambiar_extension(record.name, '.docx'))
             _convertir(origen, destino, record.name)
             resultados.append(storage.commit_output(session_id, salida).to_json())
 
@@ -72,6 +76,8 @@ def _paginas(ruta: str, nombre: str) -> int:
     """Número de páginas, comprobando de paso que el PDF se puede leer."""
     try:
         with fitz.open(ruta) as documento:
+            if not documento.is_pdf:
+                raise ApiError(f'El archivo "{nombre}" no contiene un PDF válido.', 422)
             if documento.needs_pass:
                 raise ApiError(f'"{nombre}" está protegido con contraseña. Quítasela primero.', 422)
             total = documento.page_count
@@ -85,12 +91,35 @@ def _paginas(ruta: str, nombre: str) -> int:
     return total
 
 
+@contextmanager
+def _derecho(origen: str) -> Iterator[str]:
+    """El PDF con sus páginas giradas ya derechas: pdf2docx pierde el texto que ve tumbado."""
+    with fitz.open(origen) as documento:
+        giradas = [pagina for pagina in documento if pagina.rotation]
+        if not giradas:
+            yield origen
+            return
+        for pagina in giradas:
+            enderezar(pagina)
+        with tempfile.TemporaryDirectory() as carpeta:
+            derecho = os.path.join(carpeta, 'derecho.pdf')
+            documento.save(derecho)
+            yield derecho
+
+
 def _convertir(origen: str, destino: str, nombre: str) -> None:
+    with _derecho(origen) as entrada:
+        _ejecutar(entrada, destino, nombre)
+
+
+def _ejecutar(origen: str, destino: str, nombre: str) -> None:
+    motor = ['pdf2docx', 'convert'] if os.environ.get('RUTA_PDF2DOCX', '').strip() else ['pdf-a-word']
     resultado = conversion.ejecutar(
-        ['pdf2docx', 'convert', origen, destino], TIEMPO_LIMITE, 'pdf2docx',
+        [*motor, origen, destino], TIEMPO_LIMITE, 'pdf2docx',
         'La conversión a Word no está disponible en este servidor.')
 
     if resultado.returncode == 0 and os.path.isfile(destino):
+        ajustar_rejillas_docx(destino)
         return
 
     # El detalle de pdf2docx va al registro, no a la pantalla del usuario.

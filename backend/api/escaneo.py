@@ -23,6 +23,8 @@ trampa para el día que pdf2docx cambie.
 import numpy as np
 from PIL import Image, ImageFilter
 
+from api.imaging import adaptar_modo
+
 MODOS = ('blanco-y-negro', 'gris', 'color')
 
 INTENSIDAD_MINIMA, INTENSIDAD_MAXIMA, INTENSIDAD_POR_DEFECTO = 0, 100, 50
@@ -73,7 +75,7 @@ def limpiar(imagen: Image.Image, modo: str, intensidad: int) -> Image.Image:
     if modo not in MODOS:
         raise ValueError(f'modo desconocido: {modo}')
 
-    rgb = imagen if imagen.mode == 'RGB' else imagen.convert('RGB')
+    rgb = adaptar_modo(imagen, 'JPEG')
     datos = np.asarray(rgb, dtype=np.float32)
     gris = datos.mean(axis=2)
 

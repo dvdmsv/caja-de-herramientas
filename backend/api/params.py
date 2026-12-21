@@ -6,7 +6,7 @@ rango o lanzan un ``ApiError`` con un mensaje que se le puede enseñar al usuari
 """
 import math
 
-from flask import request
+from flask import g, request
 
 from errors import ApiError
 
@@ -24,6 +24,7 @@ def ids(datos: dict, minimo: int = 1, mensaje: str | None = None) -> list[str]:
         raise ApiError(mensaje or f'Selecciona al menos {plural}.', 400)
     if not all(isinstance(v, str) for v in valores):
         raise ApiError('La lista de archivos no es válida.', 400)
+    g.documentos_de_la_herramienta = valores
     return valores
 
 
@@ -40,7 +41,7 @@ def entero(datos: dict, clave: str, defecto: int, minimo: int, maximo: int) -> i
 def opcion(datos: dict, clave: str, admitidas: dict | set | list, defecto: str) -> str:
     """Uno de los valores permitidos; cualquier otro es un error explícito."""
     valor = datos.get(clave, defecto)
-    if valor not in admitidas:
+    if not isinstance(valor, str) or valor not in admitidas:
         opciones = ', '.join(sorted(str(v) for v in admitidas))
         raise ApiError(f'Opción no válida para "{clave}". Admitidas: {opciones}.', 400)
     return valor

@@ -342,6 +342,20 @@ def test_la_vista_previa_devuelve_una_imagen(cliente):
     assert respuesta.mimetype == 'image/jpeg'
 
 
+def test_vista_previa_vertical_compone_la_transparencia_sobre_blanco(cliente):
+    from io import BytesIO
+
+    imagen = Image.new('RGBA', (350, 1050), (0, 0, 0, 0))
+    ImageDraw.Draw(imagen).rectangle((25, 50, 320, 70), fill=(20, 20, 20, 255))
+    respuesta = cliente.post('/api/tools/efecto-escaner/previsualizar', headers={'X-Session-Id': SESION},
+                             json={'file_ids': [subir(bytes_de(imagen, 'PNG'), 'folio.png')]})
+    assert respuesta.status_code == 200
+    with Image.open(BytesIO(respuesta.data)) as previa:
+        assert previa.size == imagen.size
+        assert previa.getpixel((20, 900)) >= 250
+        assert previa.getpixel((150, 60)) <= 10
+
+
 def test_la_vista_previa_y_el_resultado_leen_las_mismas_opciones(cliente):
     """Si cada uno leyera lo suyo, dejarían de coincidir al tocar un rango."""
     from api.tools.efecto_escaner import _leer_ajustes

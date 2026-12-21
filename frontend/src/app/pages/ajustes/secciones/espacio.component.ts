@@ -11,9 +11,8 @@ import { SeccionAjustes } from './seccion';
 
 /**
  * Los archivos de trabajo: lo que se sube y lo que sale de cada herramienta,
- * guardado en la carpeta de datos. Se borran solos al volver a abrir la
- * aplicación —la ventana que los usaba ya no existe— o antes, tras el plazo
- * que se elija aquí; y se pueden borrar a mano.
+ * guardado en la carpeta de datos. Las sesiones con trabajos se pueden abrir
+ * de nuevo mientras siga vigente un plazo de conservación por inactividad.
  *
  * El plazo se aplica **al momento** (`/api/escritorio/plazo`, que cambia el del
  * backend en marcha) y se guarda para la próxima vez (`ajustes.rs`, que lo pasa
@@ -25,7 +24,7 @@ import { SeccionAjustes } from './seccion';
   template: `
     <div class="card tarjeta-ajustes">
       <app-fila-ajuste titulo="Archivos de trabajo"
-        [detalle]="espacio ? (espacio.ocupado | peso) + ' en ' + espacio.sesiones + (espacio.sesiones === 1 ? ' ventana' : ' ventanas') : 'Mirando…'">
+        [detalle]="espacio ? (espacio.ocupado | peso) + ' en ' + espacio.sesiones + (espacio.sesiones === 1 ? ' sesión' : ' sesiones') : 'Mirando…'">
         <button type="button" class="btn btn-outline-primary" [disabled]="liberando || !espacio?.ocupado"
           (click)="liberar()">
           @if (liberando) {
@@ -45,7 +44,7 @@ import { SeccionAjustes } from './seccion';
         </app-fila-ajuste>
       }
       <app-fila-ajuste titulo="Borrar los archivos de trabajo"
-        detalle="Sin usarlos es sin subir ni generar nada: cada archivo nuevo vuelve a empezar la cuenta.">
+        detalle="Con un plazo por inactividad, puedes recuperar sesiones al volver a abrir la aplicación. Cada archivo nuevo reinicia el plazo.">
         <select class="form-select" aria-label="Borrar los archivos de trabajo" [disabled]="ocupada || cambiandoPlazo"
           (change)="cambiarPlazo($any($event.target))">
           @for (opcion of plazos; track opcion.valor) {

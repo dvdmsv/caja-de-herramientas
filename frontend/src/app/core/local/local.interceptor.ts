@@ -3,6 +3,7 @@ import { inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { SIN_SERVIDOR } from '../plataforma';
 import { LocalService } from './local.service';
+import { ErrorMotor } from './tipos';
 
 /** En Android ninguna petición de documentos llega al transporte HTTP. */
 export const localInterceptor: HttpInterceptorFn = (req, next) => {
@@ -14,7 +15,8 @@ export const localInterceptor: HttpInterceptorFn = (req, next) => {
       subscriber.next(new HttpResponse({ body, status: 200, url: req.url }));
       subscriber.complete();
     }, error => subscriber.error(error instanceof HttpErrorResponse ? error : new HttpErrorResponse({
-      status: 422, url: req.url, error: { error: error instanceof Error ? error.message : 'No se ha podido completar la operación.' },
+      status: error instanceof ErrorMotor ? error.estado : 422,
+      url: req.url, error: { error: error instanceof Error ? error.message : 'No se ha podido completar la operación.' },
     })));
     return () => controller.abort();
   });

@@ -8,6 +8,7 @@ navegador.
 Ninguno carga WeasyPrint: el render vive en `api/markdown_html.py`.
 """
 import os
+from pathlib import Path
 
 import pytest
 
@@ -71,6 +72,29 @@ def test_pegado_se_maqueta_con_las_mismas_marcas_que_el_pdf(cliente):
     assert '<pre class="resaltado">' in html  # código con lenguaje, coloreado
 
 
+def test_resaltado_conserva_saltos_y_distingue_sintaxis_de_texto_literal(cliente):
+    from bs4 import BeautifulSoup
+
+    muestra = Path(__file__).resolve().parents[2] / 'docs/paridad/resaltado-referencia.md'
+    documento = html_de(cliente, texto=muestra.read_text(encoding='utf-8'), tema='oscuro')
+    bloques = BeautifulSoup(documento, 'html.parser').select('pre code')
+    assert [bloque.get_text() for bloque in bloques] == [
+        '\ndef preparar():\n    return "á"\n\n', '$ printf \'%s\\n\' "ok"\nok\n',
+        '<span>tal & cual</span>\n', 'texto sin lenguaje\n',
+    ]
+    assert bloques[0].select_one('.k').get_text() == 'def'
+    assert bloques[1].select_one('.gp').get_text() == '$ '
+    assert '.resaltado .k { color: #66D9EF }' in documento
+
+
+def test_los_importes_unicode_se_alinean_en_un_cuadro_de_etiquetas_cortas(cliente):
+    rotulo = '😀' * 32
+    html = html_de(cliente, texto=f'| Concepto | Importe |\n|---|---|\n| {rotulo} | ١٢ € |\n| Saldo | ३४ € |')
+    assert '<table class="cuadro">' in html
+    assert '<td class="numero">١٢ €</td>' in html
+    assert '<td class="numero">३४ €</td>' in html
+
+
 def test_un_archivo_subido_se_lee_igual_que_un_texto(cliente):
     pegado = post(cliente, texto=MUESTRA).get_json()
     subido = post(cliente, file_ids=[subir(MUESTRA.encode())]).get_json()
@@ -90,6 +114,7 @@ def test_no_deja_nada_guardado_mas_que_lo_subido(cliente):
 def test_un_archivo_de_windows_se_lee_en_cp1252(cliente):
     html = html_de(cliente, file_ids=[subir('# Año nuevo\n\nCafé con leche'.encode('cp1252'))])
     assert 'Año nuevo' in html and 'Café' in html
+    assert post(cliente, file_ids=[subir(b'# A\x81o')]).status_code == 422
 
 
 def test_en_pantalla_no_hay_portada(cliente):

@@ -13,7 +13,8 @@ export async function aparienciaCertificado(m:typeof MuPDF,p:PeticionMotor):Prom
   const lineas=['Firmado digitalmente por',String(datos['nombre']),String(o['fecha_firma']??new Date().toISOString()),...(motivo?['Motivo: '+motivo]:[]),...(lugar?['Lugar: '+lugar]:[])];
   const medir=new OffscreenCanvas(1,1).getContext('2d')!;medir.font='16px sans-serif';
   const textWidth=Math.ceil(Math.max(...lineas.map(l=>medir.measureText(l).width)))+24;
-  const trazo=p.recursos?.['trazo_id']?await prepararFirma(p.recursos['trazo_id'].blob,o['quitar_fondo']!==false,Number(o['umbral']??240)):undefined;
+  const recurso=p.recursos?.['trazo_id'];
+  const trazo=recurso?await prepararFirma(m,recurso,o['quitar_fondo']!==false,Number(o['umbral']??240)):undefined;
   const ancho=Math.min(2500,trazo?Math.ceil(textWidth/0.62):textWidth),alto=Math.max(lineas.length*20+24,trazo?Math.ceil(ancho*0.34):0);
   const canvas=new OffscreenCanvas(ancho,alto),ctx=canvas.getContext('2d')!;
   ctx.fillStyle='#fff';ctx.fillRect(0,0,ancho,alto);ctx.fillStyle='#111';ctx.font='16px sans-serif';

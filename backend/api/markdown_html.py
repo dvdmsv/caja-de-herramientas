@@ -13,12 +13,9 @@ saltos de línea sueltos se respetan por defecto— están en la cabecera de
 import re
 
 from markdown_it import MarkdownIt
+from markdown_it.renderer import RendererHTML
 from markdown_it.token import Token
-from pygments import highlight
-from pygments.formatters import HtmlFormatter
-from pygments.lexers import get_lexer_by_name
-from pygments.util import ClassNotFound
-
+from api.resaltado_markdown import resaltar
 from errors import ApiError
 
 # Lo que se le añade a CommonMark: las dos cosas de GitHub que escribe todo el
@@ -38,7 +35,21 @@ COLORES_ACENTO = {
 NUMERICO = re.compile(r'^[−\-+]?\s*[\d.,\s]*\d\s*(€|%|\$|£)?$')
 
 
-def cuerpo_html(texto: str, saltos: bool = True, portada: bool = True) -> str:
+class _RenderMarkdown(RendererHTML):
+    def renderInlineAsText(self, tokens, options, env):
+        # El render de Android conserva también los caracteres escapados en el texto alternativo.
+        partes = []
+        for token in tokens or []:
+            if token.type in ('text', 'text_special', 'code_inline', 'html_inline', 'html_block'):
+                partes.append(token.content)
+            elif token.type == 'image':
+                partes.append(self.renderInlineAsText(token.children, options, env))
+            elif token.type in ('softbreak', 'hardbreak'):
+                partes.append('\n')
+        return ''.join(partes)
+
+
+def cuerpo_html(texto: str, saltos: bool = True, portada: bool = True, *, en_visor: bool = False) -> str:
     """El Markdown convertido a HTML —sólo el cuerpo—, con las tablas ya leídas
     y marcadas.
 
@@ -53,34 +64,29 @@ def cuerpo_html(texto: str, saltos: bool = True, portada: bool = True) -> str:
     """
     lector = MarkdownIt(
         'commonmark',
-        {'html': True, 'breaks': saltos, 'highlight': _resaltar},
+        {'html': True, 'breaks': saltos, 'highlight': resaltar},
+        renderer_cls=_RenderMarkdown,
     ).enable(ANADIDOS)
     tokens = lector.parse(texto)
 
     _marcar_casillas(tokens)
     indice = 0
     while indice < len(tokens):
+        if en_visor:
+            for hijo in tokens[indice].children or []:
+                href = hijo.attrGet('href') if hijo.type == 'link_open' else None
+                if href and href.startswith('#'):
+                    hijo.attrSet('href', 'about:srcdoc' + href)
+                    hijo.attrSet('target', '_self')
         if tokens[indice].type == 'table_open':
             fin = next(i for i in range(indice, len(tokens)) if tokens[i].type == 'table_close')
             _marcar_tabla(tokens[indice:fin + 1])
-            indice = fin
         indice += 1
 
     cuerpo = lector.renderer.render(tokens, lector.options, {})
     if portada:
         cuerpo = _con_portada(tokens, cuerpo)
     return cuerpo.replace('<pre><code class="language-', '<pre class="resaltado"><code class="language-')
-
-
-def _resaltar(codigo: str, lenguaje: str, _atributos) -> str:
-    """Colorea un bloque de código si dice en qué lenguaje está."""
-    if not lenguaje:
-        return ''
-    try:
-        lexer = get_lexer_by_name(lenguaje.split()[0])
-    except ClassNotFound:
-        return ''
-    return highlight(codigo, lexer, HtmlFormatter(nowrap=True, cssclass='resaltado'))
 
 
 CASILLA = re.compile(r'^\[([ xX])\]\s+')

@@ -25,7 +25,7 @@ from flask import Flask, jsonify, request
 from flask_cors import CORS
 
 import config
-from api import files
+from api import files, historial_trabajos
 from errors import ApiError, register_error_handlers
 from storage import storage, start_cleanup_thread
 
@@ -73,6 +73,9 @@ def create_app(servicio: str | None = None) -> Flask:
 
     if papel in ('todo', 'web'):
         app.register_blueprint(files.bp)
+        app.register_blueprint(historial_trabajos.bp)
+
+    app.after_request(historial_trabajos.conservar_salidas)
 
     if papel in ('ligeros', 'pesados'):
         # Una petición que ha esperado demasiado en la cola se descarta antes de
@@ -93,6 +96,8 @@ def create_app(servicio: str | None = None) -> Flask:
         # Importado aquí dentro: `web` no debe cargar las herramientas ni lo que
         # arrastran. Con el import arriba, las cargaría igual sin usarlas.
         from api import progreso, tools
+        app.before_request(historial_trabajos.tomar_entrada)
+        app.teardown_request(historial_trabajos.soltar_entrada)
         tools.register(app)
 
         @app.teardown_request
@@ -104,7 +109,11 @@ def create_app(servicio: str | None = None) -> Flask:
 
     @app.get('/api/health')
     def health():
-        return jsonify({'status': 'ok', 'servicio': papel})
+        datos = {'status': 'ok', 'servicio': papel}
+        revision = os.environ.get('CAJA_REVISION', '')
+        if 7 <= len(revision) <= 64 and all(letra in '0123456789abcdefABCDEF' for letra in revision):
+            datos['revision'] = revision.lower()
+        return jsonify(datos)
 
     # La limpieza vive sólo en `web`, y por dos razones: una, que con varios
     # servicios barriendo el mismo volumen sobran dos; y otra, que los servicios

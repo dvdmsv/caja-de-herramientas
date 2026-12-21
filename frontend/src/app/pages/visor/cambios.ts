@@ -1,3 +1,4 @@
+import type { Quad } from 'mupdf';
 import { Rect, seSolapan } from './coordenadas';
 import { ColorTexto, Fuente } from './tipografia';
 
@@ -18,6 +19,7 @@ export interface Marca {
   pagina: number;
   color: ColorSubrayado | ColorTachado;
   rects: Rect[];
+  cuadro?: Quad;
   /** El texto marcado, para poder listarlo en el panel lateral. */
   texto: string;
 }
@@ -258,6 +260,7 @@ export class Cambios {
   solapadas(pagina: number, tipo: Marca['tipo'], rects: Rect[]): string[] {
     return this.marcas
       .filter(marca => marca.pagina === pagina && marca.tipo === tipo
+        && !marca.cuadro
         && marca.rects.some(suyo => rects.some(nuevo => seSolapan(suyo, nuevo))))
       .map(marca => marca.id);
   }
@@ -516,7 +519,7 @@ export class Cambios {
     const deTipo = (tipo: Marca['tipo']) =>
       this.marcas
         .filter(marca => marca.tipo === tipo && !this.eliminadas.has(marca.pagina))
-        .map(marca => ({ pagina: marca.pagina, color: marca.color, rects: marca.rects }));
+        .map(({ pagina, color, rects, cuadro }) => ({ pagina, color, rects, ...(cuadro && { cuadro }) }));
 
     const paginas = [];
     for (let numero = 1; numero <= totalPaginas; numero++) {

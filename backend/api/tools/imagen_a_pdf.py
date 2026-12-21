@@ -90,7 +90,7 @@ def _anadir_pagina(documento, imagen: Image.Image, tamano: str, orientacion: str
     """Añade una página con la imagen centrada y sin deformarla."""
     # El PDF no admite transparencia: lo que fuera transparente va sobre blanco.
     plana = imaging.adaptar_modo(imagen, 'PDF')
-    ancho, alto = _tamano_pagina(plana.size, plana.info.get('dpi'), tamano, orientacion)
+    ancho, alto = _tamano_pagina(plana.size, imagen.info.get('dpi'), tamano, orientacion)
 
     pagina = documento.new_page(width=ancho, height=alto)
     hueco = fitz.Rect(margen, margen, ancho - margen, alto - margen)

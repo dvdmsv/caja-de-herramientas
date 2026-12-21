@@ -72,7 +72,7 @@ def documento_a_pdf():
         entradas.append((record, ruta))
 
     resultados = []
-    with tempfile.TemporaryDirectory() as temporal:
+    with storage.lote_salidas(session_id) as reservar, tempfile.TemporaryDirectory() as temporal:
         with progreso.estimando('Convirtiendo con LibreOffice',
                                 ARRANQUE + len(entradas) * SEGUNDOS_POR_DOCUMENTO):
             _convertir([origen for _, origen in entradas], temporal)
@@ -84,8 +84,7 @@ def documento_a_pdf():
             if not os.path.isfile(generado):
                 raise ApiError(f'No se ha podido convertir "{record.name}": puede estar dañado '
                                'o protegido con contraseña.', 422)
-            destino, salida = storage.reserve_output(
-                session_id, cambiar_extension(record.name, '.pdf'))
+            destino, salida = reservar(cambiar_extension(record.name, '.pdf'))
             shutil.move(generado, destino)
             resultados.append(storage.commit_output(session_id, salida).to_json())
 

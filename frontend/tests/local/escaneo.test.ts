@@ -25,6 +25,13 @@ describe('escaneo local: iluminación, tinta y color', () => {
     const r=limpiarEscaneo(a,40,40,'color',100);
     expect(r[0]).toBe(0); expect(r[1]).toBe(0); expect(r[2]).toBe(0);
   });
+  it('conserva el resultado en color al reutilizar una entrada translúcida', () => {
+    const entrada = foto();
+    for (let i = 3; i < entrada.length; i += 4) entrada[i] = i % 255;
+    const esperada = limpiarEscaneo(entrada, w, h, 'color', 50);
+    expect(limpiarEscaneo(entrada, w, h, 'color', 50, entrada)).toBe(entrada);
+    expect(entrada).toEqual(esperada);
+  });
   it('valida parámetros y tamaño',()=>{
     expect(()=>limpiarEscaneo(foto(),w,h,'otro',50)).toThrow('modo');
     expect(()=>limpiarEscaneo(foto(),w,h,'gris',101)).toThrow('intensidad');

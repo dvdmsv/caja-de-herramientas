@@ -150,6 +150,7 @@ export abstract class PaginaConVista extends PaginaHerramienta implements OnDest
             return;
           }
           this.previsualizando = false;
+          this.olvidarVista();
           avisoError(mensajeDeError(err, 'No se ha podido preparar la vista previa.'));
         },
       });

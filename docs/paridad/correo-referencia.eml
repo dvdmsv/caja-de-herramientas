@@ -1,0 +1,89 @@
+From: Ana =?utf-8?q?P=C3=A9rez?= <ana@ejemplo.es>
+To: Luis <luis@ejemplo.es>
+Cc: equipo@ejemplo.es
+Subject: Acta de =?utf-8?q?reuni=C3=B3n?=
+Date: Wed, 23 Sep 2026 10:25:00 +0200
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============1985325796049033708=="
+
+--===============1985325796049033708==
+Content-Type: multipart/alternative;
+ boundary="===============5269470613986051817=="
+
+--===============5269470613986051817==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Versión alternativa en texto.
+
+--===============5269470613986051817==
+MIME-Version: 1.0
+Content-Type: multipart/related;
+ boundary="===============8312754613388584490=="
+
+--===============8312754613388584490==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<p>Texto principal. Se adjunta el <strong>acta</strong>.</p><table><tr><th>Co=
+ncepto</th><th>Importe</th></tr><tr><td>Total</td><td>100 =E2=82=AC</td></tr>=
+</table><img src=3D"cid:sello@ejemplo.es" alt=3D"Sello">
+
+--===============8312754613388584490==
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-ID: <sello@ejemplo.es>
+MIME-Version: 1.0
+Content-Disposition: inline
+
+iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGO0yTvBwMDAwMDAxAAD
+ABm0AXa3+EZJAAAAAElFTkSuQmCC
+
+--===============8312754613388584490==--
+
+--===============5269470613986051817==--
+
+--===============1985325796049033708==
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="Carpeta\\Acta.TXT"
+MIME-Version: 1.0
+
+b3JpZ2luYWw=
+
+--===============1985325796049033708==
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="ACTA.txt"
+MIME-Version: 1.0
+
+Y29waWE=
+
+--===============1985325796049033708==
+Content-Type: message/rfc822
+Content-Transfer-Encoding: 8bit
+Content-Disposition: inline
+MIME-Version: 1.0
+
+From: otro@ejemplo.es
+Subject: Mensaje inicial
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============2862700313409563875=="
+
+--===============2862700313409563875==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Contenido del correo reenviado.
+
+--===============2862700313409563875==
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="interno.bin"
+MIME-Version: 1.0
+
+cHJpdmFkbw==
+
+--===============2862700313409563875==--
+
+--===============1985325796049033708==--

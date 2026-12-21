@@ -1,5 +1,7 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
 
 import { MinimoPdf, ObjetivoTamano, Resultado } from '../../../core/api.service';
 import { FileQueueComponent } from '../../../shared/file-queue/file-queue.component';
@@ -22,9 +24,6 @@ const TAMANOS_HABITUALES = [1, 2, 5, 10];
 
 const MB = 1024 * 1024;
 
-/** Si comprimir no gana ni esto, se dice que el PDF ya no se puede aligerar. */
-const MEJORA_APRECIABLE = 0.1;
-
 @Component({
   selector: 'app-comprimir-pdf',
   imports: [FormsModule, FileQueueComponent, PesoPipe, ResultListComponent, ToolControlsComponent,
@@ -35,7 +34,11 @@ const MEJORA_APRECIABLE = 0.1;
 export class ComprimirPdfComponent extends PaginaHerramienta {
   protected readonly slug = 'comprimir-pdf';
   protected override get mensajeExito(): string {
-    return 'PDF comprimido';
+    return this.paraWeb ? 'PDF preparado para lectura progresiva' : 'PDF comprimido';
+  }
+
+  override get devuelveOriginalSinAhorro(): boolean {
+    return !this.paraWeb;
   }
 
   readonly niveles: OpcionNivel[] = [
@@ -61,11 +64,16 @@ export class ComprimirPdfComponent extends PaginaHerramienta {
   protected override readonly unoPorUno = true;
 
   /**
-   * Lo más que baja cada PDF subido, por id. Se calcula al elegir "Hasta un
-   * tamaño", para no dejar pedir uno imposible y descubrirlo después de esperar.
+   * Mínimos por archivo y modo de salida. Un valor nulo indica que la medición
+   * falló y que el resultado de la compresión informará del tamaño definitivo.
    */
-  private readonly minimos = new Map<string, MinimoPdf>();
-  calculandoMinimo = false;
+  private readonly minimos = new Map<string, MinimoPdf | null>();
+  private readonly destroyRef = inject(DestroyRef);
+  private peticionMinimo?: Subscription;
+
+  get calculandoMinimo(): boolean {
+    return !!this.idSinMinimo && !!this.peticionMinimo && !this.peticionMinimo.closed;
+  }
 
   /**
    * El dato del PDF de la cola que menos baja, si ya se sabe. Con uno solo, el
@@ -84,7 +92,7 @@ export class ComprimirPdfComponent extends PaginaHerramienta {
   private get masRestrictivo(): { dato: MinimoPdf; nombre: string } | null {
     let peor: { dato: MinimoPdf; nombre: string } | null = null;
     for (const archivo of this.archivos) {
-      const dato = archivo.id ? this.minimos.get(archivo.id) : undefined;
+      const dato = archivo.id ? this.minimos.get(this.claveMinimo(archivo.id)) : undefined;
       if (dato && (!peor || dato.minimo > peor.dato.minimo)) {
         peor = { dato, nombre: archivo.name };
       }
@@ -99,12 +107,6 @@ export class ComprimirPdfComponent extends PaginaHerramienta {
    */
   get minimoMb(): number | null {
     return this.minimo ? Math.ceil((this.minimo.minimo / MB) * 10) / 10 : null;
-  }
-
-  /** Comprimir casi no lo aligera: el peso es texto y fuentes, no imágenes. */
-  get sinMargen(): boolean {
-    const dato = this.minimo;
-    return !!dato && dato.minimo >= dato.original * (1 - MEJORA_APRECIABLE);
   }
 
   /** Lo pedido no cabe ni con la compresión más fuerte. */
@@ -158,8 +160,9 @@ export class ComprimirPdfComponent extends PaginaHerramienta {
     super.alReiniciar();
     this.noAlcanzado = null;
     this.noAlcanzados = [];
+    this.peticionMinimo?.unsubscribe();
+    this.peticionMinimo = undefined;
     this.minimos.clear();
-    this.calculandoMinimo = false;
   }
 
   elegirModo(modo: Modo): void {
@@ -180,36 +183,39 @@ export class ComprimirPdfComponent extends PaginaHerramienta {
 
   cambiarParaWeb(evento: Event): void {
     this.paraWeb = (evento.target as HTMLInputElement).checked;
-    this.minimos.clear();
     this.alCambiarLista();
     this.pedirMinimo();
   }
 
+  private claveMinimo(id: string): string {
+    return this.paraWeb ? `web:${id}` : id;
+  }
+
   /** El primer PDF ya subido del que aún no se sabe cuánto baja. */
   private get idSinMinimo(): string | undefined {
-    return this.archivos.find(archivo => archivo.estado === 'subido' && !this.minimos.has(archivo.id!))?.id;
+    return this.archivos.find(archivo => archivo.estado === 'subido' && archivo.id &&
+      !this.minimos.has(this.claveMinimo(archivo.id)))?.id;
   }
 
   /**
-   * Sólo en modo tamaño y una vez por archivo: cuesta una compresión entera. De
-   * uno en uno, también en un lote, como se comprime.
+   * Mide un archivo a la vez. Si cambia la opción mientras una medida sigue en
+   * curso, se conserva para su modo y se mide el modo que quede seleccionado.
    */
   private pedirMinimo(): void {
     const id = this.idSinMinimo;
-    if (this.modo !== 'tamano' || !id || this.minimos.has(id) || this.calculandoMinimo) {
+    if (this.modo !== 'tamano' || !id || this.calculandoMinimo) {
       return;
     }
-    this.calculandoMinimo = true;
-    const web=this.paraWeb;
-    this.api.minimoComprimirPdf(id,web).subscribe({
-      next: dato => {
-        this.calculandoMinimo = false;
-        if(web===this.paraWeb)this.minimos.set(id, dato);
-        // El siguiente del lote, o uno que se haya añadido mientras tanto.
-        this.pedirMinimo();
-      },
-      // Es una ayuda: si falla, se comprime igual y el aviso llega después.
-      error: () => {this.calculandoMinimo = false;if(web!==this.paraWeb)this.pedirMinimo();},
-    });
+    const clave = this.claveMinimo(id);
+    const terminar = (dato: MinimoPdf | null) => {
+      this.peticionMinimo = undefined;
+      this.minimos.set(clave, dato);
+      this.pedirMinimo();
+    };
+    const peticion = new Subscription();
+    this.peticionMinimo = peticion;
+    peticion.add(this.api.minimoComprimirPdf(id, this.paraWeb)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: terminar, error: () => terminar(null) }));
   }
 }

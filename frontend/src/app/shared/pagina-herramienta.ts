@@ -1,16 +1,18 @@
-import { inject } from '@angular/core';
+import { DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable, finalize, firstValueFrom } from 'rxjs';
+import { Observable, defer, finalize, firstValueFrom, switchMap } from 'rxjs';
 
 import { ApiService, ArchivoServidor, Resultado, ResumenTamano, VistaPrevia } from '../core/api.service';
 import { EscritorioService } from '../core/escritorio.service';
+import { loteReanudable, type LoteReanudable } from '../core/historial-trabajos';
 import { UsoService } from '../core/uso.service';
+import { TrabajosService } from '../core/trabajos.service';
 import { ArchivoEnCola } from './file-queue/file-queue.component';
 import { buscarPorSlug } from '../core/tools';
 import { nuevoId } from '../core/ids';
 import { sinAhorro } from './ahorro';
 import {
-  ESPERA_ENTRE_REINTENTOS_MS, EstadoLote, FalloDeLote, REINTENTOS_POR_ESPERA, finalDelLote, sumarResumen, textoDelLote,
+  conEsperaDeLote, EstadoLote, FalloDeLote, finalDelLote, sumarResumen, textoDelLote,
 } from './lote';
 import { aviso, avisoError, avisoExito, avisoInfo, mensajeDeError } from './notify';
 import { AvanceTrabajo, avance, EstadoTrabajo } from './progreso';
@@ -39,7 +41,10 @@ export abstract class PaginaHerramienta {
   private readonly usoSesion = inject(UsoService);
   /** En la aplicación de Windows: progreso en la barra de tareas y aviso al terminar. */
   private readonly escritorio = inject(EscritorioService);
+  private readonly trabajos = inject(TrabajosService);
+  private readonly cicloDeVista = inject(DestroyRef);
   private inicioTrabajo = 0;
+  private seguimiento?: string;
 
   /**
    * La sesión se puede vaciar desde la barra superior, no sólo desde aquí: la
@@ -47,7 +52,15 @@ export abstract class PaginaHerramienta {
    */
   private readonly alVaciarSesion = this.usoSesion.vaciada
     .pipe(takeUntilDestroyed())
-    .subscribe(() => this.reiniciar());
+    .subscribe(motivo => {
+      if (motivo === 'caducidad' && (this.progreso >= 0 || this.procesando)) {
+        // La primera operación tras el plazo puede estar subiendo archivos nuevos.
+        this.archivos = this.archivos.filter(archivo => !archivo.id);
+        this.olvidarResultado();
+      } else {
+        this.reiniciar();
+      }
+    });
 
   archivos: ArchivoEnCola[] = [];
   resultados: ArchivoServidor[] = [];
@@ -125,13 +138,17 @@ export abstract class PaginaHerramienta {
     return 'Listo';
   }
 
+  protected get devuelveOriginalSinAhorro(): boolean {
+    return true;
+  }
+
   /** Para pasarse a `app-tool-controls` desde la plantilla. */
   get pagina(): PaginaHerramienta {
     return this;
   }
 
   get ocupado(): boolean {
-    return this.progreso >= 0 || this.procesando;
+    return this.progreso >= 0 || this.procesando || this.usoSesion.vaciando();
   }
 
   get pendientes(): ArchivoEnCola[] {
@@ -151,6 +168,9 @@ export abstract class PaginaHerramienta {
    * propios redefinen también esto, empezando por `super.motivoBloqueo`.
    */
   get motivoBloqueo(): string | null {
+    if (this.usoSesion.vaciando()) {
+      return 'Espera a que termine el vaciado del espacio de trabajo.';
+    }
     if (this.listo || this.procesando) {
       return null;
     }
@@ -193,50 +213,67 @@ export abstract class PaginaHerramienta {
     }
     this.procesando = true;
     this.cancelando = false;
-    this.inicioTrabajo = Date.now();
     // El orden de la lista es el orden con el que trabaja el servidor.
     const ids = this.archivos.map(archivo => archivo.id!).filter(Boolean);
     if (this.unoPorUno && ids.length > 1) {
-      this.ejecutarLote();
+      const plan = navigator.locks ? loteReanudable(this.slug, this.opciones(), ids) : undefined;
+      if (plan) {
+        const id = nuevoId();
+        void this.trabajos.conLoteExclusivo(id, () => {
+          this.iniciarSeguimiento(() => this.cancelar(), plan, id);
+          return this.ejecutarLote(plan);
+        }).catch(error => {
+          this.procesando = false;
+          avisar(error, 'No se ha podido iniciar el lote.');
+        });
+      } else {
+        this.iniciarSeguimiento(() => this.cancelar());
+        void this.ejecutarLote();
+      }
       return;
     }
 
+    this.iniciarSeguimiento(() => this.cancelar());
     this.lanzar(ids).subscribe({
       next: resultado => {
         this.procesando = false;
-        this.avisarAlTerminar(true);
+        this.avisarAlTerminar(true, resultado.files);
         this.resultados = resultado.files;
         this.resumen = resultado.resumen ?? null;
         this.vistasPrevias = resultado.vistas_previas ?? [];
-        this.alTerminar(resultado);
+        if (!this.cicloDeVista.destroyed) this.alTerminar(resultado);
         // Los resultados también ocupan sitio, y es justo lo que sorprende.
         this.usoSesion.refrescar();
-        this.avisarExito();
+        if (!this.cicloDeVista.destroyed) this.avisarExito();
       },
       error: err => {
         this.procesando = false;
         const cancelado = (err as { status?: number })?.status === 409;
-        this.avisarAlTerminar(cancelado ? null : false, mensajeDeError(err, ''));
+        this.avisarAlTerminar(cancelado ? null : false, [], mensajeDeError(err, ''));
         if (cancelado) {
           // Lo ha parado quien mira: no es un fallo y no se cuenta como tal.
-          avisoInfo('Trabajo cancelado.');
+          if (!this.cicloDeVista.destroyed) avisoInfo('Trabajo cancelado.');
           return;
         }
         this.cancelando = false;
-        avisar(err, 'No se ha podido completar la operación.');
+        if (!this.cicloDeVista.destroyed) avisar(err, 'No se ha podido completar la operación.');
       },
     });
   }
 
   /** Un trabajo con su identificador y su sondeo, que se para al acabar. */
-  private lanzar(ids: string[]): Observable<Resultado> {
-    this.trabajoId = nuevoId();
+  private lanzar(ids: string[], plan?: LoteReanudable): Observable<Resultado> {
+    const trabajo = nuevoId();
+    this.trabajoId = trabajo;
     this.trabajo = null;
     this.vistoEn = Date.now();
     this.refrescarAvance();
     this.arrancarSondeo();
-    return this.api.ejecutar(this.slug, { file_ids: ids, ...this.opciones() }, this.trabajoId)
-      .pipe(finalize(() => this.pararSondeo()));
+    return defer(() => this.seguimientoDuradero()).pipe(
+      switchMap(seguimiento => this.api.ejecutar(this.slug, { file_ids: ids, ...(plan?.opciones ?? this.opciones()) },
+        trabajo, seguimiento, plan ? ids[0] : undefined)),
+      finalize(() => this.pararSondeo()),
+    );
   }
 
   /**
@@ -245,7 +282,7 @@ export abstract class PaginaHerramienta {
    * misma máquina. Si uno falla se sigue con los demás y se dice al final;
    * cancelar para el que va y no empieza los siguientes.
    */
-  private async ejecutarLote(): Promise<void> {
+  private async ejecutarLote(plan?: LoteReanudable): Promise<void> {
     const cola = this.archivos.filter(archivo => archivo.id);
     this.olvidarResultado();
     const fallos: FalloDeLote[] = [];
@@ -259,14 +296,14 @@ export abstract class PaginaHerramienta {
       }
       this.lote = { actual: indice + 1, total: cola.length };
       try {
-        const resultado = await this.conEspera(() => firstValueFrom(this.lanzar([archivo.id!])));
+        const resultado = await conEsperaDeLote(() => firstValueFrom(this.lanzar([archivo.id!], plan)), () => this.cancelando);
         hechos++;
         this.resultados = [...this.resultados, ...resultado.files];
         this.resumen = sumarResumen(this.resumen, resultado.resumen);
-        this.alTerminar(resultado);
+        if (!this.cicloDeVista.destroyed) this.alTerminar(resultado);
         this.usoSesion.refrescar();
       } catch (err) {
-        if ((err as { status?: number })?.status === 409) {
+        if (this.cancelando || (err as { status?: number })?.status === 409) {
           cancelado = true;
           break;
         }
@@ -277,8 +314,9 @@ export abstract class PaginaHerramienta {
     this.lote = null;
     this.procesando = false;
     this.cancelando = false;
-    this.avisarAlTerminar(cancelado ? null : fallos.length === 0,
+    await this.avisarAlTerminar(cancelado ? null : fallos.length === 0, this.resultados,
       fallos.map(fallo => `${fallo.nombre}: ${fallo.mensaje}`).join(' '));
+    if (this.cicloDeVista.destroyed) return;
     const final = finalDelLote(cola.length, hechos, fallos, cancelado);
     switch (final.tipo) {
       case 'exito': this.avisarExito(); break;
@@ -288,27 +326,8 @@ export abstract class PaginaHerramienta {
     }
   }
 
-  /**
-   * Si el servidor manda esperar (429 cola llena, 503 saturado), se espera y se
-   * vuelve a intentar ese archivo, en vez de darlo por fallido: en un lote largo
-   * es de esperar que alguna vez toque.
-   */
-  private async conEspera<T>(intento: () => Promise<T>): Promise<T> {
-    for (let vez = 0; ; vez++) {
-      try {
-        return await intento();
-      } catch (err) {
-        const codigo = (err as { status?: number })?.status;
-        if ((codigo !== 429 && codigo !== 503) || vez >= REINTENTOS_POR_ESPERA || this.cancelando) {
-          throw err;
-        }
-        await new Promise(resolver => setTimeout(resolver, ESPERA_ENTRE_REINTENTOS_MS));
-      }
-    }
-  }
-
   private avisarExito(): void {
-    if (sinAhorro(this.resumen)) {
+    if (this.devuelveOriginalSinAhorro && sinAhorro(this.resumen)) {
       avisoInfo('Ya estaba optimizado: te dejamos el original.');
     } else {
       avisoExito(this.mensajeExito);
@@ -321,9 +340,11 @@ export abstract class PaginaHerramienta {
       return;
     }
     this.cancelando = true;
+    this.actualizarSeguimiento();
     this.api.cancelarTrabajo(this.trabajoId).subscribe({
       error: err => {
         this.cancelando = false;
+        this.actualizarSeguimiento();
         avisoError(mensajeDeError(err, 'No se ha podido cancelar el trabajo.'));
       },
     });
@@ -375,12 +396,39 @@ export abstract class PaginaHerramienta {
     const actual = avance(this.trabajo, Date.now() - this.vistoEn);
     this.avanceTrabajo = this.lote ? { ...actual, etapa: `${textoDelLote(this.lote)} · ${actual.etapa}` } : actual;
     this.escritorio.progreso(this.avanceTrabajo);
+    this.actualizarSeguimiento();
   }
 
-  /** En la aplicación de Windows; en la web no hace nada. `null` es cancelado. */
-  private avisarAlTerminar(bien: boolean | null, mensaje = ''): void {
-    this.escritorio.terminado(buscarPorSlug(this.slug)?.nombre ?? 'Caja de herramientas', bien,
+  private actualizarSeguimiento(): void {
+    if (this.seguimiento) {
+      this.trabajos.avanzar(this.seguimiento, this.avanceTrabajo, this.trabajo?.cancelable ?? false, this.cancelando);
+    }
+  }
+
+  private nombreHerramienta(): string {
+    return buscarPorSlug(this.slug)?.nombre ?? 'Caja de herramientas';
+  }
+
+  protected iniciarSeguimiento(cancelar?: () => void, reanudacion?: LoteReanudable, id?: string): void {
+    this.inicioTrabajo = Date.now();
+    this.seguimiento = this.trabajos.iniciar(this.nombreHerramienta(), cancelar, reanudacion, id);
+  }
+
+  protected async seguimientoDuradero(): Promise<string | undefined> {
+    return this.seguimiento && this.trabajos.seguimientoDuradero(this.seguimiento);
+  }
+
+  /** Conserva el resultado aunque la persona haya navegado a otra pantalla. */
+  protected avisarAlTerminar(bien: boolean | null, archivos: ArchivoServidor[], mensaje = ''): Promise<void> | undefined {
+    let fin: Promise<void> | undefined;
+    if (this.seguimiento) {
+      const estado = bien === null ? 'cancelado' : bien ? 'completado' : archivos.length ? 'parcial' : 'fallido';
+      fin = this.trabajos.finalizar(this.seguimiento, estado, archivos, mensaje);
+      this.seguimiento = undefined;
+    }
+    this.escritorio.terminado(this.nombreHerramienta(), bien,
       Date.now() - this.inicioTrabajo, this.archivos.map(archivo => archivo.name), mensaje);
+    return fin;
   }
 
   protected pararSondeo(): void {

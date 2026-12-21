@@ -1,0 +1,29 @@
+From: =?utf-8?B?UMOpcmV6LCBBbmE=?= <ana@ejemplo.es>
+To: turno@ejemplo.es
+Date: Mon, 21 Dec 2026 09:17:00 +0100
+MIME-Version: 1.0
+Subject: No entregado
+Content-Type: multipart/report; report-type=delivery-status; boundary=A
+
+--A
+Content-Type: text/plain
+
+No se ha podido entregar.
+--A
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; mx.ejemplo.es
+
+Final-Recipient: rfc822; x@ejemplo.es
+Action: failed
+--A
+Content-Type: message/rfc822
+
+From: otro@ejemplo.es
+To: ana@ejemplo.es
+Subject: =?utf-8?B?T3JpZ2luYWwgZGVsIGTDrWEgMjY=?=
+Content-Type: text/plain; charset=utf-8
+
+Texto original
+
+--A--

@@ -12,6 +12,7 @@ final class MotorGhostscript {
         return Arrays.asList(new File(librerias,"libgsrun.so").getAbsolutePath(),
             "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=pdfwrite",
             "-sColorConversionStrategy=Gray", "-dProcessColorModel=/DeviceGray",
+            "-dShowAnnots=false", "-dPreserveMarkedContent=true",
             "-dAutoRotatePages=/None", "-sOutputFile="+new File(trabajo,"salida.pdf").getAbsolutePath(),
             "-f", new File(trabajo,"entrada.pdf").getAbsolutePath());
     }
@@ -22,11 +23,20 @@ final class MotorGhostscript {
         convertir(librerias,trabajo,cancelado,web ? "web" : "grises");
     }
     static void convertir(File librerias, File trabajo, AtomicBoolean cancelado, String modo) throws Exception {
-        boolean web=modo.equals("web");
+        boolean web=modo.equals("web"), qpdf=web||modo.equals("reconstruir");
         File entrada=new File(trabajo,"entrada.pdf"), salida=new File(trabajo,"salida.pdf");
-        if (!entrada.isFile() || entrada.length()==0 || entrada.length()>MAX_ENTRADA)
-            throw new IOException("Selecciona un PDF de hasta 50 MB.");
-        List<String> command=web ? Arrays.asList(new File(librerias,"libqpdfrun.so").getAbsolutePath(), "--linearize", "--", entrada.getAbsolutePath(), salida.getAbsolutePath()) : orden(librerias,trabajo);
+        long maximoEntrada = modo.equals("grises") || web ? MAX_SALIDA : MAX_ENTRADA;
+        if (!entrada.isFile() || entrada.length()==0 || entrada.length()>maximoEntrada)
+            throw new IOException("Selecciona un PDF de hasta " + maximoEntrada / (1024 * 1024) + " MB.");
+        List<String> command;
+        if (qpdf) {
+            command = new ArrayList<>();
+            command.add(new File(librerias, "libqpdfrun.so").getAbsolutePath());
+            if (web) command.add("--linearize");
+            command.addAll(Arrays.asList("--", entrada.getAbsolutePath(), salida.getAbsolutePath()));
+        } else {
+            command = orden(librerias, trabajo);
+        }
         if(modo.equals("pdfa1")||modo.equals("pdfa2"))command=ordenPdfa(librerias,trabajo,modo.endsWith("1")?1:2);
         ProcessBuilder builder=new ProcessBuilder(command);
         builder.directory(trabajo).redirectErrorStream(true);
@@ -50,7 +60,7 @@ final class MotorGhostscript {
                 if(salida.length()>MAX_SALIDA)throw new IOException("El resultado supera 250 MB.");
             }
             if(cancelado.get())throw new IOException("Operación cancelada.");
-            if((proceso.exitValue()!=0 && !(web && proceso.exitValue()==3)) || !salida.isFile() || salida.length()==0)
+            if((proceso.exitValue()!=0 && !(qpdf && proceso.exitValue()==3)) || !salida.isFile() || salida.length()==0)
                 throw new IOException("No se ha podido convertir el PDF. Comprueba que no esté dañado ni protegido con contraseña.");
             if(salida.length()>MAX_SALIDA)throw new IOException("El resultado supera 250 MB.");
             try(InputStream in=new FileInputStream(salida)) {

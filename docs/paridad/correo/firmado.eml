@@ -1,0 +1,18 @@
+From: =?utf-8?B?UMOpcmV6LCBBbmE=?= <ana@ejemplo.es>
+To: turno@ejemplo.es
+Date: Mon, 21 Dec 2026 09:17:00 +0100
+MIME-Version: 1.0
+Subject: Firmado
+Content-Type: multipart/signed; protocol="application/pkcs7-signature"; micalg=sha-256; boundary=A
+
+--A
+Content-Type: text/plain; charset=utf-8
+
+Texto firmado 17
+--A
+Content-Type: application/pkcs7-signature; name="smime.p7s"
+Content-Disposition: attachment; filename="smime.p7s"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgcHJ1ZWJhIDE3
+--A--

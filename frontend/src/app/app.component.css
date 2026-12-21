@@ -1,3 +1,7 @@
+.vista-completa {
+  display: contents;
+}
+
 .navbar {
   backdrop-filter: blur(6px);
 }

@@ -4,6 +4,7 @@ import { provideRouter, withInMemoryScrolling } from '@angular/router';
 
 import { routes } from './app.routes';
 import { sessionInterceptor } from './core/session.interceptor';
+import { registroSoporteInterceptor } from './core/registro-soporte';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -12,6 +13,6 @@ export const appConfig: ApplicationConfig = {
     // usa `fetch` por defecto, y fetch **no informa del progreso de subida**.
     // Sin esto, la barra que enseña `app-file-queue` al subir un archivo grande
     // se quedaría a cero hasta terminar de golpe.
-    provideHttpClient(withXhr(), withInterceptors([sessionInterceptor])),
+    provideHttpClient(withXhr(), withInterceptors([registroSoporteInterceptor, sessionInterceptor])),
   ],
 };

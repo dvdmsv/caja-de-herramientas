@@ -22,7 +22,7 @@ from flask import Blueprint, jsonify
 
 import config
 from api import current_session, limites, params, progreso, tablas
-from api.pdf_estructura import merece_ser_tabla
+from api.pdf_estructura import enderezar, merece_ser_tabla
 from errors import ApiError
 from storage import storage, nombre_seguro
 
@@ -50,7 +50,7 @@ def inspeccionar():
     file_ids = params.ids(params.cuerpo(), minimo=1, mensaje='Selecciona un PDF.')
 
     ruta, _ = _documento(session_id, file_ids[0])
-    with fitz.open(ruta) as documento:
+    with _abrir_documento(ruta) as documento:
         _comprobar_abierto(documento)
         encontradas = _tablas_del_documento(documento)
 
@@ -71,7 +71,7 @@ def extraer_tablas():
     formato = params.opcion(datos, 'formato', FORMATOS, 'xlsx')
 
     ruta, record = _documento(session_id, file_ids[0])
-    with fitz.open(ruta) as documento:
+    with _abrir_documento(ruta) as documento:
         _comprobar_abierto(documento)
         encontradas = _tablas_del_documento(documento)
 
@@ -105,12 +105,13 @@ def _un_csv_por_tabla(session_id: str, base: str, encontradas: list) -> list:
     """Un `.csv` por tabla. La lista de resultados ya sabe empaquetarlos en ZIP."""
     ancho = len(str(len(encontradas)))
     resultados = []
-    for indice, (pagina, filas) in enumerate(encontradas, start=1):
-        nombre = f'{base}-pagina-{pagina}-tabla-{indice:0{ancho}d}.csv'
-        destino, salida = storage.reserve_output(session_id, nombre)
-        with open(destino, 'wb') as archivo:
-            archivo.write(tablas.a_csv(filas))
-        resultados.append(storage.commit_output(session_id, salida).to_json())
+    with storage.lote_salidas(session_id) as reservar:
+        for indice, (pagina, filas) in enumerate(encontradas, start=1):
+            nombre = f'{base}-pagina-{pagina}-tabla-{indice:0{ancho}d}.csv'
+            destino, salida = reservar(nombre)
+            with open(destino, 'wb') as archivo:
+                archivo.write(tablas.a_csv(filas))
+            resultados.append(storage.commit_output(session_id, salida).to_json())
     return resultados
 
 
@@ -128,10 +129,23 @@ def _documento(session_id: str, file_id: str):
 
 
 def _comprobar_abierto(documento) -> None:
+    if not documento.is_pdf:
+        raise ApiError('No se ha podido abrir el PDF. Puede estar dañado.', 422)
     if documento.needs_pass:
         raise ApiError('El PDF está protegido con contraseña. Quítasela primero.', 422)
     if documento.page_count == 0:
         raise ApiError('El PDF no tiene páginas.', 422)
+    for pagina in documento:
+        enderezar(pagina)
+
+
+def _abrir_documento(ruta: str) -> fitz.Document:
+    try:
+        return fitz.open(ruta)
+    except fitz.FileDataError as error:
+        raise ApiError('No se ha podido abrir el PDF. Puede estar dañado.', 422) from error
+    except fitz.FileNotFoundError as error:
+        raise ApiError('El archivo ya no está disponible. Vuelve a subirlo.', 404) from error
 
 
 def _tablas_del_documento(documento) -> list:

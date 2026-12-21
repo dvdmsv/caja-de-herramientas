@@ -7,6 +7,8 @@
  * misma convención que usan "Firmar documento" y el backend.
  */
 
+import type { Quad } from 'mupdf';
+
 /** `[x0, y0, x1, y1]`, en proporciones de 0 a 1. */
 export type Rect = [number, number, number, number];
 
@@ -40,6 +42,25 @@ export function aPorcentajes(rect: Rect, rotacion = 0): Record<string, string> {
     width: porcentaje(x1 - x0),
     height: porcentaje(y1 - y0),
   };
+}
+
+export function cuadroAPorcentajes(rect: Rect, cuadro: Quad, rotacion: number): Record<string, string> {
+  const [izq, arriba, der, abajo] = girar(rect, rotacion);
+  const puntos = [0, 2, 6, 4].map(i => {
+    const x = cuadro[i], y = cuadro[i + 1];
+    const [px, py] = girar([x, y, x, y], rotacion);
+    return `${porcentaje((px - izq) / (der - izq))} ${porcentaje((py - arriba) / (abajo - arriba))}`;
+  });
+  return { ...aPorcentajes(rect, rotacion), 'clip-path': `polygon(${puntos.join(', ')})` };
+}
+
+export function contieneCuadro([ax, ay, bx, by, cx, cy]: Quad, x: number, y: number): boolean {
+  const ux = bx - ax, uy = by - ay, vx = cx - ax, vy = cy - ay;
+  const dx = x - ax, dy = y - ay;
+  const area = ux * vy - uy * vx;
+  const ancho = dx * vy - dy * vx;
+  const alto = ux * dy - uy * dx;
+  return area > 0 && ancho >= 0 && ancho <= area && alto >= 0 && alto <= area;
 }
 
 function porcentaje(valor: number): string {

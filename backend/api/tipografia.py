@@ -50,6 +50,15 @@ def limpiar(texto: str) -> str:
     return CONTROLES.sub('', texto.replace('\r\n', '\n').replace('\r', '\n'))
 
 
+def para_fuente_base(texto: str) -> str:
+    """El texto con los códigos que esperan las 14 fuentes base (WinAnsi).
+
+    PyMuPDF cambia por «·» todo lo que pase de 255, y ahí caen el euro, las
+    comillas tipográficas y la raya, que la fuente sí tiene.
+    """
+    return texto.encode('cp1252', 'replace').decode('latin-1')
+
+
 def ancho_de(texto: str, nombre_fuente: str, tamano: float) -> float:
     """Cuánto mide el texto escrito, en puntos."""
     import fitz  # PyMuPDF

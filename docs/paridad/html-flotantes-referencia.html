@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Flujo de texto junto a flotantes</title>
+  <style>
+    @page {
+      font: 9pt sans-serif;
+      @top-left { content: "Primero " string(seccion, first); }
+      @top-center { content: "Inicio " string(seccion, start); }
+    }
+    body { margin: 0; font: 10pt/14pt sans-serif; }
+    h1, p, aside, figure { margin: 0; font: inherit; }
+    .nueva { break-before: page; }
+    .asignacion { string-set: seccion attr(data-seccion); }
+    .derecha { float: right; width: 78pt; height: 27pt; margin-left: 12pt; background-color: #efdbbe; }
+    .izquierda { float: left; width: 110pt; height: 45pt; margin-right: 14pt; background-color: #d7eddf; }
+    .limpio { clear: both; }
+    .nueva > p > strong { color: #295e86; }
+    img { display: block; width: 24pt; height: 12pt; }
+  </style>
+</head>
+<body>
+  <h1 class="asignacion" data-seccion="Base" id="cubierta">Cubierta</h1>
+  <p>Texto de la cubierta.</p>
+  <section class="nueva">
+    <aside class="derecha"><a href="https://ejemplo.es/derecha">Nota derecha</a></aside>
+    <h1 class="asignacion" data-seccion="Movimientos">Detalle al lado</h1>
+    <p>Una segunda línea junto a la nota derecha.</p>
+    <p class="limpio">Línea que limpia el margen derecho.</p>
+  </section>
+  <section class="nueva">
+    <figure class="izquierda asignacion" data-seccion="Inventario">
+      <img alt="Gráfico" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 12'%3E%3Cpath fill='%23295e86' d='M0 0h24v12H0z'/%3E%3C/svg%3E">
+      <figcaption><a href="https://ejemplo.es/izquierda">Nota izquierda</a></figcaption>
+    </figure>
+    <p><strong>ALFA</strong> Un primer movimiento de entrada que comparte la línea con el gráfico del margen.
+      BETA Otro movimiento de la relación continúa junto al gráfico con un detalle breve.
+      GAMMA La anotación aún está en el espacio lateral, antes del cierre del grupo.
+      DELTA Esta entrada y las que siguen podrán utilizar el ancho completo.
+      ÉPSILON Se conserva <a href="https://ejemplo.es/detalle">el enlace del resumen</a> y la anotación continúa con un control adicional.
+      Los responsables del inventario comprueban las referencias y completan los datos del margen ya libre.
+      El archivo conserva todos los movimientos del último grupo y permite <a href="#cubierta">volver a la cubierta</a>. OMEGA</p>
+    <p class="limpio">Línea que limpia el margen izquierdo.</p>
+  </section>
+</body>
+</html>

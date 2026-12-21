@@ -1,4 +1,4 @@
-<div class="visor" [class.visor--oscuro]="oscuro">
+<div class="visor" [class.visor--oscuro]="oscuro" [class.visor--con-pestanas]="documentosAbiertos.length > 0">
 
   <!--
   Barra de herramientas, en tres grupos: a dónde ir, qué hacer con el documento
@@ -80,19 +80,15 @@
           title="Presentación a pantalla completa (F5)" aria-label="Presentación">
           <i class="bi bi-easel"></i>
         </button>
-        @if (!soloLectura) {
         <button type="button" class="boton" (click)="imprimir()" [disabled]="!!imprimiendo"
           title="Imprimir (Ctrl+P)" aria-label="Imprimir">
           <i class="bi bi-printer"></i>
         </button>
-        }
         <!-- Los atajos sólo sirven con teclado: en táctil no se ofrecen. -->
         <button type="button" class="boton sin-tactil" (click)="ayuda()"
           title="Atajos de teclado (?)" aria-label="Atajos de teclado">
           <i class="bi bi-keyboard"></i>
         </button>
-        <!-- En Android el visor sólo lee (`soloLectura`): marcar y rellenar necesitan guardar en el servidor. -->
-        @if (!soloLectura) {
         <span class="separador"></span>
         <!-- Herramientas de marcado -->
         <button type="button" class="boton" [class.boton--activo]="herramienta === 'leer'"
@@ -240,16 +236,16 @@
           title="Preguntar qué hacer al seleccionar texto">
           <i class="bi bi-menu-button-wide"></i>
         </button>
-        }
         <span class="separador"></span>
         <!--
         Abrir otro documento. La ventana nueva es un enlace de verdad y no un
         `window.open`: abierta desde código después de una pregunta, el
         navegador la tomaría por emergente y la bloquearía.
         -->
+        @if (!enAndroid) {
         <span class="abrir-otro">
-          <button type="button" class="boton" [class.boton--activo]="preguntandoDonde"
-            (click)="soloLectura ? selector.click() : alternarDondeAbrir()" title="Abrir otro PDF">
+          <button type="button" class="boton" [class.boton--activo]="preguntandoDonde" [disabled]="eligiendoDeCarpeta()"
+            (click)="alternarDondeAbrir()" title="Abrir otro PDF">
             <i class="bi bi-folder2-open"></i>
           </button>
           @if (preguntandoDonde) {
@@ -257,21 +253,21 @@
               <span class="abrir-otro__pregunta">¿Dónde?</span>
               <button type="button" class="btn btn-sm btn-outline-primary"
               (click)="abrirEnEstaVentana(selector)">Aquí</button>
+              @if (puedeAbrirDesdeCarpeta()) {
+                <button type="button" class="btn btn-sm btn-outline-secondary" (click)="abrirDesdeCarpeta()">
+                  Desde carpeta
+                </button>
+              }
               <a class="btn btn-sm btn-outline-secondary" href="/visor" target="_blank"
               rel="noopener" (click)="cerrarPreguntaDespues()">En otra ventana</a>
             </span>
           }
           <input type="file" accept=".pdf,application/pdf" hidden #selector (change)="alElegirArchivo($event)">
         </span>
+        }
       </div>
 
       <div class="barra__archivo">
-        @if (soloLectura) {
-          <button type="button" class="btn btn-sm btn-primary" (click)="guardarCopia()">
-            <i class="bi bi-floppy guardar__icono" aria-hidden="true"></i>
-            <span class="guardar__texto">Guardar copia</span>
-          </button>
-        } @else {
         <button type="button" class="boton" [disabled]="!cambios.sePuedeDeshacer"
           (click)="deshacer()" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">
           <i class="bi bi-arrow-counterclockwise"></i>
@@ -280,6 +276,12 @@
           (click)="rehacer()" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">
           <i class="bi bi-arrow-clockwise"></i>
         </button>
+        @if (enAndroid && !hayCambios && !resultado) {
+          <button type="button" class="btn btn-sm btn-primary" (click)="guardarCopia()">
+            <i class="bi bi-floppy guardar__icono" aria-hidden="true"></i>
+            <span class="guardar__texto">Guardar copia</span>
+          </button>
+        } @else {
         @if (resultado || descargaOriginal) {
           <button type="button" class="btn btn-sm btn-outline-success"
             (click)="descargar()" aria-label="Descargar">
@@ -300,10 +302,53 @@
     }
   </header>
 
+  @if (enAndroid && documentosAbiertos.length) {
+    <div class="documentos-abiertos" role="group" aria-label="Documentos abiertos">
+      <div class="documentos-abiertos__lista desplazable-x d-flex gap-1">
+        @for (pestana of documentosAbiertos; track pestana) {
+          <div class="documento-abierto" [class.documento-abierto--activo]="pestana === documentoActivo">
+            <button type="button" class="documento-abierto__nombre" [disabled]="cargando"
+              [title]="pestana.archivo.name" [attr.aria-pressed]="pestana === documentoActivo"
+              (click)="activarDocumento(pestana)">{{ pestana.archivo.name }}</button>
+            <button type="button" class="boton documento-abierto__cerrar" [disabled]="cargando"
+              [attr.aria-label]="'Cerrar ' + pestana.archivo.name" (click)="cerrarDocumento(pestana)">
+              <i class="bi bi-x" aria-hidden="true"></i>
+            </button>
+          </div>
+        }
+      </div>
+      <div class="abrir-otro position-relative ms-auto">
+        <button type="button" class="boton" [disabled]="cargando || eligiendoDeCarpeta()" [attr.aria-expanded]="preguntandoDonde"
+          (click)="alternarDondeAbrir()" title="Abrir otro PDF" aria-label="Abrir otro PDF">
+          <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>
+        </button>
+        @if (preguntandoDonde) {
+          <div class="abrir-otro__destinos position-absolute top-100 end-0 d-grid gap-2 p-2 text-nowrap border rounded bg-body">
+            <div class="d-flex gap-1">
+              <button type="button" class="btn btn-sm btn-outline-primary"
+                (click)="abrirEnEstaVentana(aqui)">Aquí</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary"
+                (click)="abrirEnOtraPestana(otra)">En otra pestaña</button>
+            </div>
+            @if (puedeAbrirDesdeCarpeta()) {
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="abrirDesdeCarpeta(true)">
+                Desde carpeta en otra pestaña
+              </button>
+            }
+          </div>
+        }
+        <input type="file" accept=".pdf,application/pdf" hidden #aqui aria-label="PDF para sustituir"
+          (change)="alElegirArchivo($event)">
+        <input type="file" accept=".pdf,application/pdf" hidden #otra aria-label="PDF para otra pestaña"
+          (change)="alElegirEnOtraPestana($event)">
+      </div>
+    </div>
+  }
+
   <!-- Cuerpo -->
   <div class="cuerpo">
     @if (documento && panelAbierto) {
-      <app-visor-panel [soloLectura]="soloLectura"
+      <app-visor-panel
         [documento]="documento" [totalPaginas]="medidas.length" [paginaActual]="paginaActual"
         [pestana]="pestana" [indice]="indice" [marcas]="cambios.marcas"
         [textos]="cambios.textos"
@@ -348,12 +393,19 @@
             <span class="sin-tactil">Arrastra aquí un PDF</span><span class="solo-tactil">Elige un PDF</span>
             para leerlo, buscar dentro, subrayarlo o quitarle páginas.
           </p>
-          <label class="btn btn-primary">
-            Elegir un PDF
-            <input type="file" accept=".pdf,application/pdf" hidden (change)="alElegirArchivo($event)">
-          </label>
+          <div class="d-flex justify-content-center flex-wrap gap-2">
+            <label class="btn btn-primary" [class.disabled]="eligiendoDeCarpeta()">
+              Elegir un PDF
+              <input type="file" accept=".pdf,application/pdf" hidden [disabled]="eligiendoDeCarpeta()" (change)="alElegirArchivo($event)">
+            </label>
+            @if (puedeAbrirDesdeCarpeta()) {
+              <button type="button" class="btn btn-outline-primary" [disabled]="eligiendoDeCarpeta()" (click)="abrirDesdeCarpeta()">
+                Elegir PDF de una carpeta
+              </button>
+            }
+          </div>
           <p class="pista">
-            @if (soloLectura) { El documento se lee en este dispositivo. }
+            @if (enAndroid) { El documento se abre y se edita en este dispositivo. }
             @else { Al abrirlo, se prepara una copia en tu sesión para guardar los cambios. }
           </p>
         </div>

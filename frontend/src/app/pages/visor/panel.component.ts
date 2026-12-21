@@ -1,11 +1,12 @@
 
+import { NgTemplateOutlet } from '@angular/common';
 import {
   AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter,
   Input, OnChanges, OnDestroy, Output, QueryList, SimpleChanges, ViewChildren, inject,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { AdjuntoPdf, CapaPdf, DocumentoPdf, ExistentePdf } from '../../core/pdf.service';
+import { AdjuntoPdf, CapaPdf, DocumentoPdf, ExistentePdf, MarcadorPdf } from '../../core/pdf.service';
 import { densidadDePantalla } from '../../core/visor-render.service';
 import { Coincidencia, OpcionesBusqueda } from './buscador';
 import { Propiedad } from './documento-info';
@@ -15,11 +16,6 @@ import { DestinoPdf } from './enlaces';
 
 export type Pestana = 'paginas' | 'indice' | 'marcas' | 'buscar' | 'documento';
 
-export interface EntradaIndice extends DestinoPdf {
-  titulo: string;
-  nivel: number;
-}
-
 /** Ancho de reserva mientras no se puede medir el sitio que ocupan. */
 const ANCHO_MINIATURA = 140;
 
@@ -27,7 +23,7 @@ const ANCHO_MINIATURA = 140;
   // Es un panel lateral: así lo anuncia un lector de pantalla y sale del "contenido sin región".
   host: { role: 'complementary', 'aria-label': 'Panel lateral' },
   selector: 'app-visor-panel',
-  imports: [FormsModule],
+  imports: [FormsModule, NgTemplateOutlet],
   templateUrl: './panel.component.html',
   styleUrl: './panel.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,9 +33,7 @@ export class VisorPanelComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input({ required: true }) totalPaginas = 0;
   @Input() paginaActual = 1;
   @Input() pestana: Pestana = 'paginas';
-  /** En Android: sin girar ni quitar páginas, ni la pestaña de marcas. */
-  @Input() soloLectura = false;
-  @Input() indice: EntradaIndice[] = [];
+  @Input() indice: MarcadorPdf[] = [];
   @Input() marcas: Marca[] = [];
   @Input() textos: Texto[] = [];
   @Input() eliminadas = new Set<number>();

@@ -64,16 +64,17 @@ def efecto_escaner():
     extension = extension_de(formato)
 
     resultados = []
-    for file_id in progreso.contando(file_ids, len(file_ids), 'Limpiando imágenes'):
-        record = _comprobar(session_id, file_id)
-        ruta = storage.path_of(session_id, file_id)
+    with storage.lote_salidas(session_id) as reservar:
+        for file_id in progreso.contando(file_ids, len(file_ids), 'Limpiando imágenes'):
+            record = _comprobar(session_id, file_id)
+            ruta = storage.path_of(session_id, file_id)
 
-        base = os.path.splitext(nombre_seguro(record.name))[0]
-        destino, salida = storage.reserve_output(session_id, f'{base}-escaneado{extension}')
-        with imaging.abrir(ruta, record.name) as imagen:
-            imaging.guardar(escaneo.limpiar(imagen, modo, intensidad), destino, formato, CALIDAD)
+            base = os.path.splitext(nombre_seguro(record.name))[0]
+            destino, salida = reservar(f'{base}-escaneado{extension}')
+            with imaging.abrir(ruta, record.name) as imagen:
+                imaging.guardar(escaneo.limpiar(imagen, modo, intensidad), destino, formato, CALIDAD)
 
-        resultados.append(storage.commit_output(session_id, salida).to_json())
+            resultados.append(storage.commit_output(session_id, salida).to_json())
 
     return jsonify({'files': resultados}), 201
 

@@ -7,7 +7,7 @@ contexto=$(mktemp -d)
 imagen="prueba-cache-frontend:$(basename "$contexto" | tr '[:upper:]' '[:lower:]')"
 trap 'docker image rm "$imagen" >/dev/null 2>&1 || true; rm -rf "$contexto"' EXIT
 cd "$contexto"
-cp "$frontend"/{Dockerfile,.dockerignore,nginx.conf} .
+cp "$frontend"/{Dockerfile,.dockerignore,nginx.conf,limite-subidas.envsh} .
 cat > package.json <<'JSON'
 {
   "name": "prueba-cache", "version": "1.0.0",

@@ -52,6 +52,14 @@ def test_salud_en_los_tres(entorno):
         assert respuesta.get_json()['servicio'] == papel
 
 
+@pytest.mark.parametrize(('revision', 'visible'), [('abcdef1234567890', True), ('dato-arbitrario', False)])
+def test_salud_identifica_la_revision_de_la_imagen(entorno, revision, visible):
+    aplicacion = crear(entorno, 'web', CAJA_REVISION=revision)
+    datos = aplicacion.test_client().get('/api/health').get_json()
+    assert datos['status'] == 'ok'
+    assert datos.get('revision') == (revision if visible else None)
+
+
 def test_peticion_vieja_sale_con_503(entorno):
     """Lo que ha esperado demasiado en la cola se descarta antes de trabajar."""
     aplicacion = crear(entorno, 'pesados', REQUEST_MAX_AGE_SECONDS=30)

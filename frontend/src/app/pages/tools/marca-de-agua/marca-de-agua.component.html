@@ -11,14 +11,14 @@
   <ul class="nav nav-pills gap-2 mt-4">
     <li class="nav-item">
       <button type="button" class="nav-link" [class.active]="modo === 'texto'"
-        [disabled]="ocupado" (click)="cambiarModo('texto')">
-        <i class="bi bi-fonts me-1"></i>Un texto
+        [attr.aria-pressed]="modo === 'texto'" [disabled]="ocupado" (click)="cambiarModo('texto')">
+        <i class="bi bi-fonts me-1" aria-hidden="true"></i>Un texto
       </button>
     </li>
     <li class="nav-item">
       <button type="button" class="nav-link" [class.active]="modo === 'imagen'"
-        [disabled]="ocupado" (click)="cambiarModo('imagen')">
-        <i class="bi bi-image me-1"></i>Mi logo
+        [attr.aria-pressed]="modo === 'imagen'" [disabled]="ocupado" (click)="cambiarModo('imagen')">
+        <i class="bi bi-image me-1" aria-hidden="true"></i>Mi logo
       </button>
     </li>
   </ul>

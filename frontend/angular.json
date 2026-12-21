@@ -30,11 +30,11 @@
                 "glob": "**/*",
                 "input": "src/assets",
                 "output": "assets",
-                "ignore": ["ocr/**", "legal/**", "pdfa/**", "android-webview.html"]
+                "ignore": ["fuentes/**", "ocr/**", "legal/**", "pdfa/**", "android-webview.html"]
               },
               {
                 "glob": "pdf.worker.min.mjs",
-                "input": "node_modules/pdfjs-dist/build",
+                "input": "node_modules/pdfjs-dist/legacy/build",
                 "output": "assets"
               }
             ],
@@ -103,13 +103,18 @@
                 "src/assets",
                 {
                   "glob": "pdf.worker.min.mjs",
-                  "input": "node_modules/pdfjs-dist/build",
+                  "input": "node_modules/pdfjs-dist/legacy/build",
                   "output": "assets"
                 },
                 {
                   "glob": "*.{js,wasm}",
                   "input": "node_modules/mupdf/dist",
                   "output": "assets/mupdf"
+                },
+                {
+                  "glob": "{pyodide.mjs,pyodide.asm.js,pyodide.asm.wasm,pyodide-lock.json,python_stdlib.zip}",
+                  "input": "node_modules/pyodide",
+                  "output": "assets/pyodide"
                 },
                 {
                   "glob": "*",
@@ -120,6 +125,16 @@
                   "glob": "zxing_reader.wasm",
                   "input": "node_modules/zxing-wasm/dist/reader",
                   "output": "assets/zxing"
+                },
+                {
+                  "glob": "avif_enc.wasm",
+                  "input": "node_modules/@jsquash/avif/codec/enc",
+                  "output": "assets/avif"
+                },
+                {
+                  "glob": "libheif-bundle.mjs",
+                  "input": "node_modules/libheif-js/libheif-wasm",
+                  "output": "assets/heif"
                 },
                 {
                   "glob": "worker.min.js",

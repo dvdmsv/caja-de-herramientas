@@ -16,11 +16,11 @@
     </p>
   }
 
-  @if (paginas.length > 0) {
+  @if (originales > 0) {
     <div class="d-flex flex-wrap align-items-center gap-2 mt-4">
       <p class="text-body-secondary small mb-0 me-auto">
-        <i class="bi bi-grip-vertical me-1"></i>
-        Arrastra para cambiar el orden. {{ paginas.length }} de {{ originales }} páginas
+        <i class="bi bi-grip-vertical me-1" aria-hidden="true"></i>
+        Arrastra o usa Subir y Bajar para cambiar el orden. {{ paginas.length }} de {{ originales }} páginas
         @if (eliminadas > 0) {
           <span>· {{ eliminadas }} se van a eliminar</span>
         }
@@ -32,7 +32,7 @@
         </span>
       }
       @if (hayCambios) {
-        <button type="button" class="btn btn-sm btn-outline-secondary"
+        <button #deshacerCambios type="button" class="btn btn-sm btn-outline-secondary"
           [disabled]="ocupado" (click)="restablecer()">
           <i class="bi bi-arrow-counterclockwise me-1"></i>Deshacer los cambios
         </button>
@@ -48,11 +48,11 @@
     <ul class="list-group mt-2" cdkDropList [cdkDropListDisabled]="ocupado"
       (cdkDropListDropped)="reordenar($event)">
       @for (pagina of paginas; track pagina; let i = $index) {
-        <li class="list-group-item pagina-fila d-flex align-items-center gap-3"
-          cdkDrag [cdkDragDisabled]="ocupado">
+        <li #filaPagina class="list-group-item pagina-fila d-flex flex-wrap align-items-center gap-2 gap-sm-3"
+          tabindex="-1" cdkDrag [cdkDragDisabled]="ocupado">
           <i class="bi bi-grip-vertical text-body-secondary asa" aria-hidden="true" cdkDragHandle></i>
           @if (pagina.miniatura) {
-            <img class="miniatura" [src]="pagina.miniatura" [alt]="'Página ' + pagina.numero"
+            <img class="miniatura" [src]="pagina.miniatura" alt=""
               [style.transform]="'rotate(' + pagina.rotacion + 'deg)'">
           }
           <span class="flex-grow-1">
@@ -63,16 +63,30 @@
             }
           </span>
         </span>
-        <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0"
-          [disabled]="ocupado" (click)="girar(pagina)"
-          [attr.aria-label]="'Girar la página ' + pagina.numero">
-          <i class="bi bi-arrow-clockwise"></i>
-        </button>
-        <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0"
-          [disabled]="ocupado" (click)="quitar(i)"
-          [attr.aria-label]="'Quitar la página ' + pagina.numero">
-          <i class="bi bi-trash"></i>
-        </button>
+          <div class="acciones-pagina d-flex flex-shrink-0 gap-2">
+            @if (paginas.length > 1) {
+              <button #subir type="button" class="btn btn-sm btn-outline-secondary" [disabled]="ocupado"
+                [attr.aria-disabled]="i === 0 || ocupado" [attr.aria-label]="'Subir la página ' + pagina.numero"
+                (click)="cambiarPosicion(i, -1, subir)">
+                <i class="bi bi-chevron-up" aria-hidden="true"></i>
+              </button>
+              <button #bajar type="button" class="btn btn-sm btn-outline-secondary" [disabled]="ocupado"
+                [attr.aria-disabled]="i === paginas.length - 1 || ocupado" [attr.aria-label]="'Bajar la página ' + pagina.numero"
+                (click)="cambiarPosicion(i, 1, bajar)">
+                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+              </button>
+            }
+            <button type="button" class="btn btn-sm btn-outline-secondary"
+              [disabled]="ocupado" (click)="girar(pagina)"
+              [attr.aria-label]="'Girar la página ' + pagina.numero">
+              <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+            <button #quitarPagina type="button" class="btn btn-sm btn-outline-danger"
+              [disabled]="ocupado" (click)="quitar(i)"
+              [attr.aria-label]="'Quitar la página ' + pagina.numero">
+              <i class="bi bi-trash" aria-hidden="true"></i>
+            </button>
+          </div>
       </li>
     }
   </ul>

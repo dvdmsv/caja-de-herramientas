@@ -1,6 +1,8 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import type { Subscription } from 'rxjs';
 
 import { DatosDelLibro } from '../../../core/api.service';
 import { FileQueueComponent } from '../../../shared/file-queue/file-queue.component';
@@ -22,6 +24,8 @@ import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component
   templateUrl: './pdf-a-epub.component.html',
 })
 export class PdfAEpubComponent extends PaginaHerramienta {
+  private readonly destroyRef = inject(DestroyRef);
+  private inspeccion?: Subscription;
   protected readonly slug = 'pdf-a-epub';
   protected override get mensajeExito(): string {
     return 'Libro creado';
@@ -63,8 +67,10 @@ export class PdfAEpubComponent extends PaginaHerramienta {
       return;
     }
     this.leyendo = true;
-    this.api.datosDelLibro(id).subscribe({
+    this.inspeccion?.unsubscribe();
+    this.inspeccion = this.api.datosDelLibro(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: datos => {
+        if (!this.archivos.some(archivo => archivo.id === id)) return;
         this.leyendo = false;
         this.datos = datos;
         this.titulo = datos.titulo;
@@ -76,6 +82,8 @@ export class PdfAEpubComponent extends PaginaHerramienta {
   }
 
   protected override alReiniciar(): void {
+    this.inspeccion?.unsubscribe();
+    this.inspeccion = undefined;
     this.titulo = '';
     this.autor = '';
     this.datos = null;

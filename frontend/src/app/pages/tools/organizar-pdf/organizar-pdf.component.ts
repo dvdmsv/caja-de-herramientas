@@ -1,6 +1,7 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 
-import { Component, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, OnDestroy, inject, viewChild, viewChildren } from '@angular/core';
 
 import { ANCHO_MINIATURA, DocumentoPdf, PdfService } from '../../../core/pdf.service';
 import { ArchivoEnCola, FileQueueComponent } from '../../../shared/file-queue/file-queue.component';
@@ -58,6 +59,11 @@ export class OrganizarPdfComponent extends PaginaHerramienta implements OnDestro
    */
   private generacion = 0;
   private readonly pdf = inject(PdfService);
+  private readonly cd = inject(ChangeDetectorRef);
+  private readonly locutor = inject(LiveAnnouncer);
+  private readonly filas = viewChildren<ElementRef<HTMLLIElement>>('filaPagina');
+  private readonly botonesQuitar = viewChildren<ElementRef<HTMLButtonElement>>('quitarPagina');
+  private readonly botonDeshacer = viewChild<ElementRef<HTMLButtonElement>>('deshacerCambios');
 
   ngOnDestroy(): void {
     this.cerrar();
@@ -89,10 +95,15 @@ export class OrganizarPdfComponent extends PaginaHerramienta implements OnDestro
   private async abrir(archivo: File): Promise<void> {
     this.cerrar();
     this.cargando = true;
-    const mia = ++this.generacion;
+    const mia = this.generacion;
     try {
-      this.documento = await this.pdf.abrir(archivo);
-      this.originales = this.documento.paginas;
+      const documento = await this.pdf.abrir(archivo);
+      if (mia !== this.generacion) {
+        documento.cerrar();
+        return;
+      }
+      this.documento = documento;
+      this.originales = documento.paginas;
       this.paginas = Array.from({ length: this.originales }, (_, i) => ({
         numero: i + 1,
         rotacion: 0,
@@ -100,6 +111,7 @@ export class OrganizarPdfComponent extends PaginaHerramienta implements OnDestro
       }));
       this.demasiadasParaVerlas = this.originales > MAXIMO_MINIATURAS;
     } catch (err) {
+      if (mia !== this.generacion) return;
       console.error('pdf.js no ha podido abrir el documento:', err);
       avisoError('No se ha podido leer el PDF. Puede estar dañado o protegido con contraseña.');
       this.cerrar();
@@ -107,7 +119,7 @@ export class OrganizarPdfComponent extends PaginaHerramienta implements OnDestro
     } finally {
       // La lista ya se puede usar: se puede reordenar, girar y borrar por
       // número. Las imágenes son una comodidad y llegan detrás.
-      this.cargando = false;
+      if (mia === this.generacion) this.cargando = false;
     }
     if (!this.demasiadasParaVerlas) {
       await this.pintarMiniaturas(mia);
@@ -116,17 +128,19 @@ export class OrganizarPdfComponent extends PaginaHerramienta implements OnDestro
 
   /** Rellena las miniaturas con la lista ya en pantalla. */
   private async pintarMiniaturas(mia: number): Promise<void> {
+    const documento = this.documento;
+    if (!documento) return;
     this.pintando = true;
     try {
-      for (const pagina of this.paginas) {
-        if (mia !== this.generacion || !this.documento) {
-          return;  // se ha cerrado o se ha abierto otro documento
-        }
-        pagina.miniatura = await this.documento.imagen(pagina.numero, ANCHO_MINIATURA);
+      for (let numero = 1; numero <= documento.paginas; numero++) {
+        const miniatura = await documento.imagen(numero, ANCHO_MINIATURA);
+        if (mia !== this.generacion) return;
+        const pagina = this.paginas.find(p => p.numero === numero);
+        if (pagina) pagina.miniatura = miniatura;
       }
     } catch (err) {
       // Quedarse sin miniaturas no impide organizar: se sigue por número.
-      console.warn('No se han podido pintar todas las miniaturas:', err);
+      if (mia === this.generacion) console.warn('No se han podido pintar todas las miniaturas:', err);
     } finally {
       if (mia === this.generacion) {
         this.pintando = false;
@@ -137,18 +151,43 @@ export class OrganizarPdfComponent extends PaginaHerramienta implements OnDestro
   // --- edición ----------------------------------------------------------
 
   reordenar(evento: CdkDragDrop<PaginaOrganizada[]>): void {
-    moveItemInArray(this.paginas, evento.previousIndex, evento.currentIndex);
+    this.moverPagina(evento.previousIndex, evento.currentIndex);
+  }
+
+  cambiarPosicion(indice: number, paso: -1 | 1, boton: HTMLButtonElement): void {
+    const destino = indice + paso;
+    const pagina = this.paginas[indice];
+    if (!pagina || !this.moverPagina(indice, destino)) return;
+    this.cd.detectChanges();
+    boton.focus();
+    void this.locutor.announce(`Página ${pagina.numero}, posición ${destino + 1} de ${this.paginas.length}.`);
+  }
+
+  private moverPagina(origen: number, destino: number): boolean {
+    if (this.ocupado || origen === destino || destino < 0 || destino >= this.paginas.length) return false;
+    moveItemInArray(this.paginas, origen, destino);
     this.alCambiarLista();
+    return true;
   }
 
   girar(pagina: PaginaOrganizada): void {
+    if (this.ocupado) return;
     pagina.rotacion = (pagina.rotacion + 90) % 360;
     this.alCambiarLista();
+    void this.locutor.announce(`Página ${pagina.numero}, giro de ${pagina.rotacion} grados.`);
   }
 
   quitar(indice: number): void {
+    if (this.ocupado || !this.paginas[indice]) return;
+    const pagina = this.paginas[indice];
     this.paginas.splice(indice, 1);
     this.alCambiarLista();
+    this.cd.detectChanges();
+    const siguiente = this.botonesQuitar()[Math.min(indice, this.paginas.length - 1)] ?? this.botonDeshacer();
+    siguiente?.nativeElement.focus();
+    void this.locutor.announce(this.paginas.length
+      ? `Página ${pagina.numero} quitada. Quedan ${this.paginas.length} páginas.`
+      : `Página ${pagina.numero} quitada. No quedan páginas.`);
   }
 
   restablecer(): void {
@@ -158,6 +197,9 @@ export class OrganizarPdfComponent extends PaginaHerramienta implements OnDestro
       miniatura: this.paginas.find(p => p.numero === i + 1)?.miniatura ?? '',
     }));
     this.alCambiarLista();
+    this.cd.detectChanges();
+    this.filas()[0]?.nativeElement.focus();
+    void this.locutor.announce('Se ha restablecido el orden original.');
   }
 
   // --- ejecución --------------------------------------------------------
@@ -171,7 +213,7 @@ export class OrganizarPdfComponent extends PaginaHerramienta implements OnDestro
       return super.motivoBloqueo;
     }
     if (this.paginas.length === 0) {
-      return 'Cargando las páginas…';
+      return this.originales ? 'No queda ninguna página en el documento.' : 'Cargando las páginas…';
     }
     return this.hayCambios ? null : 'Mueve, gira o quita alguna página para poder guardar.';
   }
@@ -190,6 +232,8 @@ export class OrganizarPdfComponent extends PaginaHerramienta implements OnDestro
   private cerrar(): void {
     // Invalida el bucle de miniaturas que pueda estar en marcha.
     this.generacion++;
+    this.cargando = false;
+    this.pintando = false;
     this.documento?.cerrar();
     this.documento = null;
     this.paginas = [];

@@ -41,6 +41,7 @@ for p,permission in [('p2',fields.MDPPerm.FILL_FORMS),('p3',fields.MDPPerm.ANNOT
  original=sign(base,'Certificacion',permission);fixtures[p+'-original']=original;fixtures[p+'-segunda']=sign(original,'Segunda')
  for kind in ['content','resources','form','annotation']:fixtures[p+'-'+kind]=mutate(original,kind)
 locked=sign(base,'Certificacion',fields.MDPPerm.FILL_FORMS,True);fixtures['p2-locked-form']=mutate(locked,'form')
+regular=sign(base,'Firma');fixtures['firma-anotada']=mutate(regular,'annotation')
 for label,action,selected in [('include-nombre',fields.FieldMDPAction.INCLUDE,['Nombre']),('include-otro',fields.FieldMDPAction.INCLUDE,['Otro']),('exclude-nombre',fields.FieldMDPAction.EXCLUDE,['Nombre']),('exclude-otro',fields.FieldMDPAction.EXCLUDE,['Otro'])]:
  locked=sign(base,'Certificacion',fields.MDPPerm.FILL_FORMS,fields.FieldMDPSpec(action=action,fields=selected));fixtures['p2-'+label]=mutate(locked,'form')
 for name,data in fixtures.items():

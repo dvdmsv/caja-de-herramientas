@@ -12,16 +12,23 @@ el tamaño de la página; y como son proporciones, dan igual el zoom y la
 resolución con que se estuviera viendo.
 """
 import os
+from math import atan2, degrees, hypot
 
 import fitz  # PyMuPDF
 from flask import Blueprint, jsonify
 
 import config
-from api import current_session, params, visor_anotaciones
+from api import current_session, params, progreso, visor_anotaciones
 from api.tipografia import (COLORES_TEXTO, CONTROLES, FAMILIAS, FUENTES, INTERLINEADO,
-                            TAMANO_MAXIMO, TAMANO_MINIMO)
+                            TAMANO_MAXIMO, TAMANO_MINIMO, para_fuente_base)
 from api import limites
+from api.alternativas_pdf import (aplicar_estructura, editar_alternativas,
+                                  preparar_estructura, retirar_recursos_sustituidos,
+                                  separar_etiquetas_de_pagina)
 from api.formularios import seleccionar_paginas
+from api.pdf_geometria import matriz_visible, sin_unidad
+from api.tachados_pdf import aplicar_tachados, aplicar_tachados_oblicuos
+from api.texto_tachado_pdf import planificar_tachado
 from errors import ApiError
 from storage import storage, nombre_seguro
 
@@ -71,6 +78,8 @@ def guardar():
     session_id = current_session()
     datos = params.cuerpo()
     file_ids = params.ids(datos, minimo=1, mensaje='No hay ningún documento abierto.')
+    progreso.iniciar('Aplicando los cambios del visor')
+    progreso.comprobar_cancelacion()
 
     record = storage.record_of(session_id, file_ids[0])
     if record.ext != '.pdf':
@@ -82,7 +91,7 @@ def guardar():
     except Exception as err:
         raise ApiError(f'No se ha podido abrir el PDF: {err}', 422) from err
 
-    with documento:
+    with storage.lote_salidas(session_id) as reservar, documento:
         _desbloquear(documento, datos.get('contrasena'))
 
         total = documento.page_count
@@ -104,7 +113,10 @@ def guardar():
 
         # Primero las marcas, sobre la numeración original: si se borraran antes
         # las páginas, los números ya no señalarían a lo mismo.
+        conservadas = {numero for numero, _ in paginas}
+        tachados = [marca for marca in tachados if marca[0] in conservadas]
         _marcar(documento, subrayados, tachados)
+        progreso.comprobar_cancelacion()
 
         # Y los textos después de las marcas, no antes: aplicar un tachado borra
         # todo lo que haya en su rectángulo, y se llevaría por delante lo que se
@@ -114,6 +126,7 @@ def guardar():
         # Notas, dibujos, formas, sellos y firmas, también después de los
         # tachados por lo mismo: un tachado se llevaría lo que haya debajo.
         visor_anotaciones.escribir(documento, anotaciones)
+        progreso.comprobar_cancelacion()
 
         # Y los campos del formulario, todavía con todas las páginas puestas.
         _rellenar(documento, campos)
@@ -132,13 +145,16 @@ def guardar():
                     pagina = documento[indice]
                     pagina.set_rotation((pagina.rotation + giro) % 360)
 
+        if tachados:
+            retirar_recursos_sustituidos(documento)
+        progreso.comprobar_cancelacion()
         base = os.path.splitext(nombre_seguro(record.name))[0]
-        destino, salida = storage.reserve_output(session_id, f'{base}-editado.pdf')
+        destino, salida = reservar(f'{base}-editado.pdf')
         # Con el mismo cifrado y las mismas contraseñas que traía: quien lo
         # protegió no espera que editarlo en el visor se lo quite.
         documento.save(destino, deflate=True, garbage=3, encryption=fitz.PDF_ENCRYPT_KEEP)
-
-    return jsonify({'files': [storage.commit_output(session_id, salida).to_json()]}), 201
+        progreso.comprobar_cancelacion()
+        return jsonify({'files': [storage.commit_output(session_id, salida).to_json()]}), 201
 
 
 def _desbloquear(documento, contrasena) -> None:
@@ -159,11 +175,12 @@ def _desbloquear(documento, contrasena) -> None:
 
 def _marcar(documento, subrayados: list, tachados: list) -> None:
     """Aplica subrayados y tachados, cada uno en su página."""
-    con_tachados = set()
+    por_pagina = {}
 
     for numero, color, rects in subrayados:
+        progreso.comprobar_cancelacion()
         pagina = documento[numero - 1]
-        zonas = _rectangulos(pagina, rects)
+        zonas = _cuadros(pagina, rects)
         if not zonas:
             continue
         # Todas las líneas de un mismo subrayado van en una sola anotación: en
@@ -172,18 +189,36 @@ def _marcar(documento, subrayados: list, tachados: list) -> None:
         anotacion.set_colors(stroke=color)
         anotacion.update()
 
-    for numero, color, rects in tachados:
+    for numero, color, rects, *cuadros in tachados:
         pagina = documento[numero - 1]
-        for rect in _rectangulos(pagina, rects):
-            # `fill` es lo que queda a la vista donde estaba el texto.
-            pagina.add_redact_annot(rect, fill=color)
-        con_tachados.add(numero)
-
-    # Esto es lo que de verdad borra el texto del archivo: sin aplicarlas, las
-    # marcas de tachado serían un rectángulo encima y el texto seguiría ahí,
-    # copiable y buscable.
-    for numero in con_tachados:
-        documento[numero - 1].apply_redactions()
+        normales, oblicuas = por_pagina.setdefault(numero, ([], []))
+        if cuadros:
+            cuadro, angulo = _cuadro_tachado(pagina, cuadros[0])
+            oblicuas.append((cuadro, angulo, color))
+        else:
+            normales.extend((rect, color) for rect in _rectangulos(pagina, rects))
+    planes = {}
+    for numero, (normales, oblicuas) in por_pagina.items():
+        progreso.comprobar_cancelacion()
+        if normales or oblicuas:
+            planes[numero] = planificar_tachado(documento[numero - 1], [rect for rect, _ in normales],
+                                                [(cuadro, angulo) for cuadro, angulo, _ in oblicuas])
+    if not planes:
+        return
+    estructura = preparar_estructura(documento, por_pagina={
+        documento.page_xref(numero - 1): (numero - 1, plan) for numero, plan in planes.items()})
+    for numero, plan in planes.items():
+        progreso.comprobar_cancelacion()
+        pagina = documento[numero - 1]
+        normales, oblicuas = por_pagina[numero]
+        separadas, recortar, comprobar = separar_etiquetas_de_pagina(pagina, plan)
+        aplicar_tachados(pagina, normales)
+        aplicar_tachados_oblicuos(pagina, oblicuas)
+        editar_alternativas(pagina, recortar, separadas=separadas)
+        comprobar()
+    aplicar_estructura(estructura)
+    for numero, plan in planes.items():
+        plan.comprobar(documento[numero - 1])
 
 
 def _escribir(documento, textos: list) -> None:
@@ -199,27 +234,28 @@ def _escribir(documento, textos: list) -> None:
     """
     for numero, texto in textos:
         pagina = documento[numero - 1]
-        caja = pagina.rect
-        # Como con las marcas: lo que se ve puede venir girado en el archivo,
-        # pero se escribe en el espacio sin girar.
-        punto = fitz.Point(caja.x0 + texto['x'] * caja.width,
-                           caja.y0 + texto['y'] * caja.height) * pagina.derotation_matrix
-        # Y el ángulo de las letras es la suma del giro del archivo y del que le
-        # haya dado el usuario en el visor, que se aplica luego con
-        # `set_rotation`. Comprobado con las dieciséis combinaciones de ambos:
-        # con el signo cambiado el texto sale derecho pero corrido su propio
-        # ancho, que es fácil de no ver.
-        giro = (pagina.rotation + texto['rotacion']) % 360
+        with sin_unidad(pagina) as unidad:
+            caja = pagina.rect
+            # Como con las marcas: lo que se ve puede venir girado en el archivo,
+            # pero se escribe en el espacio sin girar.
+            punto = fitz.Point(caja.x0 + texto['x'] * caja.width,
+                               caja.y0 + texto['y'] * caja.height) * pagina.derotation_matrix
+            # Y el ángulo de las letras es la suma del giro del archivo y del que le
+            # haya dado el usuario en el visor, que se aplica luego con
+            # `set_rotation`. Comprobado con las dieciséis combinaciones de ambos:
+            # con el signo cambiado el texto sale derecho pero corrido su propio
+            # ancho, que es fácil de no ver.
+            giro = (pagina.rotation + texto['rotacion']) % 360
 
-        # Las líneas se le dejan a PyMuPDF, que con `lineheight` las separa
-        # exactamente el mismo múltiplo del cuerpo que el `line-height` del
-        # visor y las baja en el sentido que toca en cada giro. Comprobado en
-        # los cuatro.
-        pagina.insert_text(punto, texto['texto'].split('\n'),
-                           fontname=FUENTES[(texto['fuente'], texto['negrita'],
-                                             texto['cursiva'])],
-                           fontsize=texto['tamano'], lineheight=INTERLINEADO,
-                           color=texto['color'], rotate=giro)
+            # Las líneas se le dejan a PyMuPDF, que con `lineheight` las separa
+            # exactamente el mismo múltiplo del cuerpo que el `line-height` del
+            # visor y las baja en el sentido que toca en cada giro. Comprobado en
+            # los cuatro.
+            pagina.insert_text(punto, [para_fuente_base(linea) for linea in texto['texto'].split('\n')],
+                               fontname=FUENTES[(texto['fuente'], texto['negrita'],
+                                                 texto['cursiva'])],
+                               fontsize=texto['tamano'] / unidad, lineheight=INTERLINEADO,
+                               color=texto['color'], rotate=giro)
 
 
 def _rellenar(documento, campos: dict) -> None:
@@ -281,21 +317,48 @@ def _rectangulos(pagina, rects: list) -> list:
 
     El único caso con truco es una página que ya venía girada en el archivo: lo
     que se ve está girado, pero las anotaciones se guardan en el espacio sin
-    girar, así que hay que llevar cada rectángulo con `derotation_matrix`.
+    girar, así que hay que aplicar la inversa de la matriz visible.
     Comprobado con los cuatro giros: sin esto, en un documento con `/Rotate 180`
     la marca aparece en la esquina contraria.
     """
     caja = pagina.rect
+    deshacer_giro = ~matriz_visible(pagina)
     resultado = []
     for x0, y0, x1, y1 in rects:
         rect = fitz.Rect(caja.x0 + x0 * caja.width, caja.y0 + y0 * caja.height,
                          caja.x0 + x1 * caja.width, caja.y0 + y1 * caja.height)
-        if pagina.rotation:
-            rect = rect * pagina.derotation_matrix
+        rect = rect * deshacer_giro
         rect.normalize()
         if not rect.is_empty:
             resultado.append(rect)
     return resultado
+
+
+def _cuadros(pagina, rects: list) -> list:
+    """Las mismas zonas, con sus esquinas en el orden en que se leen.
+
+    Un subrayado redondea los extremos del renglón. Con un rectángulo sin más, en
+    una página girada los redondeaba por el lado largo y salía un óvalo.
+    """
+    girar = matriz_visible(pagina)
+    deshacer_giro = ~girar
+    return [(rect * girar).quad * deshacer_giro for rect in _rectangulos(pagina, rects)]
+
+
+def _cuadro_tachado(pagina, coordenadas):
+    caja = pagina.rect
+    inversa = ~matriz_visible(pagina)
+    puntos = [fitz.Point(caja.x0 + x * caja.width, caja.y0 + y * caja.height) * inversa
+              for x, y in zip(coordenadas[::2], coordenadas[1::2])]
+    a, b, c, d = puntos
+    u, v = b - a, c - a
+    ancho, alto = hypot(u.x, u.y), hypot(v.x, v.y)
+    error = (d - b) - v
+    if (min(ancho, alto) < 0.0001 or u.x * v.y - u.y * v.x <= 0
+            or abs(u.x * v.x + u.y * v.y) > 0.0002 * ancho * alto
+            or hypot(error.x, error.y) > 0.0002 * max(ancho, alto)):
+        raise ApiError('El cuadrilátero del tachado no es válido.', 400)
+    return fitz.Quad(*puntos), degrees(atan2(u.y, u.x))
 
 
 def _leer_marcas(valor, total: int, colores: dict, etiqueta: str) -> list:
@@ -315,7 +378,7 @@ def _leer_marcas(valor, total: int, colores: dict, etiqueta: str) -> list:
             raise ApiError(f'Hay un {etiqueta} en la página {numero}, que no existe.', 400)
 
         nombre_color = entrada.get('color')
-        if nombre_color not in colores:
+        if not isinstance(nombre_color, str) or nombre_color not in colores:
             admitidos = ', '.join(sorted(colores))
             raise ApiError(f'Color de {etiqueta} no válido. Admitidos: {admitidos}.', 400)
 
@@ -334,7 +397,19 @@ def _leer_marcas(valor, total: int, colores: dict, etiqueta: str) -> list:
         cuantas += len(limpios)
         if cuantas > MAXIMO_MARCAS:
             raise ApiError(f'Hay demasiadas marcas: el máximo son {MAXIMO_MARCAS}.', 413)
-        marcas.append((numero, colores[nombre_color], limpios))
+        marca = (numero, colores[nombre_color], limpios)
+        if 'cuadro' in entrada:
+            cuadro = entrada['cuadro']
+            if (etiqueta != 'tachado' or len(limpios) != 1 or not isinstance(cuadro, list)
+                    or len(cuadro) != 8 or not all(type(v) in (int, float) and -1 <= v <= 2 for v in cuadro)):
+                raise ApiError('El cuadrilátero del tachado no es válido.', 400)
+            xs, ys = cuadro[::2], cuadro[1::2]
+            limites = [max(0., min(1., v)) for v in (min(xs), min(ys), max(xs), max(ys))]
+            if (limites[0] >= limites[2] or limites[1] >= limites[3]
+                    or any(abs(a - b) > 0.00001 for a, b in zip(limites, limpios[0]))):
+                raise ApiError('El cuadrilátero del tachado no coincide con la zona marcada.', 400)
+            marca = (*marca, cuadro)
+        marcas.append(marca)
     return marcas
 
 

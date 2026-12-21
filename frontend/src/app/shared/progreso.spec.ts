@@ -40,6 +40,11 @@ describe('leer el parte de un trabajo', () => {
     expect(leido.detalle).toBe('lleva 5 s');
   });
 
+  it('identifica los bloques transferidos cuando la etapa del motor los mide', () => {
+    expect(avance({ ...pasos(1, 4, 'Recibiendo el resultado'), unidad: 'bloques' }, 1000).detalle)
+      .toBe('1 de 4 bloques · lleva 1 s');
+  });
+
   it('ningún texto predice lo que queda', () => {
     const textos = [avance(null, 1000), avance(pasos(1, 10), 1000), avance(estimado(30), 1000)]
       .flatMap(leido => [leido.etapa, leido.detalle]);

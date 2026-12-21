@@ -7,7 +7,6 @@
     </button>
     <button type="button" [class.activa]="pestana === 'buscar'" (click)="pestanaChange.emit('buscar')"
       title="Buscar"><i class="bi bi-search"></i></button>
-    @if (!soloLectura) {
       <button type="button" [class.activa]="pestana === 'marcas'" (click)="pestanaChange.emit('marcas')"
         title="Lo que llevas anotado">
         <i class="bi bi-bookmark"></i>
@@ -15,7 +14,6 @@
           <span class="cuenta">{{ cuantasAnotaciones }}</span>
         }
       </button>
-      }
       <button type="button" [class.activa]="pestana === 'documento'" (click)="pestanaChange.emit('documento')"
         title="Propiedades del documento">
         <i class="bi bi-info-circle"></i>
@@ -43,10 +41,8 @@
             </button>
             <div class="miniatura__pie">
               <span>{{ numero }}</span>
-              @if (!soloLectura) {
               <button type="button" title="Girar" (click)="girar.emit(numero)"><i class="bi bi-arrow-clockwise"></i></button>
-              }
-              @if (!soloLectura && !eliminadas.has(numero)) {
+              @if (!eliminadas.has(numero)) {
                 <button type="button" title="Quitar"
                   (click)="eliminar.emit(numero)"><i class="bi bi-trash"></i></button>
                 }
@@ -63,14 +59,31 @@
         <!-- Índice -->
         @if (pestana === 'indice') {
           <div class="contenido">
-            @for (entrada of indice; track entrada) {
-              <button type="button" class="entrada"
-                [style.padding-left.rem]="0.6 + entrada.nivel * 0.8"
-                (click)="irADestino.emit(entrada)">
-                <span class="entrada__titulo">{{ entrada.titulo }}</span>
-                <span class="entrada__pagina">{{ entrada.pagina }}</span>
-              </button>
-            }
+            <ng-container *ngTemplateOutlet="listaIndice; context: { $implicit: indice }" />
+            <ng-template #listaIndice let-marcadores>
+              <ul class="lista-indice" role="list">
+                @for (entrada of marcadores; track entrada) {
+                  <li>
+                    @if (entrada.destino; as destino) {
+                      <button type="button" class="entrada" (click)="irADestino.emit(destino)">
+                        <span class="entrada__titulo">{{ entrada.titulo }}</span>
+                        <span class="entrada__pagina">{{ destino.pagina }}</span>
+                      </button>
+                    } @else if (entrada.url) {
+                      <a class="entrada entrada--externa" [href]="entrada.url" target="_blank" rel="noopener noreferrer">
+                        <span class="entrada__titulo">{{ entrada.titulo }}</span>
+                        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                      </a>
+                    } @else {
+                      <span class="entrada entrada--grupo">{{ entrada.titulo }}</span>
+                    }
+                    @if (entrada.hijos.length) {
+                      <ng-container *ngTemplateOutlet="listaIndice; context: { $implicit: entrada.hijos }" />
+                    }
+                  </li>
+                }
+              </ul>
+            </ng-template>
           </div>
         }
 

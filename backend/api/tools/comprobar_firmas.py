@@ -23,6 +23,8 @@ tiene endpoint principal ni botón de ejecutar: el informe se pide en cuanto el
 archivo está subido, como la inspección de "Limpiar metadatos".
 """
 import logging
+from dataclasses import replace
+from functools import lru_cache
 
 from flask import Blueprint, jsonify
 
@@ -78,13 +80,52 @@ def _firmas_de(ruta: str, nombre: str) -> list[dict]:
         return [_resumen(firma) for firma in firmadas]
 
 
+@lru_cache(maxsize=1)
+def _politica():
+    """La de pyHanko, sin su falsa alarma con los campos bloqueados.
+
+    Al comparar revisiones incluye el dibujo de todos los campos, hayan cambiado
+    o no. Si quien firmó bloqueó alguno, rellenar cualquier otro salía como
+    «cambios en el contenido».
+    """
+    from pyhanko.sign.diff_analysis import DEFAULT_DIFF_POLICY, StandardDiffPolicy
+    from pyhanko.sign.diff_analysis.form_rules_api import FormUpdatingRule
+    from pyhanko.sign.diff_analysis.rules.form_field_rules import (
+        GenericFieldModificationRule, SigFieldCreationRule, SigFieldModificationRule)
+
+    class CamposQueHanCambiado(GenericFieldModificationRule):
+        def check_form_field(self, fq_name, spec, context):
+            tablas = context.new.reader.xrefs
+            escritas = set().union(*(tablas.explicit_refs_in_revision(n) for n in range(
+                context.old.revision + 1, context.new.revision + 1)))
+            for nivel, cambio in super().check_form_field(fq_name, spec, context):
+                if not cambio.valid_when_locked and cambio.updated_ref not in escritas:
+                    cambio = replace(cambio, valid_when_locked=True)
+                yield nivel, cambio
+
+    return StandardDiffPolicy(
+        global_rules=DEFAULT_DIFF_POLICY.global_rules,
+        form_rule=FormUpdatingRule(field_rules=[
+            SigFieldCreationRule(), SigFieldModificationRule(), CamposQueHanCambiado()]))
+
+
 def _resumen(firma) -> dict:
     """Lo que se sabe de una firma, ya en castellano y sin objetos de pyHanko."""
     from pyhanko.sign.validation import validate_pdf_signature, validate_pdf_timestamp
     from pyhanko_certvalidator import ValidationContext
 
     es_sello = firma.sig_object.get('/Type') == '/DocTimeStamp'
-    certificado = firma.signer_cert
+    try:
+        certificado = firma.signer_cert
+    except Exception as err:
+        # Una firma dañada no puede tapar las demás del documento.
+        return {
+            'campo': firma.field_name, 'tipo': 'sello_tiempo' if es_sello else 'firma',
+            'firmante': 'Firmante desconocido', 'emisor': 'desconocido', 'autofirmado': False,
+            'fecha': _fecha(firma.self_reported_timestamp), 'sello_tiempo': None, 'intacta': False,
+            'cobertura': 'desconocida', 'cambios': None, 'vigente_al_firmar': None,
+            'error': f'La firma está dañada y no se puede comprobar: {err}',
+        }
     datos = {
         'campo': firma.field_name,
         'tipo': 'sello_tiempo' if es_sello else 'firma',
@@ -111,7 +152,7 @@ def _resumen(firma) -> dict:
     contexto = ValidationContext(trust_roots=[], allow_fetching=False, revocation_mode='soft-fail')
     try:
         validar = validate_pdf_timestamp if es_sello else validate_pdf_signature
-        estado = validar(firma, contexto)
+        estado = validar(firma, contexto, diff_policy=_politica())
     except Exception as err:
         datos['error'] = f'No se ha podido comprobar este sello: {err}' if es_sello else f'No se ha podido comprobar esta firma: {err}'
         return datos

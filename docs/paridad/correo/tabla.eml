@@ -1,0 +1,8 @@
+From: =?utf-8?B?UMOpcmV6LCBBbmE=?= <ana@ejemplo.es>
+To: turno@ejemplo.es
+Date: Mon, 21 Dec 2026 09:17:00 +0100
+MIME-Version: 1.0
+Subject: Tabla
+Content-Type: text/html; charset=utf-8
+
+<style>p{color:red}</style><p>Hola,<br>va la tabla:</p><table><tr><th>Ref</th><th>Uds</th></tr><tr><td>A-17</td><td>26</td></tr></table><blockquote><p>Cita</p></blockquote><p><a href="https://ejemplo.es/a?b=1&amp;c=2">Enlace</a></p>

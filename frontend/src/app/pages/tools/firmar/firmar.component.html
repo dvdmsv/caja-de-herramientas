@@ -37,7 +37,7 @@
   @if (modoFirma === 'subir') {
     <app-file-queue
       [items]="firmas"
-      accept="image/*"
+      [accept]="aceptaFirma"
       [multiple]="false"
       [deshabilitado]="ocupado"
       ayuda="Una foto de tu firma sobre papel vale perfectamente"
@@ -85,6 +85,9 @@
     </div>
   }
 
+  @if (preparandoFondo && !fondo) {
+    <p class="form-text mt-3" role="status">Preparando la vista del documento…</p>
+  }
   @if (fondo) {
     <h2 class="h6 mb-2 mt-4">3. Dónde va</h2>
     @if (firmaPreparada) {
@@ -103,7 +106,7 @@
       </p>
     }
     <app-lienzo-firma [fondo]="fondo" [firma]="firmaPreparada" [colocacion]="colocacion"
-      [deshabilitado]="ocupado" (colocada)="alCambiarLista()">
+      [deshabilitado]="ocupado || preparandoFondo" (colocada)="alCambiarLista()">
     </app-lienzo-firma>
     <div class="row g-3 align-items-end mt-1">
       @if (paginas > 1) {

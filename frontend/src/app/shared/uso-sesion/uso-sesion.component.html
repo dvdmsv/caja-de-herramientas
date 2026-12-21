@@ -35,8 +35,10 @@
       </p>
     }
 
-    @if (local && ocupacion.usado > 0) {
+    @if (local && ocupacion.usado > 0 && !ocupacion.caduca && !ocupacion.al_cerrar) {
       <p class="mb-3 text-body-secondary small">Tus archivos permanecen en este teléfono hasta que pulses «Vaciar ahora» o borres los datos de la app. Guarda una copia de los resultados que quieras conservar.</p>
+    } @else if (local && ocupacion.usado > 0 && ocupacion.al_cerrar) {
+      <p class="mb-3 text-body-secondary small">Los archivos de trabajo se borrarán al reiniciar la aplicación.</p>
     } @else if (!ocupacion.caduca) {
       <p class="mb-3 text-body-secondary small">No tienes archivos guardados.</p>
     } @else if (ocupacion.al_cerrar) {

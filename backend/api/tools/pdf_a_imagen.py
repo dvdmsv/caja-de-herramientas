@@ -1,5 +1,4 @@
 """Herramienta: convertir cada página de un PDF en una imagen."""
-import io
 import os
 
 import fitz  # PyMuPDF
@@ -8,7 +7,7 @@ from flask import Blueprint, jsonify
 
 import config
 from api import current_session, imaging, params, progreso
-from api.formatos import extension_de, salidas_de_imagen
+from api.formatos import CON_CALIDAD, extension_de, salidas_de_imagen
 from api import limites
 from errors import ApiError
 from storage import storage, nombre_seguro
@@ -24,13 +23,6 @@ PLAZO_EN_PROCESO = config.entorno_entero('RASTER_TIMEOUT_SECONDS', 180)
 RESOLUCIONES = {'pantalla': 96, 'normal': 150, 'alta': 300}
 
 CALIDAD_MINIMA, CALIDAD_MAXIMA, CALIDAD_POR_DEFECTO = 20, 100, 90
-
-# Sin tope de páginas, y es la única herramienta pesada que **no** tiene plazo:
-# esto rasteriza dentro del propio worker, no en un proceso aparte. Aun así no
-# arriesga la memoria, porque `_guardar_pagina` escribe cada página al disco
-# antes de pasar a la siguiente: el pico es una página, no el documento. Lo que
-# lo acota de verdad es el disco y el plazo de gunicorn.
-
 
 @bp.get('/pdf-a-imagen/formatos')
 def formatos():
@@ -49,6 +41,8 @@ def pdf_a_imagen():
     admitidos = {f['id'] for f in salidas_de_imagen()}
     formato = params.opcion(datos, 'formato', admitidos, 'JPEG')
     calidad = params.entero(datos, 'calidad', CALIDAD_POR_DEFECTO, CALIDAD_MINIMA, CALIDAD_MAXIMA)
+    if formato not in CON_CALIDAD:
+        calidad = CALIDAD_MAXIMA
     extension = extension_de(formato)
 
     record = storage.record_of(session_id, file_ids[0])
@@ -62,6 +56,8 @@ def pdf_a_imagen():
         raise ApiError(f'No se ha podido abrir el PDF: {err}', 422) from err
 
     with documento, storage.lote_salidas(session_id) as reservar:
+        if not documento.is_pdf:
+            raise ApiError('El archivo no contiene un PDF válido.', 422)
         if documento.needs_pass:
             raise ApiError('El PDF está protegido con contraseña.', 422)
         if documento.page_count == 0:
@@ -90,8 +86,13 @@ def _guardar_pagina(pagina, ppp: int, destino: str, formato: str, calidad: int) 
     # A 300 ppp una página de tamaño cartel son cientos de megapíxeles: se
     # comprueba con la resolución pedida, no con el tamaño del archivo.
     escala = ppp / 72
-    limites.comprobar_lienzo(pagina.rect.width * escala, pagina.rect.height * escala, 'La página')
+    raster = (pagina.rect * fitz.Matrix(escala, escala)).irect
+    if raster.width <= 0 or raster.height <= 0:
+        raise ApiError('No se puede rasterizar una página vacía.', 422)
+    limites.comprobar_lienzo(raster.width, raster.height, 'La página')
 
     pixmap = pagina.get_pixmap(dpi=ppp, alpha=False)
-    with Image.open(io.BytesIO(pixmap.tobytes('ppm'))) as imagen:
-        imaging.guardar(imagen, destino, formato, calidad)
+    imagen = Image.frombytes('RGB', (pixmap.width, pixmap.height), pixmap.samples_mv)
+    del pixmap
+    with imagen:
+        imaging.guardar(imagen, destino, formato, calidad, ppp=ppp)

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Cadenas de una tabla con cabecera y pie repetidos</title>
+<style>
+  @page {
+    font: 9pt sans-serif;
+    @top-left { content: "Primero " string(seccion, first) }
+    @top-center { content: "Inicio " string(seccion, start) }
+    @top-right { content: "Último " string(seccion, last) }
+    @bottom-left { content: "Excepto " string(seccion, first-except) }
+    @bottom-center { content: "Asignaciones " string(seccion, all-once) }
+    @bottom-right { content: "Columna " string(columna, start) " / " string(columna, last) }
+  }
+  body { margin: 0; font: 10pt/14pt sans-serif }
+  p { margin: 0 }
+  table { width: 100%; border-collapse: collapse }
+  th, td { padding: 0; text-align: left }
+  [data-cadena] { string-set: seccion attr(data-cadena) }
+  [data-columna] { string-set: columna attr(data-columna) }
+  .salto { break-before: page }
+</style>
+</head>
+<body>
+  <p id="inicio" style="string-set: seccion 'Base', columna 'Base'">Antes de la tabla</p>
+  <table id="inventario">
+    <thead data-cadena="H"><tr data-cadena="R">
+      <th data-cadena="C">Previo <a id="detalle" data-cadena="I" href="#inicio">Columna A</a></th>
+      <th data-columna="B">Columna B</th>
+    </tr></thead>
+    <tfoot data-cadena="P"><tr>
+      <td data-cadena="S">Subtotal</td>
+      <td data-columna="Control">Base de cálculo</td>
+    </tr></tfoot>
+    <tbody>
+      <tr><td>Registro 001</td><td>Validado</td></tr>
+      <tr><td>Registro 002</td><td>Validado</td></tr>
+      <tr><td data-cadena="V">Registro 003</td><td>Validado</td></tr>
+      <tr><td>Registro 004</td><td>Validado</td></tr>
+      <tr><td>Registro 005</td><td>Validado</td></tr>
+      <tr><td>Registro 006</td><td>Validado</td></tr>
+      <tr><td>Registro 007</td><td>Validado</td></tr>
+      <tr><td>Registro 008</td><td>Validado</td></tr>
+      <tr><td>Registro 009</td><td>Validado</td></tr>
+      <tr><td>Registro 010</td><td>Validado</td></tr>
+      <tr><td>Registro 011</td><td>Validado</td></tr>
+      <tr><td>Registro 012</td><td>Validado</td></tr>
+      <tr><td>Registro 013</td><td>Validado</td></tr>
+      <tr><td>Registro 014</td><td>Validado</td></tr>
+      <tr><td>Registro 015</td><td>Validado</td></tr>
+      <tr><td>Registro 016</td><td>Validado</td></tr>
+      <tr><td>Registro 017</td><td>Validado</td></tr>
+      <tr><td>Registro 018</td><td>Validado</td></tr>
+      <tr><td>Registro 019</td><td>Validado</td></tr>
+      <tr><td>Registro 020</td><td>Validado</td></tr>
+      <tr><td>Registro 021</td><td>Validado</td></tr>
+      <tr><td>Registro 022</td><td>Validado</td></tr>
+      <tr><td>Registro 023</td><td>Validado</td></tr>
+      <tr><td>Registro 024</td><td>Validado</td></tr>
+      <tr><td>Registro 025</td><td>Validado</td></tr>
+      <tr><td>Registro 026</td><td>Validado</td></tr>
+      <tr><td>Registro 027</td><td>Validado</td></tr>
+      <tr><td>Registro 028</td><td>Validado</td></tr>
+      <tr><td>Registro 029</td><td>Validado</td></tr>
+      <tr><td>Registro 030</td><td>Validado</td></tr>
+      <tr><td>Registro 031</td><td>Validado</td></tr>
+      <tr><td>Registro 032</td><td>Validado</td></tr>
+      <tr><td>Registro 033</td><td>Validado</td></tr>
+      <tr><td>Registro 034</td><td>Validado</td></tr>
+      <tr><td>Registro 035</td><td>Validado</td></tr>
+      <tr><td>Registro 036</td><td>Validado</td></tr>
+      <tr><td>Registro 037</td><td>Validado</td></tr>
+      <tr><td>Registro 038</td><td>Validado</td></tr>
+      <tr><td>Registro 039</td><td>Validado</td></tr>
+      <tr><td>Registro 040</td><td>Validado</td></tr>
+      <tr><td>Registro 041</td><td>Validado</td></tr>
+      <tr><td>Registro 042</td><td>Validado</td></tr>
+      <tr><td>Registro 043</td><td>Validado</td></tr>
+      <tr><td>Registro 044</td><td>Validado</td></tr>
+      <tr><td>Registro 045</td><td>Validado</td></tr>
+      <tr><td>Registro 046</td><td>Validado</td></tr>
+      <tr><td>Registro 047</td><td>Validado</td></tr>
+      <tr><td>Registro 048</td><td>Validado</td></tr>
+      <tr><td>Registro 049</td><td>Validado</td></tr>
+      <tr><td>Registro 050</td><td>Validado</td></tr>
+      <tr><td>Registro 051</td><td>Validado</td></tr>
+      <tr><td>Registro 052</td><td>Validado</td></tr>
+      <tr><td>Registro 053</td><td>Validado</td></tr>
+      <tr><td>Registro 054</td><td>Validado</td></tr>
+      <tr><td data-cadena="V">Registro 055</td><td>Validado</td></tr>
+      <tr><td>Registro 056</td><td>Validado</td></tr>
+      <tr><td>Registro 057</td><td>Validado</td></tr>
+      <tr><td>Registro 058</td><td>Validado</td></tr>
+      <tr><td>Registro 059</td><td>Validado</td></tr>
+      <tr><td>Registro 060</td><td>Validado</td></tr>
+      <tr><td>Registro 061</td><td>Validado</td></tr>
+      <tr><td>Registro 062</td><td>Validado</td></tr>
+      <tr><td>Registro 063</td><td>Validado</td></tr>
+      <tr><td>Registro 064</td><td>Validado</td></tr>
+      <tr><td>Registro 065</td><td>Validado</td></tr>
+      <tr><td>Registro 066</td><td>Validado</td></tr>
+      <tr><td>Registro 067</td><td>Validado</td></tr>
+      <tr><td>Registro 068</td><td>Validado</td></tr>
+      <tr><td>Registro 069</td><td>Validado</td></tr>
+      <tr><td>Registro 070</td><td>Validado</td></tr>
+      <tr><td>Registro 071</td><td>Validado</td></tr>
+      <tr><td>Registro 072</td><td>Validado</td></tr>
+      <tr><td>Registro 073</td><td>Validado</td></tr>
+      <tr><td>Registro 074</td><td>Validado</td></tr>
+      <tr><td>Registro 075</td><td>Validado</td></tr>
+      <tr><td>Registro 076</td><td>Validado</td></tr>
+      <tr><td>Registro 077</td><td>Validado</td></tr>
+      <tr><td>Registro 078</td><td>Validado</td></tr>
+      <tr><td>Registro 079</td><td>Validado</td></tr>
+      <tr><td>Registro 080</td><td>Validado</td></tr>
+      <tr><td>Registro 081</td><td>Validado</td></tr>
+      <tr><td>Registro 082</td><td>Validado</td></tr>
+      <tr><td>Registro 083</td><td>Validado</td></tr>
+      <tr><td>Registro 084</td><td>Validado</td></tr>
+      <tr><td>Registro 085</td><td>Validado</td></tr>
+      <tr><td>Registro 086</td><td>Validado</td></tr>
+      <tr><td data-cadena="V">Registro 087</td><td>Validado</td></tr>
+      <tr><td>Registro 088</td><td>Validado</td></tr>
+      <tr><td>Registro 089</td><td>Validado</td></tr>
+      <tr><td>Registro 090</td><td>Validado</td></tr>
+      <tr><td>Registro 091</td><td>Validado</td></tr>
+      <tr><td>Registro 092</td><td>Validado</td></tr>
+      <tr><td>Registro 093</td><td>Validado</td></tr>
+      <tr><td>Registro 094</td><td>Validado</td></tr>
+      <tr><td>Registro 095</td><td>Validado</td></tr>
+      <tr><td>Registro 096</td><td>Validado</td></tr>
+      <tr><td>Registro 097</td><td>Validado</td></tr>
+      <tr><td>Registro 098</td><td>Validado</td></tr>
+      <tr><td>Registro 099</td><td>Validado</td></tr>
+      <tr><td>Registro 100</td><td>Validado</td></tr>
+      <tr><td>Registro 101</td><td>Validado</td></tr>
+      <tr><td>Registro 102</td><td>Validado</td></tr>
+      <tr><td>Registro 103</td><td>Validado</td></tr>
+      <tr><td>Registro 104</td><td>Validado</td></tr>
+      <tr><td>Registro 105</td><td>Validado</td></tr>
+      <tr><td>Registro 106</td><td>Validado</td></tr>
+      <tr><td>Registro 107</td><td>Validado</td></tr>
+      <tr><td>Registro 108</td><td>Validado</td></tr>
+      <tr><td>Registro 109</td><td>Validado</td></tr>
+      <tr><td>Registro 110</td><td>Validado</td></tr>
+    </tbody>
+  </table>
+  <p class="salto"><a href="#inventario">Volver a la primera tabla</a></p>
+</body>
+</html>

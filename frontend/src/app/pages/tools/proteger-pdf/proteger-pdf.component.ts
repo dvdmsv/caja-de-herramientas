@@ -8,8 +8,7 @@ import { ResultListComponent } from '../../../shared/result-list/result-list.com
 import { ToolControlsComponent } from '../../../shared/tool-controls/tool-controls.component';
 import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component';
 import { SIN_SERVIDOR } from '../../../core/plataforma';
-
-const LONGITUD_MINIMA = 4;
+import { errorContrasenaNueva, LONGITUD_MAXIMA_PDF, LONGITUD_MINIMA_PDF } from '../../../shared/contrasena-pdf';
 
 @Component({
   selector: 'app-proteger-pdf',
@@ -19,6 +18,8 @@ const LONGITUD_MINIMA = 4;
 })
 export class ProtegerPdfComponent extends PaginaHerramienta {
   readonly local = SIN_SERVIDOR;
+  readonly longitudMinima = LONGITUD_MINIMA_PDF;
+  readonly longitudMaxima = LONGITUD_MAXIMA_PDF;
   protected readonly slug = 'proteger-pdf';
   protected override readonly unoPorUno = true;
   protected override get mensajeExito(): string {
@@ -34,30 +35,20 @@ export class ProtegerPdfComponent extends PaginaHerramienta {
     return this.password === this.repetida;
   }
 
-  get suficienteLarga(): boolean {
-    return this.password.length >= LONGITUD_MINIMA;
+  get errorContrasena(): string | null {
+    return errorContrasenaNueva(this.password);
   }
 
   override get listo(): boolean {
-    if (!super.listo) {
-      return false;
-    }
-    return this.accion === 'proteger'
-      ? this.suficienteLarga && this.coinciden
-      : this.passwordActual.length > 0;
+    return super.listo && (this.accion === 'quitar' || (!this.errorContrasena && this.coinciden));
   }
 
   override get motivoBloqueo(): string | null {
-    if (super.motivoBloqueo || this.archivos.length === 0) {
-      return super.motivoBloqueo;
+    const motivo = super.motivoBloqueo;
+    if (motivo || this.archivos.length === 0 || this.accion === 'quitar') {
+      return motivo;
     }
-    if (this.accion === 'quitar') {
-      return this.passwordActual.length > 0 ? null : 'Escribe la contraseña actual del PDF.';
-    }
-    if (!this.suficienteLarga) {
-      return `La contraseña tiene que tener al menos ${LONGITUD_MINIMA} caracteres.`;
-    }
-    return this.coinciden ? null : 'Las dos contraseñas no coinciden.';
+    return this.errorContrasena ?? (this.coinciden ? null : 'Las dos contraseñas no coinciden.');
   }
 
   cambiarAccion(accion: 'proteger' | 'quitar'): void {

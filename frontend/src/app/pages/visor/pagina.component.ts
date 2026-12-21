@@ -9,7 +9,7 @@ import { VisorRenderService, densidadDePantalla, esCancelacion } from '../../cor
 import { Coincidencia } from './buscador';
 import { ColorSubrayado, ColorTachado, Marca, Texto } from './cambios';
 import {
-  Rect, aPorcentajes, aProporciones, contiene, fusionarRects, girar, puntoAPorcentajes,
+  Rect, aPorcentajes, aProporciones, contiene, contieneCuadro, cuadroAPorcentajes, fusionarRects, girar, puntoAPorcentajes,
   puntoAProporciones,
 } from './coordenadas';
 import { DestinoPdf, EnlacePdf } from './enlaces';
@@ -491,7 +491,8 @@ export class VisorPaginaComponent implements OnChanges, AfterViewInit, OnDestroy
         id: marca.id,
         tipo: marca.tipo,
         color: marca.color,
-        estilo: aPorcentajes(rect, this.colocada.rotacion),
+        estilo: marca.cuadro ? cuadroAPorcentajes(rect, marca.cuadro, this.colocada.rotacion)
+          : aPorcentajes(rect, this.colocada.rotacion),
       })));
     // Si la marca del menú ha desaparecido, el menú sobra.
     const abierto = this.menu;
@@ -704,13 +705,14 @@ export class VisorPaginaComponent implements OnChanges, AfterViewInit, OnDestroy
     const encontrada = [...this.marcas]
       .filter(marca => marca.pagina === this.colocada.numero)
       .reverse()
-      .find(marca => marca.rects.some(rect => contiene(rect, px, py)));
+      .find(marca => marca.cuadro ? contieneCuadro(marca.cuadro, px, py)
+        : marca.rects.some(rect => contiene(rect, px, py)));
     if (!encontrada) {
       return false;
     }
 
-    const rect = encontrada.rects.find(r => contiene(r, px, py))!;
-    const { left, top, width } = aPorcentajes(rect, this.colocada.rotacion);
+    const rect = encontrada.cuadro ? encontrada.rects[0]
+      : encontrada.rects.find(r => contiene(r, px, py))!;
     this.menu = {
       menu: 'marca',
       id: encontrada.id,

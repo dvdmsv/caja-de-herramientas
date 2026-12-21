@@ -22,6 +22,7 @@
 import type { CambiosAjustes, EstadoAjustes } from './ajustes-escritorio';
 import { AccionMenu, AjustesMenu } from './menu-contextual';
 import type { AvisoActualizacion } from './novedades';
+import { anotarOrigen, origenDelArchivo } from './origen-archivo';
 
 /** Lo poco de `__TAURI_INTERNALS__` que se usa. */
 export interface PuenteTauri {
@@ -39,10 +40,9 @@ export function puente(ventana: unknown = globalThis): PuenteTauri | null {
   return typeof internos?.invoke === 'function' ? (internos as PuenteTauri) : null;
 }
 
-const origenesNativos = new WeakMap<Blob, string>();
-
-export function origenNativo(archivo: Blob): string | undefined {
-  return origenesNativos.get(archivo);
+function origenNativo(archivo: Blob): string | undefined {
+  const origen = origenDelArchivo(archivo);
+  return origen?.plataforma === 'windows' ? origen.ruta : undefined;
 }
 
 /**
@@ -124,7 +124,7 @@ async function leerRutas(tauri: PuenteTauri, rutas: string[]): Promise<File[]> {
   for (const ruta of rutas) {
     const contenido = (await tauri.invoke('leer_archivo', { ruta })) as ArrayBuffer;
     const archivo = new File([contenido], nombreDeRuta(ruta));
-    origenesNativos.set(archivo, ruta);
+    anotarOrigen(archivo, { plataforma: 'windows', ruta });
     archivos.push(archivo);
   }
   return archivos;

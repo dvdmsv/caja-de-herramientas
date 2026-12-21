@@ -2,6 +2,7 @@
 import { Component, ElementRef, Input, OnChanges, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { Capacitor } from '@capacitor/core';
 
 import { ApiService, ArchivoServidor, ResumenTamano } from '../../core/api.service';
 import { EscritorioService } from '../../core/escritorio.service';
@@ -11,7 +12,8 @@ import { UsarEnComponent } from '../usar-en/usar-en.component';
 import { VistaPreviaComponent } from '../vista-previa/vista-previa.component';
 import { tipoDeVistaPrevia } from '../tipos-archivo';
 import { porcentajeAhorro, sinAhorro } from '../ahorro';
-import { avisoError, mensajeDeError } from '../notify';
+import { avisoError, avisoExito, mensajeDeError } from '../notify';
+import { admiteDestinoDeCarpetaWeb, guardarTodosEnWeb } from '../carpetas-web';
 
 /**
  * Resultados de una herramienta: verlos y renombrarlos antes de descargar,
@@ -29,14 +31,16 @@ import { avisoError, mensajeDeError } from '../notify';
 })
 export class ResultListComponent implements OnChanges {
   private readonly api = inject(ApiService);
-  /** En la aplicación de Windows, además, «Guardar todo en una carpeta». */
   readonly escritorio = inject(EscritorioService);
+  private readonly androidNativo = SIN_SERVIDOR && Capacitor.getPlatform() === 'android';
+  readonly guardadoEnCarpeta = this.escritorio.activo || this.androidNativo || (!SIN_SERVIDOR && admiteDestinoDeCarpetaWeb());
   guardandoTodo = false;
 
   @ViewChild('entradaNombre') entradaNombre?: ElementRef<HTMLInputElement>;
 
   @Input() archivos: ArchivoServidor[] = [];
   @Input() resumen: ResumenTamano | null = null;
+  @Input() devuelveOriginalSinAhorro = true;
   /** Nombre propuesto para el ZIP cuando hay varios archivos. */
   @Input() nombreZip = 'resultados.zip';
 
@@ -88,7 +92,7 @@ export class ResultListComponent implements OnChanges {
 
   /** La herramienta prometía aligerar y no ha conseguido nada. */
   get yaOptimizado(): boolean {
-    return sinAhorro(this.resumen);
+    return this.devuelveOriginalSinAhorro && sinAhorro(this.resumen);
   }
 
   // --- renombrado -------------------------------------------------------
@@ -173,12 +177,25 @@ export class ResultListComponent implements OnChanges {
 
   /** Cada resultado suelto en la carpeta que se elija, con su nombre. */
   async guardarTodo(): Promise<void> {
+    if (this.guardandoTodo || !this.guardadoEnCarpeta) return;
     this.guardandoTodo = true;
     try {
-      await this.escritorio.guardarTodos(this.archivos.map(archivo => ({
+      const archivos = this.archivos.map(archivo => ({
         nombre: archivo.name,
         contenido: () => firstValueFrom(this.api.contenido(archivo)),
-      })));
+      }));
+      if (this.escritorio.activo) {
+        await this.escritorio.guardarTodos(archivos);
+      } else if (this.androidNativo) {
+        const { guardarTodosEnAndroid } = await import('../../core/local/android');
+        const guardados = await guardarTodosEnAndroid(archivos);
+        if (guardados) avisoExito(`Guardados ${guardados} archivos`);
+      } else {
+        const guardados = await guardarTodosEnWeb(archivos);
+        if (guardados) avisoExito(`Guardados ${guardados} archivos`);
+      }
+    } catch (error) {
+      avisoError(mensajeDeError(error, error instanceof Error ? error.message : 'No se han podido guardar los archivos.'));
     } finally {
       this.guardandoTodo = false;
     }

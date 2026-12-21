@@ -91,3 +91,19 @@ def test_un_png_con_transparencia_la_conserva(cliente):
         assert resultado.format == 'PNG'
         assert resultado.mode in ('RGBA', 'P') and 'A' in resultado.convert('RGBA').getbands()
         assert resultado.convert('RGBA').getextrema()[3][0] < 255
+
+
+def test_un_png_opaco_recurre_a_la_paleta_antes_de_reducir_dimensiones(cliente):
+    dimensiones = (384, 256)
+    ruido = random.Random(2026).randbytes(dimensiones[0] * dimensiones[1] * 3)
+    imagen = Image.frombytes('RGB', dimensiones, ruido)
+    memoria = io.BytesIO()
+    imagen.save(memoria, 'PNG')
+    ruta, informe = comprimir(cliente, memoria.getvalue(), 'ruido.png', 128)
+
+    assert informe['logrado'] is True
+    assert os.path.getsize(ruta) <= 128 * 1024
+    with Image.open(ruta) as resultado:
+        assert resultado.format == 'PNG' and resultado.mode == 'P'
+        assert resultado.size == dimensiones
+        assert len(resultado.getpalette()) // 3 <= 251

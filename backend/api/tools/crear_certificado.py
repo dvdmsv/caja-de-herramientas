@@ -60,11 +60,12 @@ def crear_certificado():
 
     archivos = []
     base = 'certificado'
-    for contenido, extension in ((p12, '.p12'), (crt, '.crt')):
-        destino, salida = storage.reserve_output(session_id, f'{base}{extension}')
-        with open(destino, 'wb') as archivo:
-            archivo.write(contenido)
-        archivos.append(storage.commit_output(session_id, salida).to_json())
+    with storage.lote_salidas(session_id) as reservar:
+        for contenido, extension in ((p12, '.p12'), (crt, '.crt')):
+            destino, salida = reservar(f'{base}{extension}')
+            with open(destino, 'wb') as archivo:
+                archivo.write(contenido)
+            archivos.append(storage.commit_output(session_id, salida).to_json())
 
     return jsonify({'files': archivos}), 201
 

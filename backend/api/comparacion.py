@@ -15,6 +15,7 @@ Son tres preguntas independientes y se responden por separado:
    cambiado no tocan una sola letra, así que el texto no los ve.
 """
 import difflib
+import re
 from dataclasses import dataclass
 
 from PIL import Image, ImageChops
@@ -27,6 +28,9 @@ QUITADA = 'quitada'
 ANADIDO = 'añadido'
 QUITADO = 'quitado'
 CAMBIADO = 'cambiado'
+
+MAXIMO_PARES_REEMPLAZO = 10_000
+LADO_CONTENIDO = 12
 
 
 @dataclass(frozen=True)
@@ -54,8 +58,8 @@ def alinear(paginas_a: list[str], paginas_b: list[str]) -> list[Pareja]:
     Dos páginas con el mismo texto salen como iguales aunque se vean distintas:
     quien compare también los píxeles puede ascender una pareja a `cambiada`.
     """
-    huellas_a = [_huella(texto) for texto in paginas_a]
-    huellas_b = [_huella(texto) for texto in paginas_b]
+    huellas_a = [huella(texto) for texto in paginas_a]
+    huellas_b = [huella(texto) for texto in paginas_b]
     comparador = difflib.SequenceMatcher(None, huellas_a, huellas_b, autojunk=False)
 
     parejas: list[Pareja] = []
@@ -63,12 +67,7 @@ def alinear(paginas_a: list[str], paginas_b: list[str]) -> list[Pareja]:
         if etiqueta == 'equal':
             parejas += [Pareja(IGUAL, i, j) for i, j in zip(range(i1, i2), range(j1, j2))]
         elif etiqueta == 'replace':
-            # Se emparejan de una en una las que caen en el mismo sitio, y lo que
-            # sobra de un lado es una página que se ha quitado o que se ha puesto.
-            comunes = min(i2 - i1, j2 - j1)
-            parejas += [Pareja(CAMBIADA, i1 + k, j1 + k) for k in range(comunes)]
-            parejas += [Pareja(QUITADA, i, None) for i in range(i1 + comunes, i2)]
-            parejas += [Pareja(ANADIDA, None, j) for j in range(j1 + comunes, j2)]
+            parejas.extend(_reemplazos(huellas_a, huellas_b, i1, i2, j1, j2))
         elif etiqueta == 'delete':
             parejas += [Pareja(QUITADA, i, None) for i in range(i1, i2)]
         else:  # insert
@@ -76,9 +75,134 @@ def alinear(paginas_a: list[str], paginas_b: list[str]) -> list[Pareja]:
     return parejas
 
 
-def _huella(texto: str) -> str:
+def huella(texto: str) -> str:
     """El texto de una página sin lo que no distingue: espacios y mayúsculas."""
     return ' '.join(texto.split()).lower()
+
+
+def _es_visual(huella: str) -> bool:
+    return huella.startswith('\0')
+
+
+def _miniatura(huella: str) -> str:
+    # Una página con texto repetido lleva su miniatura seguida del texto normalizado.
+    return huella[1:].partition('\0')[0]
+
+
+def _parecido_rgb(a: str, b: str, maximo: int, penalizacion: int) -> int:
+    distancia, tinta = 0, 0
+    blanco = ord('7')
+    for ca, cb in zip(a, b):
+        izquierda, derecha = ord(ca), ord(cb)
+        distancia += abs(izquierda - derecha)
+        tinta += blanco - min(izquierda, derecha)
+    # Mide el cambio respecto a las zonas dibujadas, para que el fondo blanco
+    # no haga coincidir por error páginas con poco contenido visible.
+    return max(0, maximo - penalizacion * distancia // tinta) if tinta else 0
+
+
+def _contenido_visual(miniatura: str) -> str:
+    if not re.fullmatch(r'[0-9]{4}', miniatura[:4]):
+        return ''
+    ancho, alto = int(miniatura[:2]), int(miniatura[2:4])
+    datos = miniatura[4:]
+    if not ancho or not alto or len(datos) != ancho * alto * 3:
+        return ''
+
+    x0, y0, x1, y1 = ancho, alto, 0, 0
+    for y in range(alto):
+        for x in range(ancho):
+            i = (y * ancho + x) * 3
+            if min(datos[i:i + 3]) <= '4':
+                x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x + 1), max(y1, y + 1)
+    if min(x1 - x0, y1 - y0) < 3:
+        return ''
+
+    # Centra la caja de contenido en un cuadrado y toma cuatro muestras por
+    # celda. La proporción se mantiene, aunque se hayan recortado los márgenes.
+    lado = max(x1 - x0, y1 - y0)
+    muestras = LADO_CONTENIDO * 2
+
+    def eje(inicio, fin):
+        centro = (inicio + fin - lado) * muestras
+        return [(centro + (2 * j + 1) * lado) // (2 * muestras) for j in range(muestras)]
+
+    columnas, filas = eje(x0, x1), eje(y0, y1)
+    contenido = []
+    for f in range(0, muestras, 2):
+        for c in range(0, muestras, 2):
+            rgb = []
+            for y in filas[f:f + 2]:
+                for x in columnas[c:c + 2]:
+                    i = (y * ancho + x) * 3
+                    rgb.append(datos[i:i + 3] if x0 <= x < x1 and y0 <= y < y1 else '777')
+            contenido.extend(chr((sum(map(ord, canal)) + 2) // 4) for canal in zip(*rgb))
+    return ''.join(contenido)
+
+
+def _parecido_visual(a: str, b: str, contenido_a: str, contenido_b: str) -> int:
+    if not a or not b:
+        return 0
+    directo = _parecido_rgb(a[4:], b[4:], 2000, 8000) if len(a) == len(b) and a[:4] == b[:4] else 0
+    if directo >= 1500 or not contenido_a or not contenido_b:
+        return directo
+    # La miniatura recentrada tolera el cambio de márgenes y una pequeña
+    # desviación de muestreo. Un parecido directo fuerte tiene preferencia.
+    return max(directo, _parecido_rgb(contenido_a, contenido_b, 1500, 2700))
+
+
+def _reemplazos(a: list[str], b: list[str], i: int, x: int, j: int, y: int):
+    """Ante inserciones y ediciones contiguas, conserva las parejas más parecidas."""
+    a_corto = x - i <= y - j
+    cortos, largos = sorted((x - i, y - j))
+
+    def coincide(c, l):
+        ia, ib = (i + c, j + l) if a_corto else (i + l, j + c)
+        # Con el mismo texto y dos miniaturas, decide la comparación a 110 ppp.
+        mismo_texto = (_es_visual(a[ia]) and _es_visual(b[ib])
+                       and a[ia][1:].partition('\0')[2] == b[ib][1:].partition('\0')[2])
+        estado = IGUAL if mismo_texto else CAMBIADA
+        return Pareja(estado, ia, ib)
+
+    def sobra(l):
+        return Pareja(ANADIDA, None, j + l) if a_corto else Pareja(QUITADA, i + l, None)
+
+    if not cortos or cortos == largos or cortos * largos > MAXIMO_PARES_REEMPLAZO:
+        for l in range(largos):
+            yield coincide(l, l) if l < cortos else sobra(l)
+        return
+
+    corto, largo = (a[i:x], b[j:y]) if a_corto else (b[j:y], a[i:x])
+    palabras_cortas = [set() if _es_visual(h) else set(re.findall(r'[^\W_]+', h.lower())) for h in corto]
+    palabras_largas = [set() if _es_visual(h) else set(re.findall(r'[^\W_]+', h.lower())) for h in largo]
+    minis_cortas = [_miniatura(h) if _es_visual(h) else '' for h in corto]
+    minis_largas = [_miniatura(h) if _es_visual(h) else '' for h in largo]
+    contenido_corto = list(map(_contenido_visual, minis_cortas))
+    contenido_largo = list(map(_contenido_visual, minis_largas))
+    puntajes = [[0] * (largos + 1) for _ in range(cortos + 1)]
+    unir = [bytearray(largos) for _ in range(cortos)]
+    for c in range(cortos - 1, -1, -1):
+        ultimo = largos - (cortos - c)
+        for l in range(ultimo, -1, -1):
+            if minis_cortas[c] or minis_largas[l]:
+                parecido = _parecido_visual(minis_cortas[c], minis_largas[l], contenido_corto[c], contenido_largo[l])
+            else:
+                izquierda, derecha = palabras_cortas[c], palabras_largas[l]
+                denominador = len(izquierda) + len(derecha)
+                parecido = 2000 * len(izquierda & derecha) // denominador if denominador else 0
+            pareja = parecido + puntajes[c + 1][l + 1]
+            if l == ultimo or pareja >= puntajes[c][l + 1]:
+                puntajes[c][l] = pareja
+                unir[c][l] = 1
+            else:
+                puntajes[c][l] = puntajes[c][l + 1]
+    c = 0
+    for l in range(largos):
+        if c < cortos and unir[c][l]:
+            yield coincide(c, l)
+            c += 1
+        else:
+            yield sobra(l)
 
 
 def diferencias_de_texto(antes: str, despues: str) -> list[Diferencia]:
@@ -96,14 +220,13 @@ def diferencias_de_texto(antes: str, despues: str) -> list[Diferencia]:
         if etiqueta == 'equal':
             continue
         if etiqueta == 'replace':
-            comunes = min(i2 - i1, j2 - j1)
-            for k in range(comunes):
-                diferencias.append(Diferencia(CAMBIADO, lineas_antes[i1 + k],
-                                              lineas_despues[j1 + k]))
-            diferencias += [Diferencia(QUITADO, lineas_antes[i], '')
-                            for i in range(i1 + comunes, i2)]
-            diferencias += [Diferencia(ANADIDO, '', lineas_despues[j])
-                            for j in range(j1 + comunes, j2)]
+            for pareja in _reemplazos(lineas_antes, lineas_despues, i1, i2, j1, j2):
+                if pareja.a is None:
+                    diferencias.append(Diferencia(ANADIDO, '', lineas_despues[pareja.b]))
+                elif pareja.b is None:
+                    diferencias.append(Diferencia(QUITADO, lineas_antes[pareja.a], ''))
+                else:
+                    diferencias.append(Diferencia(CAMBIADO, lineas_antes[pareja.a], lineas_despues[pareja.b]))
         elif etiqueta == 'delete':
             diferencias += [Diferencia(QUITADO, lineas_antes[i], '') for i in range(i1, i2)]
         else:
@@ -128,34 +251,31 @@ def zonas_cambiadas(imagen_a: Image.Image, imagen_b: Image.Image, umbral: int = 
         # Páginas de distinto tamaño: se comparan a la medida de la nueva, que es
         # la que se va a enseñar.
         imagen_a = imagen_a.resize(imagen_b.size)
-
-    diferencia = ImageChops.difference(imagen_a.convert('L'), imagen_b.convert('L'))
-    mascara = diferencia.point(lambda valor: 255 if valor >= umbral else 0)
-    if mascara.getbbox() is None:
-        return []
-
-    ancho, alto = mascara.size
-    # `getextrema()` de cada fila y no un `resize` a una columna: el promedio de
-    # una fila de 900 píxeles con tres cambiados da cero y se perdería un
-    # subrayado fino.
-    con_algo = [mascara.crop((0, y, ancho, y + 1)).getextrema()[1] > 0 for y in range(alto)]
-
-    zonas = []
-    for y0, y1 in _bandas(con_algo, hueco, minimo):
-        caja = mascara.crop((0, y0, ancho, y1)).getbbox()
-        if caja:
-            zonas.append((caja[0], y0 + caja[1], caja[2], y0 + caja[3]))
-    return zonas
+    return zonas_cambiadas_por_franjas([(imagen_a, imagen_b)], umbral, hueco, minimo)
 
 
-def _bandas(con_algo: list[bool], hueco: int, minimo: int) -> list[tuple[int, int]]:
-    """Tramos de filas seguidas con algo, admitiendo `hueco` filas en blanco."""
+def zonas_cambiadas_por_franjas(franjas, umbral: int = 40, hueco: int = 10,
+                                minimo: int = 3) -> list[tuple[int, int, int, int]]:
+    """Agrupa los cambios RGB en bandas, incluso si cruzan un corte del raster."""
     bandas: list[list[int]] = []
-    for y, hay in enumerate(con_algo):
-        if not hay:
-            continue
-        if bandas and y - bandas[-1][1] <= hueco:
-            bandas[-1][1] = y + 1
-        else:
-            bandas.append([y, y + 1])
-    return [(y0, y1) for y0, y1 in bandas if y1 - y0 >= minimo]
+    primer_y = 0
+    tabla = [255 if valor >= umbral else 0 for valor in range(256)]
+    for anterior, nueva in franjas:
+        a = anterior if anterior.mode == 'RGB' else anterior.convert('RGB')
+        b = nueva if nueva.mode == 'RGB' else nueva.convert('RGB')
+        rojo, verde, azul = ImageChops.difference(a, b).split()
+        mascara = ImageChops.lighter(ImageChops.lighter(rojo, verde), azul).point(tabla)
+        caja = mascara.getbbox()
+        if caja:
+            for fila in range(caja[1], caja[3]):
+                cambio = mascara.crop((caja[0], fila, caja[2], fila + 1)).getbbox()
+                if cambio:
+                    x0, x1 = caja[0] + cambio[0], caja[0] + cambio[2]
+                    y = primer_y + fila
+                    if bandas and y - bandas[-1][3] <= hueco:
+                        banda = bandas[-1]
+                        banda[0], banda[2], banda[3] = min(banda[0], x0), max(banda[2], x1), y + 1
+                    else:
+                        bandas.append([x0, y, x1, y + 1])
+        primer_y += nueva.height
+    return [(x0, y0, x1, y1) for x0, y0, x1, y1 in bandas if y1 - y0 >= minimo]

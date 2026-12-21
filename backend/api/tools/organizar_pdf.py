@@ -8,8 +8,9 @@ import os
 import fitz  # PyMuPDF
 from flask import Blueprint, jsonify
 
-from api import current_session, params
+from api import current_session, params, progreso
 from api.formularios import seleccionar_paginas
+from api.paginas_pdf import duplicar_pagina
 from errors import ApiError
 from storage import storage, nombre_seguro
 
@@ -24,6 +25,8 @@ def organizar_pdf():
     session_id = current_session()
     datos = params.cuerpo()
     file_ids = params.ids(datos, minimo=1, mensaje='Selecciona un PDF.')
+    if len(file_ids) != 1:
+        raise ApiError('Selecciona un solo PDF por operación.', 400)
 
     record = storage.record_of(session_id, file_ids[0])
     if record.ext != '.pdf':
@@ -39,19 +42,28 @@ def organizar_pdf():
         if documento.needs_pass:
             raise ApiError('El PDF está protegido con contraseña. Quítasela primero.', 422)
         paginas = _leer_paginas(datos.get('paginas'), documento.page_count)
-
-        # `select` reordena, repite y elimina de una vez, en el orden dado.
-        seleccionar_paginas(documento, [numero - 1 for numero, _ in paginas])
+        usadas = set()
+        seleccion = []
+        for numero, _ in progreso.contando(paginas, len(paginas), 'Organizando páginas'):
+            original = numero - 1
+            seleccion.append(duplicar_pagina(documento, original) if original in usadas else original)
+            usadas.add(original)
+        seleccionar_paginas(documento, seleccion)
         for indice, (_, giro) in enumerate(paginas):
             if giro:
                 pagina = documento[indice]
                 pagina.set_rotation((pagina.rotation + giro) % 360)
 
         base = os.path.splitext(nombre_seguro(record.name))[0]
-        destino, salida = storage.reserve_output(session_id, f'{base}-organizado.pdf')
-        documento.save(destino, deflate=True, garbage=3)
+        with storage.lote_salidas(session_id) as reservar:
+            destino, salida = reservar(f'{base}-organizado.pdf')
+            # Un PDF puede repetir la misma imagen sin compartir su página.
+            # Evitar que la deduplicación vuelva a unir objetos recién separados.
+            documento.save(destino, deflate=True, garbage=2 if len(usadas) != len(seleccion) else 3)
+            progreso.comprobar_cancelacion()
+            resultado = storage.commit_output(session_id, salida).to_json()
 
-    return jsonify({'files': [storage.commit_output(session_id, salida).to_json()]}), 201
+    return jsonify({'files': [resultado]}), 201
 
 
 def _leer_paginas(valor, total: int) -> list[tuple[int, int]]:
@@ -69,7 +81,7 @@ def _leer_paginas(valor, total: int) -> list[tuple[int, int]]:
         giro = entrada.get('rotacion', 0)
         if not isinstance(numero, int) or isinstance(numero, bool) or not 1 <= numero <= total:
             raise ApiError(f'El PDF tiene {total} páginas y se ha pedido la {numero}.', 400)
-        if giro not in GIROS:
+        if type(giro) is not int or giro not in GIROS:
             raise ApiError('Las páginas sólo pueden girar 90, 180 o 270 grados.', 400)
         paginas.append((numero, giro))
     return paginas

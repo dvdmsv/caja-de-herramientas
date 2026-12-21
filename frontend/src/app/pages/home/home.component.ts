@@ -52,7 +52,7 @@ export class HomeComponent {
     }
     escritorio.llegan.pipe(takeUntilDestroyed()).subscribe(archivos => {
       escritorio.tomar();
-      this.soltados = archivos;
+      this.soltados = this.local ? [...this.soltados, ...archivos] : archivos;
     });
   }
 

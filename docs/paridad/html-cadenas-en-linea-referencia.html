@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Cadenas al comienzo de la página</title>
+  <style>
+    @page {
+      font: 9pt sans-serif;
+      @top-left { content: "Primero " string(seccion, first); }
+      @top-center { content: "Inicio " string(seccion, start); }
+      @top-right { content: "Último " string(seccion, last); }
+    }
+    body { font: 10pt/14pt sans-serif; }
+    h1, p { margin: 0; font: inherit; }
+    section { break-before: page; }
+    .asignacion { string-set: seccion attr(data-seccion); }
+    .oculto { display: none; }
+  </style>
+</head>
+<body>
+  <h1 class="asignacion" data-seccion="Base">Primera sección</h1>
+  <section dir="rtl">
+    <p>קודם <span class="asignacion" data-seccion="Segundo RTL">עברית</span></p>
+    <p>Contenido de la segunda página.</p>
+  </section>
+  <section dir="rtl">
+    <p><span class="asignacion" data-seccion="Primero RTL">עברית</span> קודם</p>
+    <p>Contenido de la tercera página.</p>
+  </section>
+  <section>
+    <p><strong>Texto previo <em><span class="asignacion" data-seccion="Segundo anidado">con detalle</span></em></strong></p>
+  </section>
+  <section>
+    <p><b></b><span class="asignacion" data-seccion="Tras caja vacía">Nota de seguimiento.</span></p>
+  </section>
+  <section>
+    <p><span class="oculto">Omitir esta nota.</span>
+      <strong><span class="asignacion" data-seccion="Primero anidado">Cierre</span> del informe.</strong></p>
+  </section>
+</body>
+</html>

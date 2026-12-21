@@ -1,19 +1,25 @@
 
 import {
-  AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener,
-  NgZone, OnDestroy, ViewChild, inject,
+  AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, HostListener,
+  NgZone, OnDestroy, ViewChild, inject, signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Capacitor } from '@capacitor/core';
 import { filter, firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 
 import { COMPACTA, cumple } from '../../core/pantalla';
 import { SIN_SERVIDOR } from '../../core/plataforma';
-import { TraspasoService } from '../../core/traspaso.service';
+import { EntradaArchivo, TraspasoService } from '../../core/traspaso.service';
 import { ApiService, ArchivoServidor, ZonasAnonimizado } from '../../core/api.service';
+import { CarpetasDeEntradaService } from '../../core/carpetas-de-entrada.service';
+import { nuevoId } from '../../core/ids';
 import { MemoriaDocumentoService, Recuerdo } from '../../core/memoria-documento.service';
+import { origenDelArchivo } from '../../core/origen-archivo';
+import { UsoService } from '../../core/uso.service';
 import {
-  AdjuntoPdf, AperturaCancelada, CapaPdf, DocumentoPdf, PdfService,
+  AdjuntoPdf, AperturaCancelada, CapaPdf, DocumentoPdf, MarcadorPdf, PdfService,
 } from '../../core/pdf.service';
 import { VisorRenderService } from '../../core/visor-render.service';
 import {
@@ -32,7 +38,7 @@ import { VisorFirmaComponent } from './firma-visor.component';
 import { ExistentePdf } from '../../core/pdf.service';
 import { mostrarAtajos } from './atajos';
 import { VisorPresentacionComponent } from './presentacion.component';
-import { imprimirImagenes, paginasParaImprimir } from './impresion';
+import { imprimirImagenes, paginasParaImprimir, prepararImpresionAndroid } from './impresion';
 import { Punto, anclar, factorPermitido } from './zoom';
 import {
   Anotacion, CambioDeAnotacion, Cambios, ColorSubrayado, ColorTachado, Figura, Marca, Texto,
@@ -45,7 +51,7 @@ import {
   AccionSeleccion, CambioDeColor, CampoRelleno, EstiloEscritura, Seleccion, TextoEditado,
   TextoMovido, TextoNuevo, VisorPaginaComponent,
 } from './pagina.component';
-import { EntradaIndice, Pestana, VisorPanelComponent } from './panel.component';
+import { Pestana, VisorPanelComponent } from './panel.component';
 import {
   COLORES_TEXTO, ColorTexto, FUENTES, Fuente, TAMANO_MAXIMO, TAMANO_MINIMO, TAMANO_POR_DEFECTO,
   tamanoValido,
@@ -63,6 +69,26 @@ type ModoZoom = 'ancho' | 'pagina' | 'libre';
 interface EnPantalla {
   colocada: PaginaColocada;
   top: number;
+}
+
+interface EstadoDocumento {
+  recuerdo: Recuerdo;
+  cambios: Cambios;
+  resultado: ArchivoServidor | null;
+  descargaOriginal: boolean;
+  fileId: string | null;
+  contrasena?: string | null;
+  pestana: Pestana;
+  panelAbierto: boolean;
+  consulta: string;
+  opcionesBusqueda: OpcionesBusqueda;
+  desplazamiento?: { top: number; left: number; ancho: number; alto: number };
+}
+
+interface DocumentoEnVisor {
+  archivo: File;
+  huella: string;
+  estado?: EstadoDocumento;
 }
 
 const SEPARACION = 16;
@@ -104,10 +130,14 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
   // --- documento --------------------------------------------------------
   archivo: File | null = null;
   documento: DocumentoPdf | null = null;
+  documentosAbiertos: DocumentoEnVisor[] = [];
+  documentoActivo: DocumentoEnVisor | null = null;
   /** Si está desplegada la pregunta de dónde abrir el siguiente documento. */
   preguntandoDonde = false;
+  readonly puedeAbrirDesdeCarpeta = signal(false);
+  readonly eligiendoDeCarpeta = signal(false);
   medidas: Medida[] = [];
-  indice: EntradaIndice[] = [];
+  indice: MarcadorPdf[] = [];
   /** Las etiquetas de página del documento («iv», «A-3»), si aportan algo. */
   etiquetas: string[] | null = null;
   propiedades: Propiedad[] = [];
@@ -151,14 +181,9 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
   // --- edición ----------------------------------------------------------
   cambios = new Cambios();
   herramienta: Herramienta = 'leer';
+  readonly enAndroid = SIN_SERVIDOR;
   /** Si al soltar una selección leyendo se ofrece qué hacer con ella. */
-  /**
-   * En Android el visor sólo lee: guardar marcas y campos lo hace
-   * `visor/guardar` con PyMuPDF, y ahí no hay servidor. Se queda todo lo de
-   * leer —zoom, modos, buscar, índice, enlaces, presentación— y «Guardar copia».
-   */
-  readonly soloLectura = SIN_SERVIDOR;
-  menuAlSeleccionar = !SIN_SERVIDOR;
+  menuAlSeleccionar = true;
   colorSubrayado: ColorSubrayado = 'amarillo';
   colorTachado: ColorTachado = 'negro';
   /** Con qué sale el próximo texto que se escriba. */
@@ -170,7 +195,7 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
   /** Si el documento trae campos rellenables; hasta saberlo, no se anuncia nada. */
   hayCampos = false;
   /** Si se enseñan esos campos como controles. */
-  conFormulario = !SIN_SERVIDOR;
+  conFormulario = true;
   /** Si se está buscando datos personales; el botón se apaga mientras tanto. */
   buscandoDatos = false;
   /** Con qué sale la próxima nota, dibujo, forma o sello. Se recuerda entre documentos. */
@@ -230,9 +255,12 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
 
   private readonly traspaso = inject(TraspasoService);
   private readonly api = inject(ApiService);
+  private readonly carpetas = inject(CarpetasDeEntradaService);
+  private readonly destruccion = inject(DestroyRef);
   private readonly pdf = inject(PdfService);
   private readonly render = inject(VisorRenderService);
   private readonly memoria = inject(MemoriaDocumentoService);
+  private readonly usoSesion = inject(UsoService);
   private readonly zone = inject(NgZone);
   private readonly cd = inject(ChangeDetectorRef);
 
@@ -251,13 +279,25 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
   private gesto?: GestoZoom;
   /** El punto fijo del gesto en curso, en coordenadas del lienzo de lectura. */
   private origenGesto: Punto | null = null;
+  private readonly llegadasPendientes: EntradaArchivo[] = [];
+  private vistaPreparada = false;
 
   // --- ciclo de vida ----------------------------------------------------
 
   constructor() {
+    this.usoSesion.vuelveAlPrimerPlano.pipe(takeUntilDestroyed()).subscribe(() => this.mantenerSesion());
+    this.usoSesion.vaciada.pipe(takeUntilDestroyed()).subscribe(() => this.olvidarArchivosDeTrabajo());
+    void this.carpetas.guardaJuntoAlOriginal()
+      .then(activo => this.puedeAbrirDesdeCarpeta.set(activo)).catch(() => undefined);
+    if (this.enAndroid) {
+      this.traspaso.lleganAlVisor.pipe(takeUntilDestroyed()).subscribe(archivos => {
+        this.llegadasPendientes.push(...archivos.map(file => ({ file, name: file.name, size: file.size })));
+        this.abrirSiguienteLlegada();
+      });
+    }
     const preferencias = this.memoria.preferencias();
     if (typeof preferencias['menuAlSeleccionar'] === 'boolean') {
-      this.menuAlSeleccionar = !this.soloLectura && (preferencias['menuAlSeleccionar'] as boolean);
+      this.menuAlSeleccionar = preferencias['menuAlSeleccionar'] as boolean;
     }
     if (preferencias['modoZoom'] === 'ancho' || preferencias['modoZoom'] === 'pagina') {
       this.modoZoom = preferencias['modoZoom'];
@@ -274,9 +314,12 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     // Un PDF que llega de otra herramienta ("Usar en…" o soltado en el inicio).
     const [llegado] = this.traspaso.tomar();
     if (llegado?.file) {
-      const archivo = llegado.file;
-      setTimeout(() => this.abrir(archivo, llegado.id));
+      this.llegadasPendientes.unshift(llegado);
     }
+    this.vistaPreparada = true;
+    if (this.llegadasPendientes.length) setTimeout(() => {
+      if (!this.destruccion.destroyed) this.abrirSiguienteLlegada();
+    });
     // El desplazamiento no pasa por Angular: se dispara decenas de veces por
     // segundo y sólo interesa cuando cambia lo que hay que enseñar.
     this.zone.runOutsideAngular(() => {
@@ -322,7 +365,10 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     this.gesto?.destruir();
     clearInterval(this.temporizadorKeepalive);
     clearTimeout(this.temporizadorMemoria);
+    this.llegadasPendientes.length = 0;
     this.cerrar();
+    this.documentosAbiertos = [];
+    this.documentoActivo = null;
   }
 
   @HostListener('window:beforeunload', ['$event'])
@@ -335,6 +381,12 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
 
   // --- abrir ------------------------------------------------------------
 
+  private abrirSiguienteLlegada(): void {
+    if (!this.vistaPreparada || this.cargando) return;
+    const llegada = this.llegadasPendientes.shift();
+    if (llegada?.file) void this.abrir(llegada.file, llegada.id, this.enAndroid);
+  }
+
   alSoltarArchivo(evento: DragEvent): void {
     evento.preventDefault();
     this.arrastrando = false;
@@ -345,6 +397,14 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
   }
 
   alElegirArchivo(evento: Event): void {
+    this.abrirDesdeSelector(evento, false);
+  }
+
+  alElegirEnOtraPestana(evento: Event): void {
+    this.abrirDesdeSelector(evento, true);
+  }
+
+  private abrirDesdeSelector(evento: Event, nuevaPestana: boolean): void {
     const selector = evento.target as HTMLInputElement;
     const archivo = selector.files?.[0];
     // Se vacía para que volver a elegir el mismo archivo cuente como un cambio:
@@ -352,7 +412,33 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     selector.value = '';
     if (archivo) {
       this.preguntandoDonde = false;
-      this.abrir(archivo);
+      void this.abrir(archivo, undefined, nuevaPestana);
+    }
+  }
+
+  async abrirDesdeCarpeta(nuevaPestana = false): Promise<void> {
+    if (this.cargando || this.eligiendoDeCarpeta()) return;
+    this.eligiendoDeCarpeta.set(true);
+    this.preguntandoDonde = false;
+    const apertura = this.apertura;
+    try {
+      if (!await this.carpetas.guardaJuntoAlOriginal()) {
+        this.puedeAbrirDesdeCarpeta.set(false);
+        return;
+      }
+      if (apertura !== this.apertura || this.cargando || this.destruccion.destroyed) return;
+      const [archivo] = await this.carpetas.leer('.pdf,application/pdf', false);
+      if (!archivo || apertura !== this.apertura || this.cargando || this.destruccion.destroyed) return;
+      if (!nuevaPestana && !await this.confirmarSustitucion()) return;
+      if (apertura === this.apertura && !this.cargando && !this.destruccion.destroyed) {
+        await this.abrir(archivo, undefined, nuevaPestana);
+      }
+    } catch (error) {
+      if (!this.destruccion.destroyed) {
+        avisoError(mensajeDeError(error, error instanceof Error ? error.message : 'No se ha podido leer la carpeta.'));
+      }
+    } finally {
+      this.eligiendoDeCarpeta.set(false);
     }
   }
 
@@ -399,17 +485,16 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
    * lo que no hay es un PDF con los cambios dentro hasta que se guarda.
    */
   async abrirEnEstaVentana(selector: HTMLInputElement): Promise<void> {
-    if (this.hayCambios) {
-      const seguir = await confirmar(
-        'Tienes cambios sin guardar',
-        'Se quedan apuntados en este navegador y vuelven al abrir de nuevo este archivo, '
-        + 'pero todavía no están dentro del PDF. ¿Abres otro documento?',
-        'Abrir otro');
-      if (!seguir) {
-        return;
-      }
-    }
-    selector.click();
+    if (await this.confirmarSustitucion()) selector.click();
+  }
+
+  private confirmarSustitucion(): Promise<boolean> {
+    if (!this.hayCambios || (this.enAndroid && this.resultado)) return Promise.resolve(true);
+    return confirmar(
+      'Tienes cambios sin guardar',
+      'Se quedan apuntados en este navegador y vuelven al abrir de nuevo este archivo, '
+      + 'pero todavía no están dentro del PDF. ¿Abres otro documento?',
+      'Abrir otro');
   }
 
   /**
@@ -447,7 +532,41 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     mostrarAtajos();
   }
 
-  async abrir(archivo: File, idExistente?: string): Promise<void> {
+  abrirEnOtraPestana(selector: HTMLInputElement): void {
+    this.preguntandoDonde = false;
+    selector.click();
+  }
+
+  async activarDocumento(pestana: DocumentoEnVisor): Promise<void> {
+    if (pestana !== this.documentoActivo) await this.abrir(pestana.archivo, undefined, true, pestana);
+  }
+
+  async cerrarDocumento(pestana: DocumentoEnVisor): Promise<void> {
+    if (this.cargando) return;
+    const activa = pestana === this.documentoActivo;
+    const cambios = activa ? this.cambios : pestana.estado?.cambios;
+    const resultado = activa ? this.resultado : pestana.estado?.resultado;
+    if (cambios?.hayAlgo && !resultado && !await confirmar(
+      'Tienes cambios sin guardar',
+      'El borrador se recupera al volver a abrir este PDF. ¿Cierras el documento?',
+      'Cerrar documento')) return;
+    if (!this.documentosAbiertos.includes(pestana) || this.cargando) return;
+    if (pestana === this.documentoActivo) {
+      const i = this.documentosAbiertos.indexOf(pestana);
+      const siguiente = this.documentosAbiertos[i + 1] ?? this.documentosAbiertos[i - 1];
+      if (siguiente) {
+        await this.activarDocumento(siguiente);
+        if (pestana === this.documentoActivo) return;
+      } else {
+        this.cerrar();
+        this.documentoActivo = null;
+      }
+    }
+    this.documentosAbiertos = this.documentosAbiertos.filter(una => una !== pestana);
+    this.cd.markForCheck();
+  }
+
+  async abrir(archivo: File, idExistente?: string, nuevaPestana = false, destino?: DocumentoEnVisor): Promise<void> {
     // Por la extensión o por el tipo: lo que llega de otro programa al
     // arrastrar a veces no trae «.pdf» en el nombre.
     if (!archivo.name.toLowerCase().endsWith('.pdf') && archivo.type !== 'application/pdf') {
@@ -455,26 +574,34 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    this.cerrar();
-    const apertura = this.apertura;
-    this.archivo = archivo;
-    this.fileId = idExistente ?? null;
+    if (this.enAndroid && this.cargando) return;
+    if (!this.enAndroid) this.cerrar();
+    let apertura = this.apertura;
     this.cargando = true;
     this.cd.markForCheck();
 
+    let abierto: DocumentoPdf | undefined;
     try {
-      const abierto = await this.pdf.abrir(archivo,
-        incorrecta => pedirContrasena(archivo.name, incorrecta));
-      if (apertura !== this.apertura) {
-        abierto.cerrar();
-        return;
-      }
-      this.documento = abierto;
-      const [medidas, indice, etiquetas, huella] = await Promise.all([
-        abierto.medidas(), abierto.indice(), abierto.etiquetas(), this.memoria.huella(archivo),
-      ]);
+      const huellaDelArchivo = destino?.huella ?? await this.memoria.huella(archivo);
       if (apertura !== this.apertura) return;
-      let recuerdo = this.memoria.recordar(huella);
+      const huella = this.enAndroid && !destino ? `${huellaDelArchivo}:${archivo.name}` : huellaDelArchivo;
+      if (this.enAndroid && !destino) {
+        const carpeta = this.carpetaDeEntradaAndroid(archivo);
+        destino = this.documentosAbiertos.find(pestana =>
+          pestana.huella === huella && this.carpetaDeEntradaAndroid(pestana.archivo) === carpeta);
+        if (destino && destino === this.documentoActivo) return;
+      }
+      const guardado = destino?.estado;
+      abierto = await this.pdf.abrir(archivo, incorrecta =>
+        !incorrecta && guardado?.contrasena ? Promise.resolve(guardado.contrasena)
+          : pedirContrasena(archivo.name, incorrecta));
+      if (apertura !== this.apertura) return;
+      const [medidas, indice, etiquetas] = await Promise.all([abierto.medidas(), abierto.indice(), abierto.etiquetas()]);
+      if (apertura !== this.apertura) return;
+      let recuerdo = guardado?.recuerdo ?? this.memoria.recordar(huella);
+      if (this.enAndroid && !recuerdo && huella !== huellaDelArchivo) {
+        recuerdo = this.memoria.recordar(huellaDelArchivo);
+      }
       if (!recuerdo) {
         const anterior = this.memoria.recordar(await this.memoria.huellaAnterior(archivo));
         if (apertura !== this.apertura) return;
@@ -485,6 +612,30 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
         }
       }
       if (apertura !== this.apertura) return;
+      if (this.enAndroid) {
+        const anterior = this.documentoActivo;
+        if (anterior) {
+          const lectura = this.lecturaRef?.nativeElement;
+          anterior.estado = {
+            recuerdo: { ...this.recuerdoActual(false), actualizado: Date.now() },
+            cambios: this.cambios, resultado: this.resultado, descargaOriginal: this.descargaOriginal,
+            fileId: this.fileId, contrasena: this.documento?.contrasena,
+            pestana: this.pestana, panelAbierto: this.panelAbierto,
+            consulta: this.consulta, opcionesBusqueda: this.opcionesBusqueda,
+            desplazamiento: lectura && { top: lectura.scrollTop, left: lectura.scrollLeft,
+              ancho: lectura.clientWidth, alto: lectura.clientHeight },
+          };
+        }
+        this.cerrar();
+        apertura = this.apertura;
+        this.documentoActivo = destino ?? { archivo, huella };
+        if (destino) destino.estado = undefined;
+        else if (!anterior || nuevaPestana) this.documentosAbiertos = [...this.documentosAbiertos, this.documentoActivo];
+        else this.documentosAbiertos = this.documentosAbiertos.map(pestana => pestana === anterior ? this.documentoActivo! : pestana);
+      }
+      this.archivo = destino?.archivo ?? archivo;
+      this.fileId = guardado?.fileId ?? idExistente ?? null;
+      this.documento = abierto;
       this.medidas = medidas;
       this.indice = indice;
       this.etiquetas = etiquetasUtiles(etiquetas);
@@ -500,27 +651,59 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
       // La página recordada se guarda aparte: al recolocar, el visor recalcula
       // cuál se está mirando a partir del desplazamiento, que todavía es cero.
       const recordada = this.recuperar(recuerdo);
+      if (guardado) {
+        this.cambios = guardado.cambios;
+        this.resultado = guardado.resultado;
+        this.descargaOriginal = guardado.descargaOriginal;
+        this.pestana = guardado.pestana;
+        this.panelAbierto = guardado.panelAbierto;
+        this.consulta = guardado.consulta;
+        this.opcionesBusqueda = guardado.opcionesBusqueda;
+      } else if (this.enAndroid) {
+        this.panelAbierto = !cumple(COMPACTA);
+        this.pestana = 'paginas';
+        this.opcionesBusqueda = { palabraEntera: false, mayusculas: false };
+      }
       this.refrescarMarcas();
       this.recalcular();
-      this.cargando = false;
-      this.cd.markForCheck();
-
+      if (this.enAndroid) this.cd.detectChanges();
       // Lo demás no hace esperar a la lectura: el documento ya está en pantalla.
-      this.irAPagina(recordada, false);
-      if (!this.soloLectura) {
+      const lectura = this.lecturaRef?.nativeElement;
+      const desplazamiento = guardado?.desplazamiento;
+      if (lectura && desplazamiento && lectura.clientWidth === desplazamiento.ancho
+          && lectura.clientHeight === desplazamiento.alto) {
+        lectura.scrollTo({ top: desplazamiento.top, left: desplazamiento.left });
+        this.actualizarVisibles();
+      } else {
+        this.irAPagina(recordada, false);
+      }
+      if (!this.enAndroid) {
         void this.subirAlServidor().catch(() => { /* Se reintenta al guardar. */ });
       }
       this.indexarEnSegundoPlano();
     } catch (err) {
       if (apertura !== this.apertura) return;
-      this.cargando = false;
       if (!(err instanceof AperturaCancelada)) {
         console.error('No se ha podido abrir el PDF:', err);
         avisoError(this.porQueNoAbre(err));
       }
-      this.cerrar();
-      this.cd.markForCheck();
+      if (!this.enAndroid) {
+        this.cerrar();
+        this.cd.markForCheck();
+      }
+    } finally {
+      if (abierto && abierto !== this.documento) abierto.cerrar();
+      if (apertura === this.apertura) {
+        this.cargando = false;
+        this.cd.markForCheck();
+        this.abrirSiguienteLlegada();
+      }
     }
+  }
+
+  private carpetaDeEntradaAndroid(archivo: File): string | undefined {
+    const origen = origenDelArchivo(archivo);
+    return origen?.plataforma === 'android' ? origen.idCarpeta : undefined;
   }
 
   private porQueNoAbre(err: unknown): string {
@@ -536,11 +719,13 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
 
   cerrar(): void {
     this.apertura++;
+    this.cargando = false;
     this.subida = undefined;
     this.sePidioCopia = false;
     this.guardando = false;
     this.cancelarImpresion?.abort();
     this.guardarEnMemoria();
+    clearTimeout(this.temporizadorMemoria);
     this.render.cancelar('');
     this.documento?.cerrar();
     this.documento = null;
@@ -555,6 +740,9 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     this.anotacionElegida = null;
     this.existentesDelDocumento = null;
     this.firma = null;
+    this.herramienta = 'leer';
+    this.pidiendoFirma = false;
+    this.presentando = false;
     this.visibles = [];
     this.disposicion = { filas: [], altoTotal: 0, anchoTotal: 0 };
     this.cambios = new Cambios();
@@ -562,7 +750,10 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     this.hayCampos = false;
     this.buscador.limpiar();
     this.resultados = [];
+    this.resultadoActual = -1;
     this.consulta = '';
+    this.buscandoDatos = false;
+    this.indexando = false;
     this.indexadas = 0;
     this.paginaActual = 1;
     this.fileId = null;
@@ -671,6 +862,7 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
       const recordadas = this.capasRecordadas ?? {};
       for (const capa of capas.filter(c => c.id in recordadas && recordadas[c.id] !== c.visible)) {
         await documento.verCapa(capa.id, recordadas[capa.id]);
+        if (documento !== this.documento) return;
         capa.visible = recordadas[capa.id];
         this.versionCapas++;
       }
@@ -683,10 +875,12 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
 
   /** Encender o apagar una capa: sólo cambia lo que se ve, no el archivo. */
   async verCapa({ id, visible }: { id: string; visible: boolean }): Promise<void> {
-    if (!this.documento) {
+    const documento = this.documento;
+    if (!documento) {
       return;
     }
-    await this.documento.verCapa(id, visible);
+    await documento.verCapa(id, visible);
+    if (documento !== this.documento) return;
     this.capas = this.capas.map(capa => (capa.id === id ? { ...capa, visible } : capa));
     this.versionCapas++;
     this.recordarMasTarde();
@@ -964,8 +1158,12 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     try {
       const zonas = await this.buscarDatosPersonales();
       if (apertura !== this.apertura) return;
+      const fuera = zonas.fuera_de_pagina?.length
+        ? 'También hay datos en los metadatos o en el índice del documento. El visor no los cambia: '
+          + 'los borra «Anonimizar PDF».' : '';
       if (zonas.total === 0) {
-        aviso('No se ha encontrado ningún DNI, NIE, teléfono, correo ni cuenta bancaria.');
+        aviso('No se ha encontrado ningún DNI, NIE, teléfono, correo ni cuenta bancaria en las páginas.'
+          + (fuera && ` ${fuera}`));
         return;
       }
 
@@ -982,7 +1180,7 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
         `Se han encontrado ${zonas.total}`,
         `${desglose}\n\nSe marcan para que los revises: podrás quitar los que sobren y ` +
         'añadir a mano lo que no tiene forma fija, como un nombre. No se borra nada ' +
-        `hasta que guardes.${demasiadas}`,
+        `hasta que guardes.${demasiadas}${fuera && `\n\n${fuera}`}`,
         'Marcarlos');
       if (!seguir) {
         return;
@@ -994,6 +1192,7 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
         pagina: pagina.pagina,
         color: this.colorTachado,
         rects: [marca.rect as Marca['rects'][number]],
+        cuadro: marca.cuadro,
         texto: nombreDeDato(marca.tipo),
       })));
       this.cambios.marcarVarias(nuevas);
@@ -1001,10 +1200,12 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
       this.elegirHerramienta('tachar');
       this.refrescarMarcas();
     } catch (err) {
-      avisoError(mensajeDeError(err, 'No se han podido buscar los datos personales.'));
+      if (apertura === this.apertura) avisoError(mensajeDeError(err, 'No se han podido buscar los datos personales.'));
     } finally {
-      this.buscandoDatos = false;
-      this.cd.markForCheck();
+      if (apertura === this.apertura) {
+        this.buscandoDatos = false;
+        this.cd.markForCheck();
+      }
     }
   }
 
@@ -1014,10 +1215,6 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
   }
 
   elegirHerramienta(herramienta: Herramienta): void {
-    // Los atajos de teclado también llegan aquí: en sólo lectura no hay otra.
-    if (this.soloLectura && herramienta !== 'leer') {
-      return;
-    }
     // La firma necesita antes la firma: se pide y, al tenerla, se activa.
     if (herramienta === 'firma' && !this.firma) {
       this.pidiendoFirma = true;
@@ -1325,7 +1522,7 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
   }
 
   /** Sin esto, Angular rehace la página entera en cada desplazamiento. */
-  porNumero = (_: number, visible: EnPantalla) => visible.colocada.numero;
+  porNumero = (_: number, visible: EnPantalla) => `${this.apertura}:${visible.colocada.numero}`;
 
   /**
    * Las marcas de una página, desde un índice y no filtrando la lista entera.
@@ -1408,13 +1605,20 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
    * La sesión se borra por inactividad y una lectura larga no toca el servidor:
    * sin este reintento, tres horas de trabajo se perderían al guardar.
    */
-  private async enviarCambios(): Promise<{ files: ArchivoServidor[] }> {
+  private async enviarCambios(senal?: AbortSignal): Promise<{ files: ArchivoServidor[] }> {
     const cuerpo = {
       ...this.cambios.aPeticion(this.medidas.length),
       contrasena: this.documento?.contrasena ?? undefined,
     };
-    return this.conArchivoServidor(id =>
-      firstValueFrom(this.api.ejecutar('visor/guardar', { ...cuerpo, file_ids: [id] })));
+    return this.conArchivoServidor(async id => {
+      senal?.throwIfAborted();
+      const trabajo = senal && nuevoId();
+      const cancelar = trabajo ? () => this.api.cancelarTrabajo(trabajo).subscribe({ error: () => undefined }) : undefined;
+      if (cancelar) senal?.addEventListener('abort', cancelar, { once: true });
+      try {
+        return await firstValueFrom(this.api.ejecutar('visor/guardar', { ...cuerpo, file_ids: [id] }, trabajo));
+      } finally { if (cancelar) senal?.removeEventListener('abort', cancelar); }
+    });
   }
 
   /**
@@ -1423,47 +1627,57 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
    * única forma de que lo impreso sea exactamente lo que se guardaría.
    */
   async imprimir(): Promise<void> {
-    if (!this.documento || !this.archivo || this.imprimiendo) {
+    if (!this.documento || !this.archivo || this.cancelarImpresion) {
       return;
     }
+    const nombre = this.archivo.name.replace(/\.pdf$/i, '');
     const cancelar = new AbortController();
     this.cancelarImpresion = cancelar;
     this.imprimiendo = { hechas: 0, total: this.documento.paginas, preparando: this.hayCambios };
     this.cd.markForCheck();
 
-    let editado: { documento: DocumentoPdf; archivo: ArchivoServidor } | null = null;
+    let archivoEditado: ArchivoServidor | undefined;
+    let abierto: DocumentoPdf | undefined;
     try {
       let documento = this.documento;
       if (this.hayCambios) {
-        const { files: [archivo] } = await this.enviarCambios();
+        const { files: [archivo] } = await this.enviarCambios(cancelar.signal);
+        archivoEditado = archivo;
+        cancelar.signal.throwIfAborted();
         const blob = await firstValueFrom(this.api.contenido(archivo));
         // Sale con la misma contraseña que el original, que ya se sabe.
-        const contrasena = this.documento.contrasena;
-        const abierto = await this.pdf.abrir(new File([blob], archivo.name),
+        const contrasena = documento.contrasena;
+        cancelar.signal.throwIfAborted();
+        abierto = await this.pdf.abrir(new File([blob], archivo.name),
           async incorrecta => (incorrecta ? null : contrasena));
-        editado = { documento: abierto, archivo };
-        documento = editado.documento;
+        cancelar.signal.throwIfAborted();
+        documento = abierto;
         this.imprimiendo = { hechas: 0, total: documento.paginas, preparando: false };
         this.cd.markForCheck();
       }
-      const urls = await paginasParaImprimir(documento, hechas => {
+      const informar = (hechas: number) => {
         this.imprimiendo = { ...this.imprimiendo!, hechas };
         this.cd.markForCheck();
-      }, cancelar.signal);
-      this.imprimiendo = null;
-      this.cd.markForCheck();
-      await imprimirImagenes(urls, this.archivo.name.replace(/\.pdf$/i, ''));
+      };
+      if (this.enAndroid && Capacitor.getPlatform() === 'android') {
+        const paginas = await prepararImpresionAndroid(documento, informar, cancelar.signal);
+        const { imprimirEnAndroid } = await import('../../core/local/android');
+        await imprimirEnAndroid(paginas, nombre, documento.paginas, cancelar.signal);
+      } else {
+        const urls = await paginasParaImprimir(documento, informar, cancelar.signal);
+        await imprimirImagenes(urls, nombre, cancelar.signal);
+      }
     } catch (err) {
-      if ((err as { name?: string })?.name !== 'AbortError') {
+      if (!cancelar.signal.aborted && (err as { name?: string })?.name !== 'AbortError') {
         avisoError(mensajeDeError(err, 'No se ha podido preparar la impresión.'));
       }
     } finally {
       this.imprimiendo = null;
       this.cancelarImpresion = undefined;
-      if (editado) {
-        editado.documento.cerrar();
+      abierto?.cerrar();
+      if (archivoEditado) {
         // Era sólo para imprimir: que no ocupe la cuota de la sesión.
-        this.api.eliminar(editado.archivo.id).subscribe({ error: () => undefined });
+        this.api.eliminar(archivoEditado.id).subscribe({ error: () => undefined });
       }
       this.cd.markForCheck();
     }
@@ -1485,7 +1699,7 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  /** Sólo lectura: el PDF tal cual, con el selector de Android. */
+  /** Exporta el PDF original. */
   async guardarCopia(): Promise<void> {
     if (!this.archivo) {
       return;
@@ -1531,9 +1745,28 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
   }
 
   private mantenerSesion(): void {
-    if (this.fileId && document.visibilityState === 'visible') {
-      this.api.mantenerSesion().subscribe({ error: () => undefined });
+    const archivo = this.fileId;
+    if (archivo && this.usoSesion.enPrimerPlano) {
+      this.api.mantenerSesion().subscribe({
+        error: err => {
+          if (archivo === this.fileId && (err as { status?: number })?.status === 410) this.olvidarArchivosDeTrabajo();
+        },
+      });
     }
+  }
+
+  private olvidarArchivosDeTrabajo(): void {
+    // Los archivos del espacio de trabajo pueden caducar mientras las pestañas
+    // conservan el PDF abierto y sus cambios en memoria.
+    this.fileId = null;
+    this.resultado = null;
+    for (const pestana of this.documentosAbiertos) {
+      if (pestana.estado) {
+        pestana.estado.fileId = null;
+        pestana.estado.resultado = null;
+      }
+    }
+    this.cd.markForCheck();
   }
 
   // --- búsqueda ---------------------------------------------------------
@@ -1553,7 +1786,8 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     let numero = 1;
 
     const siguiente = async () => {
-      if (documento !== this.documento || numero > documento.paginas) {
+      if (documento !== this.documento) return;
+      if (numero > documento.paginas) {
         this.indexando = false;
         this.cd.markForCheck();
         return;
@@ -1561,10 +1795,12 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
       try {
         const pagina = await documento.pagina(numero);
         const { items } = await pagina.getTextContent();
+        if (documento !== this.documento) return;
         this.buscador.anadir(numero, items);
       } catch {
         /* una página ilegible no debe cortar el resto */
       }
+      if (documento !== this.documento) return;
       this.indexadas = numero++;
       if (this.consulta.length > 1) {
         this.resultados = this.buscador.buscar(this.consulta, this.opcionesBusqueda);
@@ -1637,6 +1873,12 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
   /** Devuelve la página por la que se iba, que es lo único que no se aplica solo. */
   private recuperar(recuerdo: Recuerdo | null): number {
     if (!recuerdo) {
+      if (this.enAndroid) {
+        const zoom = this.memoria.preferencias()['modoZoom'];
+        this.modoZoom = zoom === 'ancho' || zoom === 'pagina' ? zoom : cumple(COMPACTA) ? 'ancho' : 'pagina';
+        this.modoLectura = 'continuo';
+        this.oscuro = false;
+      }
       return 1;
     }
     this.paginaActual = Math.min(recuerdo.pagina || 1, this.medidas.length);

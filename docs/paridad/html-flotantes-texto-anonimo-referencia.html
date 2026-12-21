@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Texto y enlaces sin párrafo junto a una nota flotante</title>
+<style>
+  body { margin: 0; font: 10pt/14pt sans-serif }
+  p { margin: 0 }
+  .informe { white-space: pre-line }
+  .nota { float: left; width: 84pt; margin-right: 12pt; padding-bottom: 1pt; background: #e4f0fa }
+  .detalle { font-style: italic }
+</style>
+</head>
+<body><p id="inicio">Inicio del informe</p>
+<section class="informe"><aside class="nota"><p>Nota 001</p><p>Nota 002</p><p>Nota 003</p><p>Nota 004</p><p>Nota 005</p></aside>Movimiento 001
+<a href="#inicio">Movimiento 002</a><p>Movimiento 003</p><span class="detalle">Movimiento 004</span>
+Movimiento 005
+<a href="https://ejemplo.es/detalle">Movimiento 006</a>
+Movimiento 007
+Movimiento 008<p>Fin del informe</p></section>
+</body>
+</html>

@@ -21,6 +21,10 @@ on:
       - 'frontend/**'
       - 'escritorio/**'
       - 'scripts/barrido.py'
+      - 'docs/paridad/organizar-referencia.pdf'
+      - 'docs/paridad/comparar-cabecera-*.pdf'
+      - 'docs/paridad/imagen-display-p3.*'
+      - 'docs/paridad/tablas-precision-*'
       - '.github/workflows/escritorio.yml'
       - '!**.md'
       - '!backend/Dockerfile'
@@ -417,6 +421,44 @@ jobs:
           $vivo = Get-Process merge-pdf-backend -ErrorAction SilentlyContinue
           if ($vivo) { throw 'El backend sigue vivo después de matar la aplicación.' }
           'El backend ha muerto con la aplicación.'
+
+          # Una pasada sobre el binario que dejó el instalador, con datos aislados.
+          $datosParidad = "$env:RUNNER_TEMP\paridad-instalada"
+          New-Item -ItemType Directory -Path $datosParidad -Force | Out-Null
+          $binarioParidad = Join-Path $exe.DirectoryName 'backend\merge-pdf-backend.exe'
+          $tokenParidad = [guid]::NewGuid().ToString('N')
+          $motorParidad = $null
+          $ubicacionHabitual = $env:LOCALAPPDATA
+          try {
+            try {
+              $env:LOCALAPPDATA = $datosParidad
+              $env:ESCRITORIO_TOKEN = $tokenParidad
+              $motorParidad = Start-Process $binarioParidad -NoNewWindow -PassThru -RedirectStandardOutput "$datosParidad\salida.txt" -RedirectStandardError "$datosParidad\errores.txt"
+            } finally {
+              $env:LOCALAPPDATA = $ubicacionHabitual
+              Remove-Item Env:\ESCRITORIO_TOKEN -ErrorAction SilentlyContinue
+            }
+            $lineaParidad = $null
+            foreach ($i in 1..240) {
+              $lineaParidad = Select-String -Path "$datosParidad\salida.txt" -Pattern '^LISTO (\d+)$' -ErrorAction SilentlyContinue
+              if ($lineaParidad -or $motorParidad.HasExited) { break }
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not $lineaParidad) { throw 'El backend instalado no ha abierto el puerto para el barrido.' }
+            $env:BASE = "http://127.0.0.1:$($lineaParidad.Matches[0].Groups[1].Value)"
+            $env:TOKEN = $tokenParidad
+            $env:PYTHONIOENCODING = 'utf-8'
+            python scripts\barrido.py --paridad
+            if ($LASTEXITCODE -ne 0) { throw 'El instalador no conserva el contenido del corpus de paridad.' }
+          } finally {
+            Remove-Item Env:\BASE,Env:\TOKEN -ErrorAction SilentlyContinue
+            if ($motorParidad -and -not $motorParidad.HasExited) {
+              Stop-Process -Id $motorParidad.Id -Force -ErrorAction SilentlyContinue
+              [void] $motorParidad.WaitForExit(5000)
+            }
+            Get-Content "$datosParidad\errores.txt" -ErrorAction SilentlyContinue | Select-Object -Last 20
+            Remove-Item -LiteralPath $datosParidad -Recurse -Force -ErrorAction SilentlyContinue
+          }
 
           # El próximo inicio debe detectar el diario antes de abrir el backend.
           # Se conserva el index original y se deja instalado uno incompleto,

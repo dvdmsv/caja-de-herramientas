@@ -44,4 +44,12 @@ public class MotorGhostscriptTest {
         catch(IOException e){assertTrue(e.getMessage().contains("cancelada"));}
         assertFalse(new File(work,"arrancado").exists());
     }
+    @Test public void reconstruirUsaQpdfSinLinearizarYAceptaAvisos() throws Exception {
+        File libs = librerias("test \"$#\" = 3 && test \"$1\" = -- || exit 2\ncat \"$2\" > \"$3\"\nexit 3\n");
+        Files.move(new File(libs, "libgsrun.so").toPath(), new File(libs, "libqpdfrun.so").toPath());
+        File trabajo = entrada("%PDF-test");
+        MotorGhostscript.convertir(libs, trabajo, new AtomicBoolean(), "reconstruir");
+        assertArrayEquals(Files.readAllBytes(new File(trabajo, "entrada.pdf").toPath()),
+            Files.readAllBytes(new File(trabajo, "salida.pdf").toPath()));
+    }
 }

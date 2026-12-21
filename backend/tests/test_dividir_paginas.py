@@ -19,6 +19,21 @@ def test_expande_rangos_abiertos_y_quita_repetidos(expandir):
     assert expandir('2;4 6', 10) == [2, 4, 6]
 
 
+def test_admite_decimales_unicode_y_separadores_de_ambos_entornos(expandir):
+    assert expandir('٣\u0085١\ufeff４', 4) == [3, 1, 4]
+    assert expandir('０' * 5000 + '٢', 4) == [2]
+
+
+def test_compara_rangos_largos_antes_de_convertir_a_entero(expandir):
+    from errors import ApiError
+
+    for texto, mensaje in [('9' * 5000, 'El PDF tiene 4 páginas'),
+                           ('9' * 5000 + '-' + '8' * 5000, 'está del revés')]:
+        with pytest.raises(ApiError, match=mensaje) as fallo:
+            expandir(texto, 4)
+        assert fallo.value.status == 400
+
+
 @pytest.mark.parametrize('texto, motivo', [
     ('', 'vacío'),
     ('   ', 'sólo espacios'),
@@ -27,6 +42,7 @@ def test_expande_rangos_abiertos_y_quita_repetidos(expandir):
     ('0-3', 'antes de la primera'),
     ('8-20', 'más allá de la última'),
     ('-', 'un guion suelto'),
+    ('1,²', 'un superíndice que no es un decimal'),
 ])
 def test_rechaza_rangos_invalidos(expandir, texto, motivo):
     from errors import ApiError

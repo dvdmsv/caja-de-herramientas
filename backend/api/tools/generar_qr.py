@@ -53,7 +53,7 @@ def generar_qr():
                        f'{MAXIMO_CONTENIDO} caracteres.', 400)
 
     try:
-        codigo = segno.make(contenido, error=correccion)
+        codigo = segno.make_qr(contenido, error=correccion, boost_error=False)
     except Exception as err:
         raise ApiError(f'No se ha podido generar el código: {err}', 422) from err
 
@@ -86,13 +86,14 @@ def _contenido(tipo: str, datos: dict) -> str:
         return 'WIFI:' + ';'.join(partes) + ';;'
 
     if tipo == 'contacto':
-        nombre = _campo(datos, 'nombre', 'Escribe el nombre del contacto.')
+        nombre = _escapar_vcard(_campo(datos, 'nombre', 'Escribe el nombre del contacto.'))
         lineas = ['BEGIN:VCARD', 'VERSION:3.0', f'FN:{nombre}', f'N:{nombre};;;;']
         for clave, etiqueta in (('organizacion', 'ORG'), ('telefono', 'TEL'),
                                 ('correo', 'EMAIL'), ('web', 'URL')):
             valor = _campo(datos, clave, '', obligatorio=False)
             if valor:
-                lineas.append(f'{etiqueta}:{valor}')
+                serializado = valor.replace('\n', '%0A') if etiqueta == 'URL' else _escapar_vcard(valor)
+                lineas.append(f'{etiqueta}:{serializado}')
         lineas.append('END:VCARD')
         return '\n'.join(lineas)
 
@@ -122,10 +123,15 @@ def _campo(datos: dict, clave: str, error: str, maximo: int = MAXIMO_CAMPO,
 
 
 def _escapar(valor: str) -> str:
-    """En la sintaxis del wifi hay cuatro caracteres que van con contrabarra."""
+    """Protege los separadores y las comillas de un campo wifi."""
     for caracter in ('\\', ';', ',', ':', '"'):
         valor = valor.replace(caracter, '\\' + caracter)
     return valor
+
+
+def _escapar_vcard(valor: str) -> str:
+    return (valor.replace('\\', '\\\\').replace(';', '\\;')
+            .replace(',', '\\,').replace('\n', '\\n'))
 
 
 def _urlencode(valor: str) -> str:

@@ -8,6 +8,10 @@
     (itemsChange)="alCambiarLaLista()">
   </app-file-queue>
 
+  @if (errorVista) {
+    <p class="text-danger mt-3" role="alert">{{ errorVista }}</p>
+  }
+
   @if (hayFoto) {
     <h2 class="h6 mb-2 mt-4">Qué parte te quedas</h2>
 

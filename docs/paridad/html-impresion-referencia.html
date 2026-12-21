@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Informe para imprimir</title>
+  <style media="screen">.solo-impresion { display: none; }</style>
+  <style media="print">.solo-pantalla { display: none; }</style>
+  <link rel="stylesheet" href="data:text/css,%40media%20print%7B.aviso%7Bcolor%3A%23008080%7D%7D">
+  <style>
+    @page { size: A5 landscape; margin: 0; }
+    body, p { margin: 0; }
+    .solo-impresion { font-size: 15pt; }
+    @media screen { .solo-impresion { display: none; } }
+    @media only print { .solo-impresion { color: #960040; } }
+    @media screen, print { .primera { break-after: page; } }
+    .espacio { height: 125pt; }
+  </style>
+</head>
+<body>
+  <div class="primera">
+    <p class="solo-impresion">Texto para imprimir</p>
+    <p class="solo-pantalla">Texto para pantalla</p>
+    <p class="aviso">Aviso del informe</p>
+    <p><a href="#observaciones">Ir a las observaciones</a></p>
+    <p><a href="#sin-destino">Referencia sin destino</a></p>
+  </div>
+  <div>
+    <p>Inicio de la segunda página</p>
+    <div class="espacio"></div>
+    <p id="observaciones">Observaciones del informe</p>
+  </div>
+</body>
+</html>
