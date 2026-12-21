@@ -8,12 +8,13 @@ imagen="prueba-cache-frontend:$(basename "$contexto" | tr '[:upper:]' '[:lower:]
 trap 'docker image rm "$imagen" >/dev/null 2>&1 || true; rm -rf "$contexto"' EXIT
 cd "$contexto"
 cp "$frontend"/{Dockerfile,.dockerignore,nginx.conf,limite-subidas.envsh} .
+# npm añade al final los argumentos del Dockerfile (`--define`): se los queda `true`.
 cat > package.json <<'JSON'
 {
   "name": "prueba-cache", "version": "1.0.0",
   "scripts": {
     "postinstall": "node -e \"require('fs').writeFileSync('instalacion', require('crypto').randomUUID())\"",
-    "build": "mkdir -p dist/merge-pdf/browser && cp instalacion index.html dist/merge-pdf/browser/"
+    "build": "mkdir -p dist/merge-pdf/browser && cp instalacion index.html dist/merge-pdf/browser/ && true"
   }
 }
 JSON
