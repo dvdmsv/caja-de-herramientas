@@ -29,6 +29,13 @@ import { ColaReceptora, MARCO_HERRAMIENTA, MarcoHerramienta } from '../marco-her
   // `providers` y no `viewProviders`: la cola de subida llega por proyección y
   // tiene que poder encontrar este marco.
   providers: [{ provide: MARCO_HERRAMIENTA, useExisting: forwardRef(() => ToolPageComponent) }],
+  // Con la letra ampliada, una palabra larga («Comprimir») no cabía junto al
+  // icono y se salía de la pantalla. El icono pasa encima (17em son 272 px a
+  // tamaño normal, menos que cualquier móvil) y, si ni así, la palabra se parte.
+  styles: `
+    .titulo { overflow-wrap: anywhere; min-width: 0; }
+    @media (max-width: 16.99em) { .titulo { flex-wrap: wrap; font-size: 1.4rem; } }
+  `,
   template: `
     <div class="contenido-estrecho">
       <nav aria-label="Ruta de navegación">
@@ -42,7 +49,7 @@ import { ColaReceptora, MARCO_HERRAMIENTA, MarcoHerramienta } from '../marco-her
         <header class="mb-4">
           <!-- La estrella fuera del h1: dentro, su etiqueta formaría parte del título. -->
           <div class="d-flex align-items-center gap-2 mb-2">
-            <h1 class="h3 d-flex align-items-center gap-3 flex-grow-1 mb-0">
+            <h1 class="titulo h3 d-flex align-items-center gap-3 flex-grow-1 mb-0">
               <span class="pastilla pastilla--lg" aria-hidden="true"><i class="bi {{ h.icono }}"></i></span>
               {{ h.nombre }}
             </h1>

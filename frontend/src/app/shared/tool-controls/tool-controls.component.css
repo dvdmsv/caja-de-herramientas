@@ -45,3 +45,24 @@
     min-width: 0;
   }
 }
+
+/* Letra ampliada en un móvil: el botón principal, en su propia línea, o su
+   texto no cabía junto al de empezar de cero. */
+@media (max-width: 16.99em) {
+  .acciones {
+    flex-wrap: wrap !important;
+  }
+
+  .accion-principal {
+    flex-basis: 100%;
+  }
+}
+
+/* Muy poca altura para la letra que hay (zoom al 400 %, teclado abierto, letra
+   al doble): fija taparía lo que se está
+   rellenando. La barra superior tampoco se fija ahí (app.component.css). */
+@media (max-width: 575.98px) and (max-height: 24.99em) {
+  :host {
+    position: static;
+  }
+}

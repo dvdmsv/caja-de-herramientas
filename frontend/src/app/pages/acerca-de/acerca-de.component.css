@@ -12,6 +12,11 @@
   gap: 1rem;
 }
 
+/* Que pueda estrecharse: con la letra ampliada empujaba la página. */
+.bloque > div {
+  min-width: 0;
+}
+
 .piezas__titulo {
   letter-spacing: 0.08em;
   font-size: 0.8rem;
@@ -66,5 +71,21 @@
 
   .bloque .btn {
     width: 100%;
+  }
+}
+
+/* Lo mismo con la letra del navegador ampliada (17em son 272 px a tamaño
+   normal, menos que cualquier móvil): ni nombre y licencia caben juntos. */
+@media (max-width: 16.99em) {
+  .pieza {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pieza__para {
+    grid-row: auto;
+  }
+
+  .pieza__licencia {
+    white-space: normal;
   }
 }

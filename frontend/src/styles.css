@@ -77,6 +77,28 @@ app-root > [role="main"] {
   }
 }
 
+/* Una palabra que no cabe en su línea se parte antes que salirse de la pantalla
+   (letra ampliada en un móvil). `break-word` no cambia el ancho mínimo de nada:
+   a tamaño normal no se nota. */
+body {
+  overflow-wrap: break-word;
+}
+
+/* Letra ampliada en un móvil: en media pantalla no caben ni «Ninguna» ni «En
+   todas las páginas». A tamaño normal son 272 px, menos que cualquier móvil. */
+@media (max-width: 16.99em) {
+  .row > .col-6 {
+    width: 100%;
+  }
+}
+
+/* Con tan poca altura la barra de acción no se fija (tool-controls). */
+@media (max-height: 24.99em) {
+  html {
+    scroll-padding-bottom: 0;
+  }
+}
+
 /* Respeta a quien haya pedido menos animación en su sistema. */
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -37,6 +37,8 @@
 @media (max-width: 575.98px) {
   .acciones-pagina {
     flex-basis: 100%;
+    /* Con la letra ampliada no caben los cuatro y «Quitar» quedaba fuera. */
+    flex-wrap: wrap;
     justify-content: flex-end;
   }
 

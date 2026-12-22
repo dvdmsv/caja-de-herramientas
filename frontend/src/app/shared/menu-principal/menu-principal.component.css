@@ -143,6 +143,19 @@
   }
 }
 
+/* Barra horizontal con la letra del navegador ampliada: las secciones pasan a
+   otro renglón en vez de salirse (los `em`, como en app.component.css). */
+@media (min-width: 992px) and (max-width: 61.99em) {
+  .menu {
+    flex-wrap: wrap;
+  }
+
+  /* 21rem al doble de letra se salían de la ventana, aun con el panel cerrado. */
+  .panel {
+    width: 15rem;
+  }
+}
+
 /* Barra horizontal pero contenedor de 960 px (992–1199): «Favoritas» se queda
    en su estrella para que quepan el contador de uso y, en la aplicación, los
    botones de Ajustes, la bóveda y Nueva ventana. El texto sigue ahí para el
