@@ -495,7 +495,7 @@ def test_html_pinta_los_fondos_de_columnas_y_filas_en_su_orden(cliente):
 ])
 def test_html_mide_los_bordes_de_las_filas_al_paginar(cliente, modo, cortes, limites):
     ruta = Path(__file__).resolve().parents[2] / 'docs/paridad/html-fondos-columnas-referencia.html'
-    html = ruta.read_text().replace('<th>Código</th>', '<th><a href="#mov-61">Código</a></th>')
+    html = ruta.read_text(encoding='utf-8').replace('<th>Código</th>', '<th><a href="#mov-61">Código</a></th>')
     filas = []
     for i in range(1, 63):
         etiqueta = 'Movimiento' if modo == 'doble' else 'Mov.'

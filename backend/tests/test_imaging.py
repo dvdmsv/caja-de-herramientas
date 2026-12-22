@@ -39,7 +39,7 @@ def test_un_gris_de_8_bits_se_queda_como_estaba(tmp_path):
 CORPUS = Path(__file__).resolve().parents[2] / 'docs/paridad/imagenes'
 
 
-@pytest.mark.parametrize('nombre, colores', json.loads((CORPUS / 'esperado.json').read_text()).items())
+@pytest.mark.parametrize('nombre, colores', json.loads((CORPUS / 'esperado.json').read_text(encoding='utf-8')).items())
 def test_los_colores_del_corpus_compartido_con_android(nombre, colores):
     """Sobre blanco y en sRGB. Android comprueba los mismos en `offline.spec.ts`."""
     with imaging.abrir(str(CORPUS / nombre), nombre) as imagen:

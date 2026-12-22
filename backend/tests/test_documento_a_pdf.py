@@ -38,7 +38,7 @@ def test_el_lote_no_deja_pdf_si_libreoffice_omite_un_documento(entorno, monkeypa
     assert respuesta.status_code == 422
     assert 'segundo.txt' in respuesta.get_json()['error']
     assert set(carpeta.iterdir()) == anteriores
-    assert [Path(storage.path_of(SESION, entrada.id)).read_text() for entrada in entradas] == nombres
+    assert [Path(storage.path_of(SESION, entrada.id)).read_text(encoding='utf-8') for entrada in entradas] == nombres
 
     monkeypatch.setattr(herramienta, '_convertir', convertir_lote)
     respuesta = cliente.post('/api/tools/documento-a-pdf', headers=cabeceras, json=peticion)

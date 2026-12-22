@@ -58,15 +58,18 @@ static void informe(const std::string& path,const json& report){std::ofstream ou
 // Punteros a otros directorios y la orientación: no son datos de nadie. Sin la
 // orientación, una foto vertical se ve tumbada, así que se conserva siempre.
 static bool esOrientacion(const Exiv2::Exifdatum& dato) { return dato.key() == "Exif.Image.Orientation"; }
-static bool esEstructura(const Exiv2::Exifdatum& dato) {
- return esOrientacion(dato) || dato.tag() == 0x8769 || dato.tag() == 0x8825 || dato.tag() == 0xa005;
+static bool esPuntero(const Exiv2::Exifdatum& dato) {
+ return dato.tag() == 0x8769 || dato.tag() == 0x8825 || dato.tag() == 0xa005;
 }
+static bool esEstructura(const Exiv2::Exifdatum& dato) { return esOrientacion(dato) || esPuntero(dato); }
 
 static void editarExif(Exiv2::ExifData& exif, bool todo, const std::set<std::string>& borrar,
                        const json& changes, bool orientacionAplicada = false,
                        bool sinGiroEnExif = false) {
  for(auto it=exif.begin();it!=exif.end();) {
   bool gps=it->groupName()=="GPSInfo";
+  // Exiv2 los vuelve a poner si hacen falta. Uno huérfano impedía escribir el EXIF.
+  if (esPuntero(*it)) { it = exif.erase(it); continue; }
   // En un AVIF el giro va en el contenedor; el del EXIF no se usa.
   if (esOrientacion(*it) && !orientacionAplicada && !sinGiroEnExif) {
    const auto valor = it->count() ? it->toInt64() : 0;

@@ -154,7 +154,8 @@ def test_fuera_del_paquete_la_orden_no_cambia(monkeypatch):
         assert conversion.resolver(orden) == orden
     orden = conversion.resolver(['pdf-a-word', 'a.pdf', 'a.docx'])
     assert orden[0] == sys.executable
-    assert Path(orden[1]).is_file() and Path(orden[1]).name == 'escritorio.py'
+    # Con `os.path`: `pathlib` mira `os.name`, que esta prueba acaba de cambiar.
+    assert os.path.isfile(orden[1]) and os.path.basename(orden[1]) == 'escritorio.py'
     assert orden[2:] == ['--programa', 'pdf-a-word', 'a.pdf', 'a.docx']
 
 

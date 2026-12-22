@@ -129,7 +129,8 @@ jobs:
           curl -fsS -H "$cabecera" "$base/api/session/uso" |
             python3 -c 'import json, sys; assert json.load(sys.stdin)["peticion_maxima"] == 17 * 1024 ** 2'
           truncate -s 17M "$RUNNER_TEMP/excede-la-peticion.txt"
-          codigo=$(curl -sS -H "$cabecera" -F "files=@$RUNNER_TEMP/excede-la-peticion.txt" +            -o "$RUNNER_TEMP/rechazo-subida.json" -w '%{http_code}' "$base/api/files")
+          codigo=$(curl -sS -H "$cabecera" -F "files=@$RUNNER_TEMP/excede-la-peticion.txt" \
+            -o "$RUNNER_TEMP/rechazo-subida.json" -w '%{http_code}' "$base/api/files")
           test "$codigo" = 413
           python3 -c 'import json, sys; assert "17 MB" in json.load(open(sys.argv[1]))["error"]' "$RUNNER_TEMP/rechazo-subida.json"
 

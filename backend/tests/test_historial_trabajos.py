@@ -6,6 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
 
+import pytest
+
 from tests.conftest import RAIZ, SESION, subida
 
 ID = 'b' * 32
@@ -196,6 +198,8 @@ create_app('pesados').test_client().post('/api/tools/pdf-a-imagen', headers=cabe
     assert trabajo['archivos'] == [primera_salida, *nueva.json['files']]
 
 
+@pytest.mark.skipif(os.name == 'nt', reason='Windows no deja borrar el documento que un trabajo tiene '
+                    'abierto: el vaciado avisa y se reintenta (test_storage.py)')
 def test_vaciar_la_sesion_durante_una_entrada_no_recrea_archivos_ni_historial(entorno, monkeypatch):
     from api.tools import pdf_a_imagen
 
