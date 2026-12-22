@@ -186,6 +186,19 @@ function limpiezaProfunda(m: typeof MuPDF, doc: MuPDF.PDFDocument): void {
   sanearObjetos(trailer);
 }
 
+/**
+ * Con la xref en un flujo, MuPDF 1.28.1 pierde en silencio lo que se cambie en el
+ * trailer si es lo primero que se toca: quitar `Info` no lo quitaba. Un cambio
+ * previo en otro objeto crea el trailer que se guardará: hay que pedirlo después.
+ */
+function prepararCabecera(doc: MuPDF.PDFDocument): void {
+  const trailer = doc.getTrailer(), root = trailer.get('Root');
+  try {
+    root.put('CajaTemporal', 1);
+    root.delete('CajaTemporal');
+  } finally { root.destroy(); trailer.destroy(); }
+}
+
 /** Adaptador PDF. Las imágenes se procesan en su adaptador sin rasterizar JPEG. */
 export async function metadatosPdf(m:typeof MuPDF,p:PeticionMotor,avance:(n:number,total:number)=>void):Promise<ResultadoMotor> {
   if(!p.archivos.length)throw new Error('Selecciona al menos un archivo.');
@@ -200,6 +213,7 @@ export async function metadatosPdf(m:typeof MuPDF,p:PeticionMotor,avance:(n:numb
     const id=p.opciones.file_ids?.[i]??String(i);
     const doc=await abrirPdf(m,entrada);
     try {
+      prepararCabecera(doc);
       const trailer=doc.getTrailer(),root=trailer.get('Root');
       try {
         if(inspeccionar) {

@@ -94,6 +94,32 @@ def test_bmp_inspecciona_y_quita_datos_tras_los_pixeles(cliente):
         assert despues.tobytes() == antes.tobytes()
 
 
+@pytest.mark.parametrize('ruta', ['tablas-precision-referencia.pdf', 'firmas/objstm.pdf',
+                                  'revisiones-firma/revision-xref-flujo.pdf'])
+def test_quita_y_corrige_los_datos_con_la_xref_en_un_flujo(cliente, ruta):
+    """Así son los PDF que salen de «HTML a PDF» y de «Markdown a PDF»."""
+    original = (Path(__file__).resolve().parents[2] / 'docs/paridad' / ruta).read_bytes()
+
+    def metadatos(**opciones):
+        archivo = subir(original, 'flujo.pdf')
+        if 'cambios' in opciones:
+            opciones['cambios'] = {archivo: opciones['cambios']}
+        if 'seleccion' in opciones:
+            opciones['seleccion'] = {archivo: opciones['seleccion']}
+        with fitz.open(stream=contenido_de(aplicar(cliente, archivo, **opciones)), filetype='pdf') as pdf:
+            return pdf.metadata
+
+    with fitz.open(stream=original, filetype='pdf') as pdf:
+        productor = pdf.metadata['producer']
+    assert productor
+    for opciones in ({}, {'a_fondo': True}, {'seleccion': ['producer', 'title']}):
+        datos = metadatos(**opciones)
+        assert not datos['producer'] and not datos['title'], opciones
+    assert metadatos(cambios={'title': 'Título nuevo'})['title'] == 'Título nuevo'
+    datos = metadatos(seleccion=[], cambios={'title': 'Título nuevo'})
+    assert datos['title'] == 'Título nuevo' and datos['producer'] == productor
+
+
 def test_limpieza_profunda_de_formulario_con_adjuntos_respuestas_y_acciones(cliente):
     muestra = Path(__file__).resolve().parents[2] / 'docs/paridad/metadatos-referencia.pdf'
     salida = contenido_de(aplicar(cliente, subir(muestra.read_bytes(), 'referencia.pdf'), a_fondo=True))

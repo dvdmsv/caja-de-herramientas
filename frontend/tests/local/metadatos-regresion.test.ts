@@ -95,3 +95,22 @@ it('la limpieza a fondo escribe el texto de los tachados pendientes, girado con 
     expect([...direcciones]).toEqual(['0,1']);
   } finally { doc.destroy(); }
 });
+
+it.each(['firmas/objstm.pdf', 'revisiones-firma/revision-xref-flujo.pdf'])('quita y corrige los datos con la xref en un flujo: %s', async ruta => {
+  const bytes = await readFile(new URL('../../../docs/paridad/' + ruta, import.meta.url));
+  const entrada = { name: 'flujo.pdf', blob: new Blob([new Uint8Array(bytes)]) };
+  const limpiar = async (opciones: Record<string, unknown>, origen = entrada) => {
+    const salida = (await run(opciones, origen)).archivos[0];
+    const doc = new m.PDFDocument(await salida.blob.arrayBuffer());
+    try {
+      expect(Object.keys(doc.getTrailer().get('Root').asJS() as object)).not.toContain('CajaTemporal');
+      return { productor: doc.getMetaData('info:Producer'), titulo: doc.getMetaData('info:Title'), salida };
+    } finally { doc.destroy(); }
+  };
+  expect((await limpiar({})).productor).toBeUndefined();
+  expect((await limpiar({ a_fondo: true })).productor).toBeUndefined();
+  expect((await limpiar({ seleccion: { id: ['producer'] } })).productor).toBeUndefined();
+  expect(await limpiar({ cambios: { id: { title: 'Título nuevo' } } })).toMatchObject({ productor: undefined, titulo: 'Título nuevo' });
+  expect(await limpiar({ seleccion: { id: [] }, cambios: { id: { title: 'Título nuevo' } } }))
+    .toMatchObject({ productor: 'pyHanko 0.36.2', titulo: 'Título nuevo' });
+});

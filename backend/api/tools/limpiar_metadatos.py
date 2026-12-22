@@ -253,6 +253,17 @@ def _mirar_pdf(ruta: str, nombre: str) -> tuple[list, bool]:
     return campos, False
 
 
+def _preparar_cabecera(documento) -> None:
+    """Hace que se guarden los cambios del trailer, donde está `Info`.
+
+    Con la xref en un flujo —así escribe WeasyPrint—, MuPDF 1.25.5 pierde en
+    silencio lo que se cambie en el trailer si es lo primero que se toca: «borrar
+    todo» dejaba el título dentro. Reescribir antes otro objeto, tal cual, basta.
+    """
+    raiz = documento.pdf_catalog()
+    documento.update_object(raiz, documento.xref_object(raiz))
+
+
 def _limpiar_pdf(origen: str, destino: str, nombre: str, marcadas, cambios: dict,
                  a_fondo: bool) -> None:
     with _abrir_pdf(origen, nombre) as documento:
@@ -262,6 +273,7 @@ def _limpiar_pdf(origen: str, destino: str, nombre: str, marcadas, cambios: dict
             return
 
         try:
+            _preparar_cabecera(documento)
             if a_fondo:
                 for pagina in documento:
                     dar_recursos_a_las_formas(pagina)
