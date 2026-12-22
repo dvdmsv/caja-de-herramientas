@@ -59,12 +59,23 @@ export function cabeOtra(enCurso: number, pixelesEnCurso: number, pixeles: numbe
   return enCurso === 0 || (enCurso < maximo && pixelesEnCurso + pixeles <= PIXELES_A_LA_VEZ);
 }
 
+/**
+ * Qué ha pasado con una página. Sin memoria, Tesseract no lanza ningún error:
+ * escribe `pixdata_malloc fail` en la consola y devuelve el texto vacío, igual
+ * que con una página en blanco. La diferencia está en el TSV, que en una página
+ * en blanco trae al menos la fila de la página.
+ */
+export function resultadoOcr(datos: { text?: string | null; tsv?: string | null }): 'texto' | 'en blanco' | 'sin memoria' {
+  if (datos.text?.trim()) return 'texto';
+  return datos.tsv?.trim() ? 'en blanco' : 'sin memoria';
+}
+
 export async function ocrPdf(m:typeof MuPDF,p:PeticionMotor,avance:(n:number,total:number)=>void):Promise<ResultadoMotor> {
   if(!p.archivos.length||!/\.pdf$/i.test(p.archivos[0].name))throw new ErrorMotor(400, 'Selecciona un PDF.');
   const idioma=p.opciones['idioma']??'spa+eng',rehacer=p.opciones['rehacer']??false;
   if(typeof idioma!=='string'||!['spa','eng','spa+eng'].includes(idioma)||typeof rehacer!=='boolean')throw new ErrorMotor(400, 'Las opciones de OCR no son válidas.');
   const doc=await abrirPdf(m,p.archivos[0]);
-  const maximo=trabajadoresOcr(navigator.hardwareConcurrency,(navigator as {deviceMemory?:number}).deviceMemory);
+  let maximo=trabajadoresOcr(navigator.hardwareConcurrency,(navigator as {deviceMemory?:number}).deviceMemory);
   const creados:WorkerOCR[]=[],libres:WorkerOCR[]=[];
   const crear=async()=>{
     const assets=new URL('/assets/ocr/',self.location.origin).href;
@@ -75,6 +86,16 @@ export async function ocrPdf(m:typeof MuPDF,p:PeticionMotor,avance:(n:number,tot
   // orden: son PDF de pocos KB y así MuPDF sólo toca el documento desde aquí.
   const capas=new Map<number,Uint8Array>();
   const enCurso=new Set<Promise<void>>();
+  // Las que se quedaron sin memoria, para repetirlas al final de una en una.
+  const repetir=new Map<number,{png:Uint8Array<ArrayBuffer>;dpi:string}>();
+  const reconocer=async(w:WorkerOCR,pagina:number,png:Uint8Array<ArrayBuffer>,dpi:string)=>{
+    await w.setParameters({user_defined_dpi:dpi});
+    const {data}=await w.recognize(new Blob([png]),{pdfTextOnly:true},{pdf:true,text:true,tsv:true});
+    const estado=resultadoOcr(data);
+    if(estado==='texto'&&data.pdf)capas.set(pagina,Uint8Array.from(data.pdf));
+    return estado!=='sin memoria';
+  };
+  const cerrar=async(w:WorkerOCR)=>{creados.splice(creados.indexOf(w),1);await w.terminate();};
   let fallo: { error: unknown } | undefined;
   const comprobarFallo = () => { if (fallo) throw fallo.error; };
   const total=doc.countPages();let hechos=0,pixelesEnCurso=0;
@@ -116,12 +137,15 @@ export async function ocrPdf(m:typeof MuPDF,p:PeticionMotor,avance:(n:number,tot
         const pagina=n,dpi=String(Math.round(scale*72));
         const tarea=(async()=>{
           const w=libres.pop()??await crear();
-          try {
-            await w.setParameters({user_defined_dpi:dpi});
-            const result=await w.recognize(new Blob([png]),{pdfTextOnly:true},{pdf:true,text:true});
-            if(result.data.pdf&&result.data.text.trim())capas.set(pagina,Uint8Array.from(result.data.pdf));
-          }finally{libres.push(w);}
-          contar();
+          let bien=true;
+          try { bien=await reconocer(w,pagina,png,dpi); }
+          finally { if(bien)libres.push(w); }
+          if(bien){contar();return;}
+          // Un motor que no ha podido crecer seguiría fallando: se suelta, y
+          // con él su memoria, y desde aquí se trabaja con uno menos.
+          repetir.set(pagina,{png,dpi});
+          maximo=Math.max(1,maximo-1);
+          await cerrar(w);
         })().catch(error => { fallo ??= { error }; }).finally(() => {
           pixelesEnCurso -= pixeles;
           enCurso.delete(tarea);
@@ -131,13 +155,23 @@ export async function ocrPdf(m:typeof MuPDF,p:PeticionMotor,avance:(n:number,tot
     }
     await Promise.all(enCurso);
     comprobarFallo();
+    if(repetir.size)for(const w of libres.splice(0))await cerrar(w);
+    for(const [pagina,{png,dpi}] of repetir) {
+      const w=await crear();
+      try {
+        if(!await reconocer(w,pagina,png,dpi))throw new ErrorMotor(413,
+          `No hay memoria suficiente para reconocer la página ${pagina+1}. Cierra otras aplicaciones o divide el PDF.`);
+      }finally{await cerrar(w);}
+      contar();
+    }
     for(const n of [...capas.keys()].sort((a,b)=>a-b)) {
       const layer=new m.PDFDocument(capas.get(n)!);
       try{incorporar(m,doc,n,layer);}finally{layer.destroy();}
     }
-    // MuPDF 1.28.1 puede deduplicar incorrectamente Forms recién injertados.
+    // MuPDF 1.28.1 puede deduplicar incorrectamente Forms recién injertados: los
+    // guarda sin su contenido, y la página se queda sin el texto reconocido.
     // Recoger objetos sin fusionarlos conserva la estructura y el contenido.
-    const blob=guardarPdf(doc,rehacer?{garbage:2}:{});
+    const blob=guardarPdf(doc,{garbage:2});
     if(blob.size>250*1024*1024)throw new ErrorMotor(413, 'El PDF reconocido supera 250 MB.');
     return {archivos:[{name:base(p.archivos[0].name)+'-con-texto.pdf',blob}]};
   }finally{
