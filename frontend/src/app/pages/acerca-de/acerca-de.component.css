@@ -57,7 +57,14 @@
    bloque, a todo el ancho, que es como van las acciones en el móvil. */
 @media (max-width: 575.98px) {
   .pieza {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  /* La letra ampliada del sistema de Android agranda el texto y no los `em` de
+     las consultas: si la licencia no pudiera partirse, se saldría. */
+  .pieza__licencia {
+    text-align: end;
+    white-space: normal;
   }
 
   .pieza__para {
