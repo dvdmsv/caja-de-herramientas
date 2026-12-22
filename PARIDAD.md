@@ -58,7 +58,7 @@ Web y Windows comparten Angular, la API y gran parte de los motores Python. Web 
 
 #### Punto de reanudación
 
-**Siguiente paso: los recorridos nativos que faltan en el teléfono.** Selector y permisos de carpetas, compartir y abrir desde otras aplicaciones, exportar la bóveda, portapapeles, rúbrica guardada y avisos con la pantalla bloqueada. El teléfono se maneja por USB desde Windows. Lo comprobado está en [Teléfono ARM e instalador actualizado](#desarrollo-en-curso--teléfono-arm-e-instalador-actualizado).
+**Siguiente paso: los recorridos nativos que faltan en el teléfono.** Selector y permisos de carpetas, compartir y abrir desde otras aplicaciones, exportar la bóveda, portapapeles, rúbrica guardada y avisos con la pantalla bloqueada. El teléfono se maneja por USB desde Windows. La pasada de la rúbrica guardada, el portapapeles y la exportación se interrumpió sin resultados: antes de repetirla, borrar en el teléfono la bóveda de prueba si quedó creada (contraseña `Prueba-larga-2026`). Lo comprobado está en [Teléfono ARM e instalador actualizado](#desarrollo-en-curso--teléfono-arm-e-instalador-actualizado).
 
 **Decisiones pendientes.** Hacen falta de quien mantiene el proyecto: cuándo desplegar la Web, porque producción sigue en una compilación del 27 de noviembre; si DNIe y tarjeta entran en el contrato, y si Web y Windows pasan a firmar con PAdES, como Android.
 
@@ -70,7 +70,7 @@ Web y Windows comparten Angular, la API y gran parte de los motores Python. Web 
 - Tres pruebas de Chromium tenían defectos propios: dos buscaban `main`, y la de las llegadas en frío comparaba una URL que Angular reescribe.
 - Dos pruebas corrompían la memoria de MuPDF.js 1.28.1 al liberar sombreados que la biblioteca entrega sin contar la referencia, y hacían fallar a la prueba siguiente. La aplicación no recibe sombreados en sus dispositivos. [Explicación](frontend/tests/android/offline.spec.ts#L12)
 
-**Estado de las pruebas.** El 22 de diciembre de 2026 pasaron 1215 pruebas de Flask, 579 de los motores locales, 441 de Angular y los 428 recorridos Android en Chromium. En la integración continua pasaron la Web con su pila Docker y el instalador de Windows. La de Android falló en dos ejecuciones por una prueba distinta cada vez, las dos por no esperar lo suficiente; están corregidas y repetidas en local.
+**Estado de las pruebas.** El 22 de diciembre de 2026 pasaron 1215 pruebas de Flask, 579 de los motores locales, 441 de Angular y los 428 recorridos Android en Chromium. En la integración continua pasaron la Web con su pila Docker y el instalador de Windows. La de Android falló dos veces por pruebas que no esperaban lo suficiente y pasó entera tras corregirlas (ejecución 51078391339).
 
 **Dependencias.** La VM de Windows tiene instalada la compilación de esta rama, que se numera 0.3.0. Su bóveda y sus ajustes no cambiaron.
 
