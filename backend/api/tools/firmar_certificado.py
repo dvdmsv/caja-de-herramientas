@@ -113,7 +113,9 @@ def para_autofirma():
     record = storage.record_of(session_id, file_ids[0])
     if record.ext != '.pdf':
         raise ApiError('Sólo se puede firmar con certificado un PDF.', 400)
-    pagina, caja = _donde_va(storage.path_of(session_id, file_ids[0]), datos, ajustes)
+    pagina, caja, hoja = _donde_va(storage.path_of(session_id, file_ids[0]), datos, ajustes)
+    if caja:
+        caja = _para_autofirma(caja, hoja)
 
     return jsonify({
         # AutoFirma numera las páginas desde uno; `_donde_va` desde cero.
@@ -143,13 +145,13 @@ def firmar_certificado():
         raise ApiError('Sólo se puede firmar con certificado un PDF.', 400)
     origen = storage.path_of(session_id, file_ids[0])
 
-    pagina, caja = _donde_va(origen, datos, ajustes)
+    pagina, caja, hoja = _donde_va(origen, datos, ajustes)
 
     base = os.path.splitext(nombre_seguro(record.name))[0]
     destino, salida = storage.reserve_output(session_id, f'{base}-firmado.pdf')
 
     with open(origen, 'rb') as entrada:
-        firmado = _estampar(entrada.read(), ajustes, pagina, caja, firmante, sellador)
+        firmado = _estampar(entrada.read(), ajustes, pagina, caja, firmante, sellador, hoja['giro'])
     with open(destino, 'wb') as archivo:
         archivo.write(firmado)
 
@@ -206,8 +208,11 @@ def _medidas(ajustes: dict) -> tuple[float, float]:
     return ancho, alto
 
 
-def _donde_va(origen: str, datos: dict, ajustes: dict) -> tuple[int, tuple]:
-    """La página y el rectángulo del campo de firma, en coordenadas del PDF.
+def _donde_va(origen: str, datos: dict, ajustes: dict) -> tuple[int, tuple | None, dict]:
+    """La página, el rectángulo del campo de firma en coordenadas del PDF y la hoja.
+
+    De la hoja van su `/Rotate` y su `MediaBox`: el sello hay que dibujarlo
+    girado para que se lea derecho, y AutoFirma cuenta desde otra esquina.
 
     Aquí se juntan dos convenciones distintas y hay que traducir entre ellas:
 
@@ -217,12 +222,13 @@ def _donde_va(origen: str, datos: dict, ajustes: dict) -> tuple[int, tuple]:
       izquierda y **sin el giro** que tenga la página.
 
     PyMuPDF da lo contrario de las dos cosas —origen arriba y página ya girada—,
-    así que hay que pasar por `derotation_matrix` y luego voltear la `y`. Sin lo
-    primero el sello se va de sitio en cualquier PDF con `/Rotate`; sin lo
-    segundo, en todos.
+    así que hay que pasar por `derotation_matrix`, voltear la `y` y sumar el
+    origen del `/CropBox`. Sin lo primero el sello se va de sitio en cualquier PDF
+    con `/Rotate`; sin lo segundo, en todos; sin lo tercero, en los recortados.
+    No vale `transformation_matrix`: olvida el recorte si la página está girada.
     """
     if not ajustes['visible']:
-        return 0, None
+        return 0, None, {'giro': 0}
 
     x = params.decimal(datos, 'x', 0.5, 0.0, 1.0)
     y = params.decimal(datos, 'y', 0.85, 0.0, 1.0)
@@ -241,19 +247,34 @@ def _donde_va(origen: str, datos: dict, ajustes: dict) -> tuple[int, tuple]:
         rect = fitz.Rect(centro_x - medio_ancho, centro_y - medio_alto,
                          centro_x + medio_ancho, centro_y + medio_alto)
 
-        # A espacio sin girar, que es donde viven los campos de formulario.
-        sin_girar = caja * pagina.derotation_matrix
-        if pagina.rotation:
-            rect = rect * pagina.derotation_matrix
+        # A espacio de usuario, que es donde viven los campos de formulario.
+        rect = rect * pagina.derotation_matrix
         rect.normalize()
-        sin_girar.normalize()
+        izquierda = pagina.cropbox.x0
+        techo = pagina.mediabox.y1 - pagina.cropbox.y0
+        return (numero - 1,
+                (izquierda + rect.x0, techo - rect.y1, izquierda + rect.x1, techo - rect.y0),
+                {'giro': pagina.rotation % 360, 'media': tuple(pagina.mediabox)})
 
-        # Y de arriba-abajo a abajo-arriba, que es lo que entiende pyHanko.
-        suelo = sin_girar.y0 + sin_girar.y1
-        return numero - 1, (rect.x0, suelo - rect.y1, rect.x1, suelo - rect.y0)
+
+def _para_autofirma(caja: tuple, hoja: dict) -> tuple:
+    """La misma caja, como la cuenta AutoFirma.
+
+    AutoFirma quiere las coordenadas de la página **ya girada**, con el origen
+    abajo a la izquierda, y las devuelve ella al espacio del PDF. Es la cuenta
+    de iText al revés, sobre el `/MediaBox` y sin mirar el recorte.
+    """
+    x0, y0, x1, y1 = caja
+    _, _, derecha, arriba = hoja['media']
+    return {
+        90: (y0, derecha - x1, y1, derecha - x0),
+        180: (derecha - x1, arriba - y1, derecha - x0, arriba - y0),
+        270: (arriba - y1, x0, arriba - y0, x1),
+    }.get(hoja['giro'], caja)
 
 
-def _estampar(pdf: bytes, ajustes: dict, pagina: int, caja, firmante, sellador) -> bytes:
+def _estampar(pdf: bytes, ajustes: dict, pagina: int, caja, firmante, sellador,
+              giro: int = 0) -> bytes:
     """Firma el documento y devuelve los bytes del resultado.
 
     pyHanko escribe con **actualización incremental**: el archivo original queda
@@ -279,11 +300,14 @@ def _estampar(pdf: bytes, ajustes: dict, pagina: int, caja, firmante, sellador) 
 
     metadatos = signers.PdfSignatureMetadata(
         field_name=campo,
+        # PAdES, el perfil europeo y el mismo que firma Android. Sin pedirlo,
+        # pyHanko usa `adbe.pkcs7.detached`, el de Adobe.
+        subfilter=fields.SigSeedSubFilter.PADES,
         reason=ajustes['motivo'] or None,
         location=ajustes['lugar'] or None)
     pdf_signer = signers.PdfSigner(
         metadatos, signer=firmante, timestamper=sellador,
-        stamp_style=_estilo(ajustes))
+        stamp_style=firma_digital.girado(_estilo(ajustes), giro))
 
     try:
         salida = pdf_signer.sign_pdf(escritor, existing_fields_only=ajustes['visible'])

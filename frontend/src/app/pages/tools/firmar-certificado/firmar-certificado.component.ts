@@ -609,6 +609,9 @@ function extras(paquete: PaqueteAutofirma): Record<string, unknown> {
   const comunes = {
     signReason: paquete.motivo,
     signatureProductionCity: paquete.lugar,
+    // PAdES, como la vía del `.p12`. Las versiones nuevas de AutoFirma ya lo
+    // usan de serie; las antiguas, `adbe.pkcs7.detached`.
+    signatureSubFilter: 'ETSI.CAdES.detached',
   };
   if (!paquete.recuadro) {
     return comunes;

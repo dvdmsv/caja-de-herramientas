@@ -235,6 +235,39 @@ def estilo_de_sello(lineas: list[str], trazo=None, ancho: float = 0):
         border_width=1)
 
 
+def girado(estilo, giro: int):
+    """El mismo estilo, para una página con `/Rotate`.
+
+    La apariencia de un campo se dibuja en el espacio sin girar, así que en una
+    página girada saldría tumbada. Se maqueta con la caja como se ve y se gira
+    con la `/Matrix` de la forma: el lector la encaja él solo en el recuadro.
+    """
+    if giro % 360 == 0:
+        return estilo
+
+    import dataclasses
+
+    from pyhanko import stamp
+    from pyhanko.pdf_utils import generic, layout
+
+    matriz = {90: (0, 1, -1, 0, 0, 0), 180: (-1, 0, 0, -1, 0, 0), 270: (0, -1, 1, 0, 0, 0)}[giro % 360]
+
+    class SelloGirado(stamp.TextStamp):
+        def as_form_xobject(self):
+            forma = super().as_form_xobject()
+            forma['/Matrix'] = generic.ArrayObject([generic.NumberObject(n) for n in matriz])
+            return forma
+
+    class EstiloGirado(stamp.TextStampStyle):
+        def create_stamp(self, writer, box, text_params):
+            if giro % 180:
+                box = layout.BoxConstraints(width=box.height, height=box.width)
+            return SelloGirado(writer=writer, style=self, box=box, text_params=text_params)
+
+    return EstiloGirado(**{campo.name: getattr(estilo, campo.name)
+                           for campo in dataclasses.fields(estilo)})
+
+
 def error_de_sellado() -> ApiError:
     """Traduce un fallo de la TSA a algo que el usuario pueda entender.
 
