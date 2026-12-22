@@ -3,7 +3,7 @@ import { defaultTreeAdapter, parse, serialize, type DefaultTreeAdapterMap } from
 import { cuerpoMarkdown, leerMarkdown } from './markdown';
 import { estilosMarkdown } from './markdown-estilos';
 import { estilosImpresion } from './markdown-impresion';
-import { guardarPdf, escribirIndice, base } from './pdf';
+import { guardarPdf, corregirUnicode, escribirIndice, base } from './pdf';
 import { CUOTA_LOCAL } from './catalogo';
 import { decodificarHtml } from './codificacion-html';
 import { ErrorMotor, type ConsultarEstilosHtml, type PeticionMotor, type RasterizarSvg, type ResultadoMotor, type VectorizarSvg } from './tipos';
@@ -52,6 +52,11 @@ function arbolSaneado(html: string, titulos?: Set<string>, imprimir = false) {
         if (!('tagName' in hijo)) return [hijo];
         const elemento = hijo.tagName === 'link' ? hojaIncrustada(hijo) : hijo;
         if (!elemento || prohibidas.has(elemento.tagName)) return [];
+        if (imprimir && elemento.tagName === 'img' && !elemento.attrs.some(a => a.name === 'src' && /^\s*data:image\//i.test(a.value))) {
+          // Una imagen que no está dentro del documento no se pide: queda su texto alternativo.
+          const alternativo = elemento.attrs.find(a => a.name === 'alt')?.value;
+          return alternativo ? [{ nodeName: '#text', value: alternativo, parentNode: hijo.parentNode }] : [];
+        }
         if (imprimir && elemento.tagName === 'style') {
           const media = elemento.attrs.find(a => a.name === 'media')?.value ?? '';
           const tipo = elemento.attrs.find(a => a.name === 'type')?.value ?? 'text/css';
@@ -369,6 +374,7 @@ export async function convertirTexto(m: typeof MuPDF, p: PeticionMotor, avance: 
       } finally{writer.destroy();}
       const doc=new m.PDFDocument(buffer);
       try {
+        corregirUnicode(doc);
         escribirIndice(doc,indice);
         const maquetado = source;
         const agregarEnlace = (destino: MuPDF.PDFPage, enlace: EnlaceHtml) => {

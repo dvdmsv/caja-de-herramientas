@@ -1,4 +1,5 @@
 import type * as MuPDF from 'mupdf';
+import { corregirUnicode } from './pdf';
 import { TAMANO_MAXIMO, TAMANO_MINIMO } from '../../pages/visor/tipografia';
 import { ErrorMotor, type OpcionesMotor } from './tipos';
 
@@ -146,6 +147,7 @@ function modeloTexto(m: typeof MuPDF, doc: MuPDF.PDFDocument, texto: string, fue
     try {
       modelo.insertPage(0, hoja);
       // Subconjunta sólo la marca. Las fuentes del PDF pueden servir para editar formularios.
+      corregirUnicode(modelo);
       modelo.subsetFonts();
       const flujo = hoja.get('Contents'), diccionario = hoja.get('Resources', 'Font');
       const datos = flujo.readStream(), copia = doc.graftObject(diccionario);

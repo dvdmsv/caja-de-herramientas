@@ -97,7 +97,9 @@ def _a_srgb(imagen: Image.Image) -> Image.Image:
         return imagen
 
     modo = 'RGBA' if entrada.mode == 'RGBA' else 'RGB'
-    en_sitio = entrada.mode == modo
+    # Un TIFF sin comprimir queda mapeado del archivo, de sólo lectura: escribir
+    # encima tumbaba el proceso con una violación de segmento.
+    en_sitio = entrada.mode == modo and not entrada.readonly
     salida = None
     try:
         convertida = ImageCms.profileToProfile(

@@ -47,3 +47,22 @@ def test_los_colores_del_corpus_compartido_con_android(nombre, colores):
         obtenidos = [plana.getpixel(punto) for punto in ((30, 20), (90, 20), (30, 60), (90, 60))]
 
     assert np.abs(np.array(obtenidos) - np.array(colores)).max() <= 3
+
+
+def test_un_tiff_rgba_sin_comprimir_con_perfil_no_tumba_el_proceso(tmp_path):
+    """En otro proceso, porque el fallo era una violación de segmento."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from PIL import Image, ImageCms
+
+    ruta = tmp_path / 'perfil.tiff'
+    perfil = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
+    Image.new('RGBA', (64, 48), (200, 40, 30, 128)).save(ruta, icc_profile=perfil)
+    guion = ('import sys; from api import imaging; i = imaging.abrir(sys.argv[1], "perfil.tiff"); '
+             'print(i.mode, i.size, i.getpixel((5, 5))[3])')
+    proceso = subprocess.run([sys.executable, '-c', guion, str(ruta)], capture_output=True, text=True,
+                             cwd=Path(__file__).resolve().parents[1], timeout=60)
+    assert proceso.returncode == 0, proceso.stderr
+    assert proceso.stdout.split() == ['RGBA', '(64,', '48)', '128']

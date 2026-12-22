@@ -96,7 +96,13 @@ def _anadir_pagina(documento, imagen: Image.Image, tamano: str, orientacion: str
     hueco = fitz.Rect(margen, margen, ancho - margen, alto - margen)
     if hueco.is_empty or hueco.width <= 0 or hueco.height <= 0:
         hueco = pagina.rect  # margen imposible en una página diminuta
-    pagina.insert_image(hueco, stream=_a_jpeg(plana, calidad), keep_proportion=True)
+    # El encaje se calcula aquí: con `keep_proportion`, PyMuPDF 1.25.5 estira las
+    # imágenes exactamente cuadradas hasta llenar el hueco.
+    escala = min(hueco.width / plana.width, hueco.height / plana.height)
+    medio_ancho, medio_alto = plana.width * escala / 2, plana.height * escala / 2
+    centro_x, centro_y = (hueco.x0 + hueco.x1) / 2, (hueco.y0 + hueco.y1) / 2
+    caja = fitz.Rect(centro_x - medio_ancho, centro_y - medio_alto, centro_x + medio_ancho, centro_y + medio_alto)
+    pagina.insert_image(caja, stream=_a_jpeg(plana, calidad), keep_proportion=False)
 
 
 def _tamano_pagina(tamano_px: tuple[int, int], dpi, tamano: str,

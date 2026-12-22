@@ -70,6 +70,47 @@ async function rasterizarPagina(m: Motor, pagina: MuPDF.PDFPage, ppp: number,
   finally { canvas.width = canvas.height = 0; }
 }
 
+/**
+ * MuPDF escribe en `ToUnicode` el punto de código tal cual, y un PDF lo quiere en
+ * UTF-16: con «<1f600>» el emoji se veía bien, pero se copiaba y se buscaba como «ὠ».
+ */
+export function unicodeEnUtf16(mapa: string): string {
+  const par = (codigo: number) => [...String.fromCodePoint(codigo)].flatMap(c => c.split(''))
+    .map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+  return mapa
+    .replace(/<([0-9a-f]{4})>\s*<([0-9a-f]{4})>\s*<([0-9a-f]{5})>/gi, (_todo, desde: string, hasta: string, primero: string) => {
+      // Un tramo sólo puede variar en el último byte: se parte donde cambiaría otro.
+      const [a, b, codigo] = [desde, hasta, primero].map(n => parseInt(n, 16));
+      const tramos: string[] = [];
+      for (let glifo = a; glifo <= b;) {
+        const unicode = codigo + glifo - a;
+        const fin = Math.min(b, glifo + 255 - (unicode & 255), glifo + 255 - (glifo & 255));
+        tramos.push(`<${glifo.toString(16).padStart(4, '0')}> <${fin.toString(16).padStart(4, '0')}> <${par(unicode)}>`);
+        glifo = fin + 1;
+      }
+      return tramos.join('\n');
+    })
+    .replace(/(<[0-9a-f]{4}>\s*)<([0-9a-f]{5})>/gi, (_todo, glifo: string, codigo: string) => `${glifo}<${par(parseInt(codigo, 16))}>`)
+    // Un tramo partido cambia el recuento de su bloque, y hay lectores que se fían de él.
+    .replace(/\d+(\s+beginbfrange\s+)([^]*?)(\s*endbfrange)/g, (_todo, inicio: string, cuerpo: string, fin: string) =>
+      `${cuerpo.trim().split(/\n/).length}${inicio}${cuerpo}${fin}`);
+}
+
+/** Corrige las fuentes que acaba de escribir MuPDF. No es para un PDF ajeno. */
+export function corregirUnicode(doc: MuPDF.PDFDocument): void {
+  const hechos = new Set<number>();
+  for (let n = 1, total = doc.countObjects(); n < total; n++) {
+    const fuente = doc.newIndirect(n);
+    try {
+      const mapa = fuente.isDictionary() && fuente.get('Type').toString() === '/Font' ? fuente.get('ToUnicode') : undefined;
+      if (!mapa?.isStream() || hechos.has(mapa.asIndirect())) continue;
+      hechos.add(mapa.asIndirect());
+      const original = mapa.readStream().asString(), corregido = unicodeEnUtf16(original);
+      if (corregido !== original) mapa.writeStream(corregido);
+    } finally { fuente.destroy(); }
+  }
+}
+
 export function guardarPdf(doc: MuPDF.PDFDocument, opciones: Record<string, unknown> = {}): Blob {
   const buffer = doc.saveToBuffer({ garbage: 4, compress: true, ...opciones });
   try { return new Blob([buffer.asUint8Array().slice()], { type: 'application/pdf' }); }

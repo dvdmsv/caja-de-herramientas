@@ -373,3 +373,16 @@ def test_unir_respeta_destino_remoto_y_destino_con_nombre(cliente):
         assert list(manual.action.D) == [8, pikepdf.Name.XYZ, 10, 50, 2]
         assert seccion.destination[0].objgen == pdf.pages[1].objgen
         assert seccion.destination[1] == pikepdf.Name.Fit
+
+
+@pytest.mark.parametrize('tamano', [(300, 300), (400, 300), (300, 400)])
+def test_imagen_a_pdf_no_deforma_la_imagen(cliente, tamano):
+    """Las cuadradas salían estiradas hasta llenar la hoja."""
+    ident = subir(png(Image.new('RGB', tamano, 'navy')), 'foto.png')
+    salida = resultado(ejecutar(cliente, 'imagen-a-pdf', [ident], pagina='a4', orientacion='vertical'))
+    with fitz.open(salida) as documento:
+        pagina = documento[0]
+        caja = pagina.get_image_rects(pagina.get_images()[0][0])[0]
+        assert caja.width / caja.height == pytest.approx(tamano[0] / tamano[1], abs=.01)
+        assert (caja.x0 + caja.x1) / 2 == pytest.approx(pagina.rect.width / 2, abs=.5)
+        assert (caja.y0 + caja.y1) / 2 == pytest.approx(pagina.rect.height / 2, abs=.5)

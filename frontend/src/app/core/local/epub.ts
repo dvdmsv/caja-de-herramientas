@@ -1,7 +1,7 @@
 import type * as MuPDF from 'mupdf';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { PeticionMotor, ResultadoMotor } from './tipos';
-import { base, escribirIndice, guardarPdf } from './pdf';
+import { base, escribirIndice, corregirUnicode, guardarPdf } from './pdf';
 import { CUOTA_LOCAL } from './catalogo';
 import { estiloParaImpresion, fondosParaMuPdf } from './html-impresion';
 
@@ -98,6 +98,7 @@ export async function convertirEpub(m: typeof MuPDF, p: PeticionMotor,
         page: entrada.page ?? (entrada.uri ? libro.resolveLink(entrada.uri) : undefined), down: entrada.down && situar(entrada.down) }));
       escribirIndice(doc, situar(libro.loadOutline() ?? []));
       escribirEnlaces(libro, doc);
+      corregirUnicode(doc);
       doc.subsetFonts();
       for(const clave of ['Title','Author','Subject']) {
         const valor = libro.getMetaData('info:'+clave);
