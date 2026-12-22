@@ -750,3 +750,28 @@ def test_la_limpieza_a_fondo_escribe_el_texto_de_los_tachados_pendientes(cliente
     assert 'Dato que se borra' not in texto
     for escrito in ('SUSTITUTO SECRETO', 'Centrado ñ €', 'Derecha', 'una sola línea del recuadro'):
         assert escrito in texto
+
+
+def _letras_y_texto(pagina):
+    letras = {tramo['font'] for bloque in pagina.get_text('dict')['blocks']
+              for linea in bloque.get('lines', []) for tramo in linea['spans']}
+    return letras, pagina.get_text().split()
+
+
+def test_a_fondo_conserva_la_letra_de_una_forma_dentro_de_otra(cliente):
+    """La forma interior no trae recursos: usa los de la que la contiene."""
+    original = (Path(__file__).resolve().parents[2] / 'docs/paridad/tachado-form-referencia.pdf').read_bytes()
+    salida = contenido_de(aplicar(cliente, subir(original, 'formas.pdf'), a_fondo=True))
+    with fitz.open(stream=original, filetype='pdf') as antes, fitz.open(stream=salida, filetype='pdf') as despues:
+        for pagina, limpia in zip(antes, despues, strict=True):
+            assert _letras_y_texto(limpia) == _letras_y_texto(pagina)
+            assert limpia.get_pixmap().samples == pagina.get_pixmap().samples
+
+
+def test_tachar_en_otro_sitio_conserva_la_letra_de_una_forma_dentro_de_otra():
+    from api.tachados_pdf import aplicar_tachados
+
+    ruta = Path(__file__).resolve().parents[2] / 'docs/paridad/tachado-form-referencia.pdf'
+    with fitz.open(ruta) as antes, fitz.open(ruta) as despues:
+        aplicar_tachados(despues[2], [((150, 5, 160, 15), (0, 0, 0))])
+        assert _letras_y_texto(despues[2]) == _letras_y_texto(antes[2])

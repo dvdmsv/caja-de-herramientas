@@ -317,6 +317,22 @@ it('tacha sólo una aparición de un Form con etiquetas en línea y con nombre',
   } finally { salida.destroy(); }
 });
 
+it('tachar en otro sitio conserva la letra de una forma dentro de otra', async () => {
+  const buffer = await readFile(new URL('../../../docs/paridad/tachado-form-referencia.pdf', import.meta.url));
+  const entrada = { ...muestra, blob: new Blob([new Uint8Array(buffer)]) };
+  const leer = async (archivo: typeof entrada) => {
+    const doc = await abrirPdf(m, archivo), pagina = doc.loadPage(2), texto = pagina.toStructuredText();
+    const letras = new Set<string>();
+    try {
+      texto.walk({ onChar: (_c, _origen, fuente) => { letras.add(fuente.getName()); } });
+      return { texto: texto.asText(), letras: [...letras] };
+    } finally { texto.destroy(); pagina.destroy(); doc.destroy(); }
+  };
+  const tachados = [{ pagina: 3, color: 'negro', rects: [[0.8, 0.02, 0.85, 0.04]] }];
+  const [salida] = (await guardar({ tachados }, entrada)).archivos;
+  expect(await leer(salida as typeof entrada)).toEqual(await leer(entrada));
+});
+
 it('conserva el formulario al desmarcar una casilla o cambiar una opción', async () => {
   const datos = await readFile(new URL('../../../docs/paridad/aplanar-referencia.pdf', import.meta.url));
   const original = await abrirPdf(m, { name: 'formulario.pdf', blob: new Blob([new Uint8Array(datos)]) });

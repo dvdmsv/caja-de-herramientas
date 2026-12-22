@@ -11,7 +11,7 @@ export interface CuadroOblicuo { cuadro: MuPDF.Quad; angulo: number }
 type Modo = 'todo' | 'sin-imagenes' | 'solo-imagenes';
 
 /**
- * Las formas sin recursos propios usan los de la página: se los copia.
+ * Las formas sin recursos propios usan los de quien las contiene: se los copia.
  *
  * Es una forma antigua, pero válida, de escribir un PDF. Al tachar, MuPDF
  * reescribe cada forma con sus propios recursos, no encuentra lo heredado y lo
@@ -20,8 +20,8 @@ type Modo = 'todo' | 'sin-imagenes' | 'solo-imagenes';
 export function darRecursosALasFormas(doc: MuPDF.PDFDocument, numero: number): void {
   const pagina = doc.findPage(numero), recursos = pagina.getInheritable('Resources');
   const vistos = new Set<number>();
-  const visitar = (contenedor: MuPDF.PDFObject) => {
-    const lista = contenedor.get('Resources', 'XObject');
+  const visitar = (heredados: MuPDF.PDFObject) => {
+    const lista = heredados.get('XObject');
     try {
       if (!lista.isDictionary()) return;
       lista.forEach(forma => {
@@ -31,13 +31,14 @@ export function darRecursosALasFormas(doc: MuPDF.PDFDocument, numero: number): v
         const tipo = forma.get('Subtype'), propios = forma.get('Resources');
         try {
           if (!tipo.isName() || tipo.asName() !== 'Form') return;
-          if (propios.isNull()) forma.put('Resources', recursos);
-          visitar(forma);
+          // Dentro de otra forma se heredan los de esa forma, no los de la página.
+          if (propios.isNull()) forma.put('Resources', heredados);
+          visitar(propios.isNull() ? heredados : propios);
         } finally { tipo.destroy(); propios.destroy(); }
       });
     } finally { lista.destroy(); }
   };
-  try { if (recursos.isDictionary()) { pagina.put('Resources', recursos); visitar(pagina); } }
+  try { if (recursos.isDictionary()) { pagina.put('Resources', recursos); visitar(recursos); } }
   finally { recursos.destroy(); pagina.destroy(); }
 }
 

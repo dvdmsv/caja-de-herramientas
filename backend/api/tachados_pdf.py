@@ -10,7 +10,7 @@ from errors import ApiError
 
 
 def dar_recursos_a_las_formas(pagina: fitz.Page) -> None:
-    """Las formas sin recursos propios usan los de la página: se los copia.
+    """Las formas sin recursos propios usan los de quien las contiene: se los copia.
 
     Es una forma antigua, pero válida, de escribir un PDF. Al tachar, MuPDF
     reescribe cada forma con sus propios recursos, no encuentra lo heredado
@@ -20,9 +20,9 @@ def dar_recursos_a_las_formas(pagina: fitz.Page) -> None:
     tipo, recursos = documento.xref_get_key(pagina.xref, 'Resources')
     if tipo not in ('xref', 'dict'):
         return
-    pendientes, vistos = [pagina.xref], set()
+    pendientes, vistos = [(pagina.xref, recursos)], set()
     while pendientes:
-        actual = pendientes.pop()
+        actual, recursos = pendientes.pop()
         clase, lista = documento.xref_get_key(actual, 'Resources/XObject')
         if clase == 'xref':
             lista = documento.xref_object(int(lista.split()[0]))
@@ -30,9 +30,13 @@ def dar_recursos_a_las_formas(pagina: fitz.Page) -> None:
             if xref in vistos or documento.xref_get_key(xref, 'Subtype')[1] != '/Form':
                 continue
             vistos.add(xref)
-            if documento.xref_get_key(xref, 'Resources')[0] == 'null':
+            # Dentro de otra forma se heredan los de esa forma, no los de la
+            # página: con los de la página, el texto cambiaba de letra.
+            tipo, propios = documento.xref_get_key(xref, 'Resources')
+            if tipo == 'null':
                 documento.xref_set_key(xref, 'Resources', recursos)
-            pendientes.append(xref)
+                propios = recursos
+            pendientes.append((xref, propios))
 
 
 def aplicar_tachados(pagina: fitz.Page, zonas: list[tuple], *, pintar=True, modo='todo') -> None:
