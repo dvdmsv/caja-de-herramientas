@@ -11,6 +11,7 @@ interface PlanoHeic {
   height: number;
 }
 
+const MEMORIA_RETENIDA = 64 * 1024 * 1024;
 let motor: Promise<MainModule> | undefined;
 
 async function cargarMotor(): Promise<MainModule> {
@@ -78,22 +79,33 @@ export function convertirASrgb(m: typeof MuPDF, datos: Uint8ClampedArray, ancho:
   } finally { espacio.destroy(); }
 }
 
+/** Por franjas y desde la memoria de libheif: una copia entera de 27 MP son 110 MB más. */
 function lienzoRgba(plano: PlanoHeic, ajustar: (pixeles: Uint8ClampedArray, ancho: number) => void): OffscreenCanvas {
   const { width, height, stride, data } = plano;
-  const bytesPorFila = width * 4;
-  let pixeles: Uint8ClampedArray<ArrayBuffer>;
-  if (stride === bytesPorFila) {
-    pixeles = new Uint8ClampedArray(data.buffer, data.byteOffset, bytesPorFila * height);
-  } else {
-    pixeles = new Uint8ClampedArray(bytesPorFila * height);
-    for (let fila = 0; fila < height; fila++) {
-      pixeles.set(data.subarray(fila * stride, fila * stride + bytesPorFila), fila * bytesPorFila);
+  const canvas = new OffscreenCanvas(width, height), contexto = canvas.getContext('2d')!;
+  const bytesPorFila = width * 4, filas = Math.max(1, Math.floor(2 ** 20 / width));
+  for (let inicio = 0; inicio < height; inicio += filas) {
+    const cuantas = Math.min(filas, height - inicio);
+    const pixeles = new Uint8ClampedArray(bytesPorFila * cuantas);
+    for (let fila = 0; fila < cuantas; fila++) {
+      const origen = (inicio + fila) * stride;
+      pixeles.set(data.subarray(origen, origen + bytesPorFila), fila * bytesPorFila);
     }
+    ajustar(pixeles, width);
+    contexto.putImageData(new ImageData(pixeles, width, cuantas), 0, inicio);
   }
-  ajustar(pixeles, width);
-  const canvas = new OffscreenCanvas(width, height);
-  canvas.getContext('2d')!.putImageData(new ImageData(pixeles, width, height), 0, 0);
   return canvas;
+}
+
+/**
+ * Hace crecer la memoria una sola vez. El WebView de muchos teléfonos corre en
+ * unos 2 GB de direcciones, y crecer a saltos exige tener a la vez el tamaño viejo
+ * y el nuevo: tras un rato de uso, una foto de 27 MP dejaba de abrirse.
+ */
+function reservarMemoria(heif: MainModule, pixeles: number): void {
+  // RGBA, los planos YUV que decodifica y algo de holgura.
+  const bloque = heif._malloc(pixeles * 6);
+  if (bloque) heif._free(bloque);
 }
 
 export async function lienzoHeic(m: typeof MuPDF, blob: Blob, maximo: number): Promise<OffscreenCanvas> {
@@ -109,6 +121,7 @@ export async function lienzoHeic(m: typeof MuPDF, blob: Blob, maximo: number): P
       const alto = heif.heif_image_handle_get_height(foto);
       if (ancho <= 0 || alto <= 0) throw new Error('Dimensiones HEIC inválidas.');
       comprobarPixeles(ancho, alto, maximo);
+      reservarMemoria(heif, ancho * alto);
       // Antes de decodificar: reservar memoria después podría invalidar los píxeles.
       const perfil = perfilIcc(heif, foto);
       const decodificada: { image?: Parameters<MainModule['heif_image_release']>[0]; channels: PlanoHeic[] } =
@@ -124,5 +137,9 @@ export async function lienzoHeic(m: typeof MuPDF, blob: Blob, maximo: number): P
   } catch (error) {
     if (error instanceof ErrorMotor) throw error;
     throw new ErrorMotor(422, 'No se ha podido abrir la foto HEIC. Puede estar dañada o usar una variante incompatible.');
-  } finally { heif.heif_context_free(contexto); }
+  } finally {
+    heif.heif_context_free(contexto);
+    // La memoria de WebAssembly no encoge: tras una foto grande se suelta el motor entero.
+    if (heif.HEAPU8.length > MEMORIA_RETENIDA) motor = undefined;
+  }
 }

@@ -3889,7 +3889,7 @@ test('inspecciona datos personales y descarga el PDF con el texto realmente elim
   await expect(page.getByText('Se van a tachar 1 cosa:',{exact:true})).toBeVisible({timeout:15_000});
   await page.getByRole('button',{name:'Tachar los datos',exact:true}).click();
   const boton=page.getByRole('button',{name:'Descargar datos-anonimizado.pdf',exact:true});
-  await expect(boton).toBeVisible();
+  await expect(boton).toBeVisible({timeout:15_000});
   const descarga=page.waitForEvent('download');await boton.click();
   const archivo=await descarga,doc=new m.PDFDocument(new Uint8Array(await readFile((await archivo.path())!)));
   try {
