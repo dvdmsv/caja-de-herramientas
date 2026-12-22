@@ -127,6 +127,26 @@ def test_adjuntos_sin_nombre_repetidos_y_reenviados(entorno, tmp_path):
     assert b'El primero.' in leido.adjuntos[3].datos
 
 
+@pytest.mark.parametrize('linea', ['\n', '\r\n'])
+def test_un_correo_adjunto_conserva_sus_finales_de_linea(entorno, tmp_path, linea):
+    entorno()
+    from api import correo
+
+    dentro = EmailMessage()
+    dentro['Subject'] = 'Original'
+    dentro.set_content('El primero.')
+    mensaje = EmailMessage()
+    mensaje['Subject'] = 'Reenvío'
+    mensaje.set_content('Va adjunto.')
+    mensaje.add_attachment(dentro)
+    ruta = tmp_path / 'reenviado.eml'
+    ruta.write_bytes(mensaje.as_bytes(policy=mensaje.policy.clone(linesep=linea)))
+
+    [adjunto] = correo.leer(str(ruta), 'reenviado.eml').adjuntos
+    assert f'El primero.{linea}'.encode() in adjunto.datos
+    assert (b'\r\n' in adjunto.datos) == (linea == '\r\n')
+
+
 def test_lo_que_no_es_un_correo_se_rechaza(entorno, tmp_path):
     entorno()
     from api import correo

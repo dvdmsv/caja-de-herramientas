@@ -13,11 +13,17 @@ from markitdown.converter_utils.docx.pre_process import pre_process_docx
 
 from api.geometria_imagen_office import marcar_imagenes_word, transformar_ilustracion_office
 from api.imagenes_markdown import ImagenesOffice
-from api.pdf_estructura import enlace_markdown
+from api.pdf_estructura import enlace_markdown, escapar_en_linea, _proteger_inicio
 from api.listas_word import preparar_listas_docx, renderizar_lista
 
 _ESQUEMA = re.compile(r'^([a-z][a-z0-9+.-]*):', re.I)
 _CONTROL = re.compile(r'[\x00-\x1f\x7f]')
+# «Strong» ya lo trae mammoth; los otros énfasis de Word se perdían.
+_ESTILOS = '''u => u
+r[style-name='Emphasis'] => em
+r[style-name='Subtle Emphasis'] => em
+r[style-name='Intense Emphasis'] => strong > em
+r[style-name='Book Title'] => strong'''
 _ESQUEMAS = {'http', 'https', 'mailto', 'tel', 'ftp', 'file'}
 
 
@@ -59,6 +65,10 @@ class _MarkdownWord(_CustomMarkdownify):
         self.listas = listas
         self.imagenes = imagenes
 
+    def escape(self, text, parent_tags):
+        # Sin esto, «<nombre>» desaparecía al ver el Markdown y «[x]» parecía un enlace.
+        return escapar_en_linea(text) if text else ''
+
     def process_tag(self, nodo, parent_tags=None):
         if nodo.name == 'docx-lista':
             items = [(self.listas[id(parrafo)], self.process_element(parrafo, parent_tags=parent_tags))
@@ -88,11 +98,18 @@ class _MarkdownWord(_CustomMarkdownify):
     def convert_img(self, elemento, texto, parent_tags=None, **opciones):
         return self.imagenes.ilustracion(elemento.get('alt', ''), elemento.get('src'))
 
-    def convert_td(self, elemento, texto, parent_tags):
-        return super().convert_td(elemento, re.sub(r'(?<!\\)\|', r'\\|', texto), parent_tags)
+    def convert_p(self, elemento, texto, parent_tags):
+        if '_inline' in parent_tags:
+            return super().convert_p(elemento, texto, parent_tags)
+        texto = _proteger_inicio(texto.strip(' \t\r\n'))
+        return f'\n\n{texto}\n\n' if texto else ''
 
-    def convert_th(self, elemento, texto, parent_tags):
-        return super().convert_th(elemento, re.sub(r'(?<!\\)\|', r'\\|', texto), parent_tags)
+    def convert_td(self, elemento, texto, parent_tags):
+        texto = re.sub(r'(?<!\\)\|', r'\\|', ' '.join(texto.split()))
+        columnas = min(max(int(elemento.get('colspan', 1)), 1), 64)
+        return f' {texto} |' + '  |' * (columnas - 1)
+
+    convert_th = convert_td
 
 
 def _agrupar_listas(sopa, marcas):
@@ -122,6 +139,34 @@ def _agrupar_listas(sopa, marcas):
     return listas
 
 
+def _completar_filas(sopa):
+    """Markdown no combina celdas en vertical: sin las vacías, la fila de abajo se corre."""
+    for tabla in sopa.find_all('table'):
+        filas = [fila for fila in tabla.find_all('tr') if fila.find_parent('table') is tabla]
+        pendientes = {}
+        for fila in filas:
+            celdas = iter(fila.find_all(['td', 'th'], recursive=False))
+            columna, anterior = 0, None
+            while True:
+                if pendientes.get(columna):
+                    pendientes[columna] -= 1
+                    celda = sopa.new_tag('td')
+                    anterior.insert_after(celda) if anterior else fila.insert(0, celda)
+                    ancho = 1
+                else:
+                    celda = next(celdas, None)
+                    if celda is None:
+                        if any(pendientes.get(c) for c in pendientes if c > columna):
+                            columna += 1
+                            continue
+                        break
+                    ancho = int(celda.get('colspan', 1))
+                    for c in range(columna, columna + ancho):
+                        pendientes[c] = int(celda.get('rowspan', 1)) - 1
+                anterior = celda
+                columna += ancho
+
+
 class _HtmlWord(HtmlConverter):
     def __init__(self, marcas, imagenes):
         super().__init__()
@@ -132,6 +177,7 @@ class _HtmlWord(HtmlConverter):
         sopa = BeautifulSoup(html_content, 'html.parser')
         for elemento in sopa(['script', 'style']):
             elemento.decompose()
+        _completar_filas(sopa)
         listas = _agrupar_listas(sopa, self.marcas) if self.marcas else {}
         nombres = dict.fromkeys(a['id'] for a in sopa.find_all('a', id=True) if not a.has_attr('href'))
         usados = set()
@@ -159,7 +205,7 @@ def docx_a_markdown(ruta: str) -> str:
                 docx.seek(0)
                 html = mammoth.convert_to_html(
                     docx, include_embedded_style_map=False, external_file_access=False,
-                    style_map='\n'.join(parte for parte in (estilo, 'u => u') if parte),
+                    style_map='\n'.join(parte for parte in (estilo, _ESTILOS) if parte),
                     convert_image=mammoth.images.img_element(imagenes.identificar),
                 ).value
                 texto = _HtmlWord(marcas, imagenes).convert_string(html).markdown

@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from itertools import chain
 
-from api.pdf_estructura import _escapar_en_linea
+from api.pdf_estructura import escapar_en_linea
 
 ESPACIO_CHARTEX = 'http://schemas.microsoft.com/office/drawing/2014/chartex'
 _DIMENSIONES_CHARTEX = {'val': 'Value', 'x': 'X', 'y': 'Y', 'size': 'Size', 'colorVal': 'Color value',
@@ -108,7 +108,7 @@ def _filas_coordenadas(series, burbujas):
 
 def _tabla(filas):
     def linea(fila):
-        celdas = (_escapar_en_linea(re.sub(r'\r\n?|\n', ' ', celda).replace('&', '&amp;')) for celda in fila)
+        celdas = (escapar_en_linea(re.sub(r'\r\n?|\n', ' ', celda).replace('&', '&amp;')) for celda in fila)
         return '| ' + ' | '.join(celdas) + ' |'
 
     cabecera = next(filas)
@@ -152,7 +152,7 @@ def _etiqueta_grafico(origen):
     etiqueta = (' '.join(''.join(n.text or '' for n in p.iter() if _nombre(n) == 't')
                          for p in enriquecido if _nombre(p) == 'p')
                 if enriquecido is not None else _primera_etiqueta(origen))
-    return _escapar_en_linea(' '.join(etiqueta.split()).replace('&', '&amp;'))
+    return escapar_en_linea(' '.join(etiqueta.split()).replace('&', '&amp;'))
 
 
 def _filas_chartex(data, leer_rango):

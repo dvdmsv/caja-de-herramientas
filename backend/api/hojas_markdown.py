@@ -11,7 +11,7 @@ import re
 from collections.abc import Iterable, Iterator
 from decimal import ROUND_HALF_UP, Decimal
 
-from api.pdf_estructura import _escapar_en_linea, bloque_codigo_markdown
+from api.pdf_estructura import escapar_en_linea, bloque_codigo_markdown
 
 _SEPARADORES = ';\t,|'
 _CODIFICACION_XML = re.compile(rb'^\s*<\?xml[^>]*\bencoding\s*=\s*["\']([\w.:-]+)["\']')
@@ -90,14 +90,14 @@ def tabla(filas: Iterable[Iterable[str]]) -> str:
         return ''
     ancho = max(i + 1 for fila in limpias for i, celda in enumerate(fila) if celda)
     inicio = min(next(i for i, celda in enumerate(fila) if celda) for fila in limpias)
-    escritas = ['| ' + ' | '.join(map(_escapar_en_linea, (fila + [''] * ancho)[inicio:ancho])) + ' |' for fila in limpias]
+    escritas = ['| ' + ' | '.join(map(escapar_en_linea, (fila + [''] * ancho)[inicio:ancho])) + ' |' for fila in limpias]
     return '\n'.join([escritas[0], '| ' + ' | '.join(['---'] * (ancho - inicio)) + ' |', *escritas[1:]])
 
 
 def libro_a_markdown(ruta: str) -> str:
     hojas = _hojas_xls(ruta) if ruta.lower().endswith('.xls') else _hojas_xlsx(ruta)
     partes = [(nombre, tabla(filas)) for nombre, filas in hojas]
-    return '\n\n'.join(f'## {_escapar_en_linea(nombre)}\n\n{contenido}' for nombre, contenido in partes if contenido)
+    return '\n\n'.join(f'## {escapar_en_linea(nombre)}\n\n{contenido}' for nombre, contenido in partes if contenido)
 
 
 def _hojas_xlsx(ruta: str):

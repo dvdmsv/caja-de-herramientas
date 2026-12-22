@@ -8,7 +8,7 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
 from lxml import etree
 
-from api.pdf_estructura import _escapar_en_linea
+from api.pdf_estructura import escapar_en_linea
 
 _W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 _ROMANOS = (
@@ -181,7 +181,7 @@ class _ListasWord:
 
 
 def prefijo_visible(marca):
-    return re.sub(r'[.!#()+-]', lambda m: '\\' + m[0], _escapar_en_linea(marca.etiqueta)) + ' ' if marca.etiqueta else ''
+    return re.sub(r'[.!#()+-]', lambda m: '\\' + m[0], escapar_en_linea(marca.etiqueta)) + ' ' if marca.etiqueta else ''
 
 
 def renderizar_lista(items):

@@ -4,7 +4,9 @@ import type { Element } from 'xml-js';
 import {unzipSync,type Unzipped} from 'fflate';
 import { libroAMarkdown, textoAMarkdown } from './hojas-markdown';
 import {abrirPdf,base} from './pdf';
-import {enlaceMarkdown,estructuraPdf,markdownEstructurado,tablaMarkdown,tablaMarkdownFormateada,escaparMarkdown} from './estructura-pdf';
+import { protegerInicio } from './html-a-markdown';
+import { marcarFormato, resolverFormato } from './enfasis';
+import {enlaceMarkdown,estructuraPdf,markdownEstructurado,tablaMarkdownFormateada,escaparMarkdown} from './estructura-pdf';
 import { unirDocumentosMarkdown } from '../../shared/markdown-unido';
 import {leerCorreo} from './correo';
 import {comprobarEpub} from './epub';
@@ -24,7 +26,6 @@ function zip(bytes:Uint8Array, miembros?: Set<string>, abrirXml = true):Unzipped
 interface ContextoOffice {
   estilos: Map<string, Element>;
   numerar: (parrafo: Element) => MarcaWord | undefined;
-  estilo?: string;
   relaciones: Map<string, string>;
   atributoRelacion: string;
   marcadores: Map<string, string>;
@@ -160,12 +161,13 @@ function contenidoWord(elementos: Element[], ctx: ContextoOffice): string {
 function parrafoOffice(elemento: Element, ctx?: ContextoOffice): { titulo: string; texto: string } {
   const props = hijo(elemento, 'pPr');
   const estilo = String(atributo(hijo(props, 'pStyle'), 'val') ?? '');
-  const nivel = /^(?:Heading|T.tulo)([1-6])$/i.exec(estilo)?.[1];
+  // El identificador cambia con el idioma de Word («Ttulo1», «berschrift1»); el nombre, no.
+  const nombreEstilo = String(atributo(hijo(ctx?.estilos.get(estilo), 'name'), 'val') ?? '');
+  const nivel = (/^heading ([1-6])$/i.exec(nombreEstilo) ?? /^(?:Heading|T.?tulo)([1-6])$/i.exec(estilo))?.[1];
   const contenido = hijos(elemento).filter(c => c !== props);
-  return {
-    titulo: nivel ? '#'.repeat(Number(nivel)) + ' ' : '',
-    texto: ctx ? contenidoWord(contenido, { ...ctx, estilo }) : contenido.map(c => officeXml(c)).join(''),
-  };
+  const texto = resolverFormato(ctx ? contenidoWord(contenido, ctx) : contenido.map(c => officeXml(c)).join('')).trim();
+  return nivel ? { titulo: '#'.repeat(Number(nivel)) + ' ', texto: texto.replace(/\s+/g, ' ') }
+    : { titulo: '', texto: protegerInicio(texto) };
 }
 
 function bloquesWord(elemento: Element, ctx: ContextoOffice): string {
@@ -186,7 +188,7 @@ function bloquesWord(elemento: Element, ctx: ContextoOffice): string {
     const { titulo, texto } = parrafoOffice(hijo, ctx);
     if (titulo) {
       cerrarLista();
-      salida.push('\n\n' + titulo + prefijoVisibleWord(marca) + texto + '\n\n');
+      salida.push('\n\n' + titulo + (marca.etiqueta ? escaparMarkdown(marca.etiqueta) + ' ' : '') + texto + '\n\n');
     } else lista.push({ marca, texto });
   }
   cerrarLista();
@@ -302,24 +304,34 @@ function officeXml(e:Element,ctx?:ContextoOffice):string {
   if (ctx && tag === 'drawing') return dibujoWord(e, ctx);
   if (ctx && tag === 'imagedata') return imagenWord(e, ctx);
   if(tag==='t')return escaparMarkdown(textoXml(e));
-  if(['tab','br'].includes(tag))return tag==='tab'?'\t':'\n';
+  if (tag === 'tab') return ctx ? ' ' : '\t';
+  // Dos espacios delante, o Markdown junta las dos líneas. Un salto de página no es una línea.
+  if (tag === 'br') return ['page', 'column'].includes(String(atributo(e, 'type'))) ? '' : '  \n';
   if(tag==='r') {
     const text=hijos(e).filter(c=>nombre(c)!=='rPr').map(c=>officeXml(c,ctx)).join('');
     const props=hijos(e).find(c=>nombre(c)==='rPr');
-    const estilos=[props,...cadenaEstilos(ctx,String(atributo(hijo(props,'rStyle'),'val')??'')).map(s=>hijo(s,'rPr')),...cadenaEstilos(ctx,ctx?.estilo).map(s=>hijo(s,'rPr'))];
+    // Sólo el formato del propio texto: el del estilo del párrafo (una cita, un título) no es énfasis.
+    const estilos=[props,...cadenaEstilos(ctx,String(atributo(hijo(props,'rStyle'),'val')??'')).map(s=>hijo(s,'rPr'))];
     const bold=estilos.map(s=>booleanoXml(s,'b')).find(v=>v!==undefined)??false;
     const italic=estilos.map(s=>booleanoXml(s,'i')).find(v=>v!==undefined)??false;
-    return bold&&italic?'***'+text+'***':bold?'**'+text+'**':italic?'*'+text+'*':text;
+    const subrayado = hijo(props, 'u');
+    return marcarFormato(text, { negrita: bold, cursiva: italic, tachado: !!ctx && booleanoXml(props, 'strike'),
+      subrayado: !!ctx && !!subrayado && !['none', '0', 'false'].includes(String(atributo(subrayado, 'val') ?? 'single')) });
   }
   if(tag==='tbl') {
     const filasXml = hijos(e).filter(fila => nombre(fila) === 'tr');
     const filas = filasXml.map(fila => hijos(fila).filter(celda => nombre(celda) === 'tc')
-      .map(celda => officeXml(celda, ctx).trim()));
+      .flatMap(celda => {
+        // Una celda combinada ocupa varias columnas: sin las vacías, las siguientes se corren.
+        const columnas = Number(atributo(hijo(hijo(celda, 'tcPr'), 'gridSpan'), 'val') ?? 1);
+        const texto = officeXml(celda, ctx).trim().replace(/\s+/g, ' ');
+        return [texto, ...Array<string>(Math.min(Math.max(columnas || 1, 1), 64) - 1).fill('')];
+      }));
     if (ctx && filas[0]?.length && !hijo(hijo(filasXml[0], 'trPr'), 'tblHeader')) {
       // Markdown exige una cabecera incluso cuando todas las filas de Word son de datos.
       filas.unshift(filas[0].map(() => ''));
     }
-    return '\n\n' + (ctx ? tablaMarkdownFormateada(filas) : tablaMarkdown(filas)) + '\n\n';
+    return '\n\n' + tablaMarkdownFormateada(filas) + '\n\n';
   }
   if(tag==='p') {
     const { titulo, texto } = parrafoOffice(e, ctx);
@@ -425,8 +437,7 @@ function notasPresentacion(files: Unzipped, diapositiva: string, relaciones: Ele
     hijo(hijo(hijo(forma, 'nvSpPr'), 'nvPr'), 'ph')?.attributes?.['type'] === 'body');
   const texto = hijo(cuerpo, 'txBody');
   return texto ? hijos(texto).filter(p => nombre(p) === 'p')
-    .map(p => hijos(p).filter(n => ['r', 'br', 'fld'].includes(nombre(n))).map(n => officeXml(n)).join(''))
-    .join('\n').trim() : '';
+    .map(p => parrafoOffice(p).texto).filter(Boolean).join('\n\n') : '';
 }
 
 function posicionForma(forma: Element): [number, number] {
@@ -445,6 +456,12 @@ function formasPresentacion(arbol?: Element): Element[] {
     .map(forma => ({ forma, posicion: posicionForma(forma) }))
     .sort((a, b) => a.posicion[0] - b.posicion[0] || a.posicion[1] - b.posicion[1])
     .flatMap(({ forma }) => nombre(forma) === 'grpSp' ? formasPresentacion(forma) : [forma]);
+}
+
+/** El hueco 0 de la plantilla es el título, se llame como se llame. */
+function esTituloDiapositiva(forma: Element): boolean {
+  const hueco = hijo(hijo(hijo(forma, 'nvSpPr'), 'nvPr'), 'ph');
+  return !!hueco && Number(hueco.attributes?.['idx'] ?? 0) === 0;
 }
 
 function imagenPresentacion(forma: Element, prefijo: string): { alt: string; referencias: string[]; enlace: string } {
@@ -522,7 +539,10 @@ async function pptxMarkdown(bytes: Uint8Array, rasterizarSvg?: RasterizarSvg): P
         }
         return { texto };
       }
-      if (nombre(forma) !== 'pic') return { texto: officeXml(forma).trim() };
+      if (nombre(forma) !== 'pic') {
+        const texto = officeXml(forma).trim();
+        return { texto: texto && esTituloDiapositiva(forma) ? '# ' + texto.replace(/\s+/g, ' ') : texto };
+      }
       const imagen = imagenPresentacion(forma, prefijoDiapositiva);
       const archivo = imagen.referencias.map(id => imagenes.get(id)).find(Boolean);
       if (archivo) rutas.add(archivo);
@@ -539,7 +559,7 @@ async function pptxMarkdown(bytes: Uint8Array, rasterizarSvg?: RasterizarSvg): P
       const ilustracion = ilustracionOffice(foto.alt, etiqueta, usadas);
       return foto.enlace ? enlaceMarkdown(ilustracion, foto.enlace) : ilustracion;
     }).filter(Boolean).join('\n\n');
-    return [`# Diapositiva ${i + 1}`, contenido, notas && `### Notes:\n${notas}`].filter(Boolean).join('\n\n');
+    return [`<!-- Slide number: ${i + 1} -->\n${contenido}`.trimEnd(), notas && `### Notes:\n${notas}`].filter(Boolean).join('\n\n');
   }).join('\n\n');
   return [contenido, definicionesImagenesMarkdown(definiciones, usadas)].filter(Boolean).join('\n\n');
 }

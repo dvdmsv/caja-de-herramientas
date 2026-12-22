@@ -23,7 +23,7 @@ from markdownify import ATX, MarkdownConverter
 from api.epub import tiene_drm
 from api.estilos_listas import tipo_en_linea, tipos_de_lista
 from api.imagenes_markdown import carga_imagen, formato_ilustracion, referencia_imagen
-from api.pdf_estructura import bloque_codigo_markdown, enlace_markdown, _escapar_en_linea, _proteger_inicio
+from api.pdf_estructura import bloque_codigo_markdown, enlace_markdown, escapar_en_linea, _proteger_inicio
 from api.svg_png import leer_svg, svg_a_png, svg_con_imagenes
 
 _ESQUEMA = re.compile(r'^[a-z][a-z0-9+.-]*:', re.IGNORECASE)
@@ -274,7 +274,7 @@ class _ConversorEpub(MarkdownConverter):
         self.ruta = ruta
 
     def escape(self, text, parent_tags):
-        return _escapar_en_linea(text) if text else ''
+        return escapar_en_linea(text) if text else ''
 
     def convert_p(self, elemento, texto, parent_tags):
         if '_inline' in parent_tags:
@@ -318,7 +318,7 @@ class _ConversorEpub(MarkdownConverter):
 
     def _imagen(self, elemento, src):
         etiqueta = elemento.get('alt', elemento.get('aria-label'))
-        alt = _escapar_en_linea(re.sub(r'\s+', ' ', etiqueta or '').strip())
+        alt = escapar_en_linea(re.sub(r'\s+', ' ', etiqueta or '').strip())
         src = src.strip()
         referencia = self.ilustraciones.referencia(src, self.ruta)
         if referencia:
@@ -329,7 +329,7 @@ class _ConversorEpub(MarkdownConverter):
         if nodo.name == 'svg' and (referencia := self.vectores.get(id(nodo))):
             titulo = nodo.find('title', recursive=False)
             etiqueta = nodo.get('aria-label', titulo.get_text() if titulo is not None else 'Imagen')
-            alt = _escapar_en_linea(re.sub(r'\s+', ' ', etiqueta).strip())
+            alt = escapar_en_linea(re.sub(r'\s+', ' ', etiqueta).strip())
             return f'![{alt}][{referencia}]'
         if nodo.name == 'table' and not _maqueta(nodo):
             return self._tabla(nodo, parent_tags or set())
@@ -547,7 +547,7 @@ def epub_a_markdown(ruta: str) -> str:
             valores = list(filter(None, valores))
             if valores:
                 valor = ', '.join(valores) if propiedad == 'creator' else valores[0]
-                metadatos.append(f'**{etiqueta}:** {_escapar_en_linea(valor)}')
+                metadatos.append(f'**{etiqueta}:** {escapar_en_linea(valor)}')
         ilustraciones = _Ilustraciones(paquete, archivos, svg)
         capitulos = list(_capitulos_markdown(paquete, spine, ilustraciones))
         definiciones = '\n'.join(ilustraciones.definiciones.values())

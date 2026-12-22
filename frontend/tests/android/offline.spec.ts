@@ -4081,11 +4081,11 @@ test('descarga Markdown de PowerPoint con las notas del presentador en orden', a
   const [descarga] = await Promise.all([page.waitForEvent('download'),
     page.getByRole('button', { name: 'Descargar orden.md', exact: true }).click()]);
   const texto = await readFile((await descarga.path())!, 'utf8');
-  const diapositivas = texto.split(/^# Diapositiva \d+$/m).slice(1);
+  const diapositivas = texto.split(/^<!-- Slide number: \d+ -->$/m).slice(1);
   expect(diapositivas).toHaveLength(3);
   expect(diapositivas[0]).toContain('### Notes:\nGuion de apertura para el equipo.\n\nRevisar el total y pasar a preguntas.');
   expect(diapositivas[1]).toContain('### Notes:\nRecordatorio de la primera diapositiva.');
-  expect(diapositivas[2].trim()).toBe('Segunda\n\nContenido Segunda');
+  expect(diapositivas[2].trim()).toBe('# Segunda\n\nContenido Segunda');
   await page.goto('/herramientas/visor-markdown');
   await page.locator('label[for="modo-texto"]').click();
   await page.locator('#texto-md').fill(texto);

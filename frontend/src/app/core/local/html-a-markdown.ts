@@ -146,7 +146,7 @@ function textoLiteral(nodo: Nodo): string {
 }
 
 /** Que un párrafo que empieza como «1. » o «# » no se lea como lista o título. */
-const protegerInicio = (texto: string) => texto.replace(/^(\d{1,3})([.)])(?=\s)/, '$1\\$2').replace(/^([#>+-])(?=\s)/, '\\$1');
+export const protegerInicio = (texto: string) => texto.replace(/^(\d{1,3})([.)])(?=\s)/, '$1\\$2').replace(/^([#>+-])(?=\s)/, '\\$1');
 
 const BLOQUES = new Set(['div', 'section', 'article', 'figcaption', 'address', 'aside', 'center', 'details', 'dialog', 'fieldset',
   'figure', 'footer', 'form', 'header', 'hgroup', 'legend', 'main', 'nav', 'summary']);

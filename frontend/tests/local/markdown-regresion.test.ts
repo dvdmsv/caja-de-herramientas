@@ -289,7 +289,7 @@ it('conserva la numeración, la jerarquía y los reinicios de las listas de Word
   expect(html).toContain('<ul>\n<li>Preparar el equipo.</li>\n</ul>');
   expect(html).toContain('9.c) Tarea heredada del estilo.');
   expect(html).toContain('10.b) Subapartado reiniciado.');
-  expect(html).toContain('<h2>30. <strong>Encabezado numerado</strong></h2>');
+  expect(html).toContain('<h2>30. Encabezado numerado</h2>');
   expect(html).toContain('31 / iv. Numeración romana sustituida.');
   expect(html).toContain('31 / v. Segunda romana de la instancia.');
   expect(html).toContain('III. Primera sección romana.');
@@ -320,11 +320,11 @@ it('incrusta las imágenes de Word y comparte su definición con el mismo archiv
 
 it('PPTX sigue el orden real de diapositivas y coloca sus notas debajo', async () => {
   const resultado = await (await run([real('orden.pptx')])).archivos[0].blob.text();
-  const diapositivas = resultado.split(/^# Diapositiva \d+$/m).slice(1);
+  const diapositivas = resultado.split(/^<!-- Slide number: \d+ -->$/m).slice(1);
   expect(diapositivas).toHaveLength(3);
   expect(diapositivas[0]).toMatch(/Tercera\n\n### Notes:\nGuion de apertura para el equipo\.\n\nRevisar el total y pasar a preguntas\./);
   expect(diapositivas[1]).toMatch(/Primera\n\n### Notes:\nRecordatorio de la primera diapositiva\./);
-  expect(diapositivas[2].trim()).toBe('Segunda\n\nContenido Segunda');
+  expect(diapositivas[2].trim()).toBe('# Segunda\n\nContenido Segunda');
   expect(resultado).not.toContain('Numeración de la página de notas');
 });
 
@@ -506,3 +506,10 @@ const pdfEsperados: Record<string, string[]> = JSON.parse(readFileSync(new URL('
 it.each(Object.keys(pdfEsperados))('PDF a Markdown: %s', async nombre => {
   expect((await text('muestra.pdf', readFileSync(new URL(nombre, paridad)))).trim().split('\n')).toEqual(pdfEsperados[nombre]);
 });
+
+it.each(['word-formato-referencia.docx', 'word-titulos-espanol-referencia.docx', 'powerpoint-formato-referencia.pptx'])(
+  '%s conserva el formato igual que en la Web', async nombre => {
+    // `backend/tests/test_a_markdown.py` compara las mismas muestras con el mismo `.md`.
+    const esperado = readFileSync(`../docs/paridad/${nombre}.md`, 'utf8');
+    expect(await text(nombre, readFileSync(`../docs/paridad/${nombre}`))).toBe(esperado);
+  });

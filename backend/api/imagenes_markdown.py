@@ -47,9 +47,9 @@ class ImagenesOffice:
         return etiqueta
 
     def ilustracion(self, descripcion: str, etiqueta: str | None) -> str:
-        from api.pdf_estructura import _escapar_en_linea
+        from api.pdf_estructura import escapar_en_linea
 
-        alt = _escapar_en_linea(re.sub(r'\s+', ' ', descripcion).strip().replace('&', '&amp;'))
+        alt = escapar_en_linea(re.sub(r'\s+', ' ', descripcion).strip().replace('&', '&amp;'))
         if etiqueta not in self.recursos:
             return alt
         self.usadas.add(etiqueta)

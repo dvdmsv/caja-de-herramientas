@@ -1197,7 +1197,7 @@ def _escribir(bloque: Bloque, niveles: dict) -> str:
     if bloque.tipo == 'titulo':
         texto = ' '.join(_sin_negrita(r.texto.strip()) for r in bloque.renglones)
         if not any(t.enlace for r in bloque.renglones for linea in r.lineas for t in linea.tramos):
-            texto = _escapar_en_linea(texto)
+            texto = escapar_en_linea(texto)
         return '#' * niveles[bloque.estilo] + ' ' + texto
     if bloque.tipo == 'tabla':
         return _escribir_tabla(bloque.tabla)
@@ -1367,7 +1367,7 @@ def _formatear_tramo(texto: str, estilo: tuple | None) -> str:
         espacio = ' ' if nucleo.startswith('`') or nucleo.endswith('`') else ''
         nucleo = f'{valla}{espacio}{nucleo}{espacio}{valla}'
     else:
-        nucleo = _escapar_en_linea(nucleo)
+        nucleo = escapar_en_linea(nucleo)
         if cursiva:
             nucleo = f'*{nucleo}*'
         if negrita:
@@ -1383,7 +1383,7 @@ def enlace_markdown(texto: str, enlace: str) -> str:
     return f'{texto[:len(texto) - len(texto.lstrip())]}[{texto.strip()}]({destino}){texto[len(texto.rstrip()):]}'
 
 
-def _escapar_en_linea(texto: str) -> str:
+def escapar_en_linea(texto: str) -> str:
     texto = re.sub(r'([\\`*_\[\]<>|])', r'\\\1', texto)
     return texto
 
@@ -1412,7 +1412,7 @@ def _proteger_inicio(texto: str) -> str:
 
 
 def _parrafo_simple(texto: str) -> str:
-    return _proteger_inicio(_escapar_en_linea(texto))
+    return _proteger_inicio(escapar_en_linea(texto))
 
 
 def _markdown_a_html_simple(texto: str) -> str:

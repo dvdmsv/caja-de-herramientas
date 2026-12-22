@@ -525,7 +525,7 @@ def test_documento_a_markdown_conserva_las_notas_de_cada_diapositiva(cliente):
     tercera, primera, segunda = re.split(r'<!-- Slide number: \d+ -->', texto)[1:]
     assert re.search(r'Tercera\s+### Notes:\nGuion de apertura para el equipo\.\n\nRevisar el total y pasar a preguntas\.', tercera)
     assert re.search(r'Primera\s+### Notes:\nRecordatorio de la primera diapositiva\.', primera)
-    assert segunda.strip().splitlines() == ['# Segunda', 'Contenido Segunda']
+    assert segunda.strip().splitlines() == ['# Segunda', '', 'Contenido Segunda']
     assert 'Numeración de la página de notas' not in texto
 
 
@@ -873,3 +873,17 @@ def test_los_pdf_dan_el_mismo_markdown_que_en_android(nombre):
 
     texto = pdf_a_markdown(str(HOJAS.parent / nombre), conservar_enlaces=True)
     assert texto.strip().split('\n') == PDF_ESPERADOS[nombre]
+
+
+@pytest.mark.parametrize('nombre', ['word-formato-referencia.docx', 'word-titulos-espanol-referencia.docx',
+                                    'powerpoint-formato-referencia.pptx'])
+def test_word_y_powerpoint_dan_el_mismo_formato_que_en_android(cliente, nombre):
+    """Trozos partidos, énfasis, celdas combinadas y signos de Markdown; Android compara el mismo `.md`."""
+    from storage import storage
+    from tests.conftest import subida
+
+    ids = [storage.save_upload(SESION, subida((HOJAS.parent / nombre).read_bytes(), nombre)).id]
+    respuesta = cliente.post('/api/tools/a-markdown', headers={'X-Session-Id': SESION}, json={'file_ids': ids})
+    assert respuesta.status_code == 201, respuesta.json
+    esperado = (HOJAS.parent / f'{nombre}.md').read_text(encoding='utf-8').strip()
+    assert respuesta.json['vistas_previas'][0]['texto'] == esperado

@@ -95,7 +95,9 @@ def _leer_eml(ruta: str) -> Correo:
     with open(ruta, 'rb') as fh:
         crudo = fh.read()
     # Con la marca de orden de bytes delante, la primera cabecera no se reconoce.
-    mensaje = email.message_from_bytes(crudo.removeprefix(b'\xef\xbb\xbf'), policy=policy.default)
+    # Lo que se vuelve a escribir —un correo adjunto— conserva los finales de línea del original.
+    linea = '\r\n' if b'\r\n' in crudo else '\n'
+    mensaje = email.message_from_bytes(crudo.removeprefix(b'\xef\xbb\xbf'), policy=policy.default.clone(linesep=linea))
     correo = Correo(
         asunto=_cabecera(mensaje, 'Subject'),
         de=_direcciones(mensaje, 'From'),
