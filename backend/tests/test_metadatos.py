@@ -752,6 +752,20 @@ def test_la_limpieza_a_fondo_escribe_el_texto_de_los_tachados_pendientes(cliente
         assert escrito in texto
 
 
+def test_limpia_un_pdf_con_el_recuento_de_paginas_equivocado(cliente):
+    original = (Path(__file__).resolve().parents[2] / 'docs/paridad/aplanar-recuento-referencia.pdf').read_bytes()
+    salida = contenido_de(aplicar(cliente, subir(original, 'recuento.pdf')))
+    with fitz.open(stream=original, filetype='pdf') as antes, fitz.open(stream=salida, filetype='pdf') as despues:
+        assert len(despues) == len(antes)
+        assert not despues.metadata['producer']
+        for n in range(len(antes)):
+            try:
+                esperado = antes[n].get_text()
+            except (IndexError, RuntimeError, ValueError):
+                continue  # Página que el recuento promete y no existe.
+            assert despues[n].get_text() == esperado
+
+
 def _letras_y_texto(pagina):
     letras = {tramo['font'] for bloque in pagina.get_text('dict')['blocks']
               for linea in bloque.get('lines', []) for tramo in linea['spans']}

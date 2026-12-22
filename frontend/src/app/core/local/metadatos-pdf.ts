@@ -247,7 +247,7 @@ export async function metadatosPdf(m:typeof MuPDF,p:PeticionMotor,avance:(n:numb
           doc.setMetaData('info:'+campo[1],fecha(clave,(valor as string).trim()));
         }
         const sinCambios=!fondo&&Array.isArray(borrar)&&borrar.length===0&&Object.keys(nuevos).length===0;
-        resultado.archivos.push({name:base(entrada.name)+(fondo||borrar===null||(Array.isArray(borrar)&&borrar.length)?'-sin-metadatos.pdf':'-metadatos.pdf'),blob:sinCambios?entrada.blob:guardarPdf(doc,{clean:true,...(fondo?{garbage:2}:{})})});
+        resultado.archivos.push({name:base(entrada.name)+(fondo||borrar===null||(Array.isArray(borrar)&&borrar.length)?'-sin-metadatos.pdf':'-metadatos.pdf'),blob:sinCambios?entrada.blob:guardarPdf(doc,fondo?{clean:true,garbage:2}:{})});
       }finally{root.destroy();trailer.destroy();}
     }finally{doc.destroy();avance(i+1,p.archivos.length);}
   }

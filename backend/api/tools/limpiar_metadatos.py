@@ -305,7 +305,9 @@ def _limpiar_pdf(origen: str, destino: str, nombre: str, marcadas, cambios: dict
                         _limpiar_objetos_pdf(pdf)
                         pdf.save(destino, fix_metadata_version=False)
             else:
-                documento.save(destino, deflate=True, garbage=4, clean=True)
+                # Sin `clean`: reescribiría el contenido de las páginas, que aquí no se
+                # toca, y falla con un árbol de páginas mal contado.
+                documento.save(destino, deflate=True, garbage=4)
         except ApiError:
             raise
         except Exception as err:

@@ -114,3 +114,13 @@ it.each(['firmas/objstm.pdf', 'revisiones-firma/revision-xref-flujo.pdf'])('quit
   expect(await limpiar({ seleccion: { id: [] }, cambios: { id: { title: 'Título nuevo' } } }))
     .toMatchObject({ productor: 'pyHanko 0.36.2', titulo: 'Título nuevo' });
 });
+
+it('limpia un PDF con el recuento de páginas equivocado', async () => {
+  const bytes = await readFile(new URL('../../../docs/paridad/aplanar-recuento-referencia.pdf', import.meta.url));
+  const [salida] = (await run({}, { name: 'recuento.pdf', blob: new Blob([new Uint8Array(bytes)]) })).archivos;
+  const antes = new m.PDFDocument(new Uint8Array(bytes)), despues = new m.PDFDocument(await salida.blob.arrayBuffer());
+  try {
+    expect(despues.countPages()).toBe(antes.countPages());
+    expect(despues.getMetaData('info:Producer')).toBeUndefined();
+  } finally { antes.destroy(); despues.destroy(); }
+});
