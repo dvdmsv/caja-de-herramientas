@@ -70,7 +70,7 @@ Web y Windows comparten Angular, la API y gran parte de los motores Python. Web 
 - Tres pruebas de Chromium tenían defectos propios: dos buscaban `main`, y la de las llegadas en frío comparaba una URL que Angular reescribe.
 - Dos pruebas corrompían la memoria de MuPDF.js 1.28.1 al liberar sombreados que la biblioteca entrega sin contar la referencia, y hacían fallar a la prueba siguiente. La aplicación no recibe sombreados en sus dispositivos. [Explicación](frontend/tests/android/offline.spec.ts#L12)
 
-**Estado de las pruebas.** El 22 de diciembre de 2026 pasaron 1229 pruebas de Flask, 580 de los motores locales y 444 de Angular. Los 428 recorridos Android en Chromium pasaron antes de los avisos de Anonimizar; después se repitieron los 18 de datos personales, tachado y visor. En la integración continua pasaron la Web con su pila Docker y el instalador de Windows. La de Android falló dos veces por pruebas que no esperaban lo suficiente y pasó entera tras corregirlas (ejecución 51078391339).
+**Estado de las pruebas.** El 22 de diciembre de 2026 pasaron 1229 pruebas de Flask, 580 de los motores locales y 444 de Angular. También pasaron los 430 recorridos Android en Chromium. En la integración continua pasaron la Web con su pila Docker y el instalador de Windows. La de Android falló dos veces por pruebas que no esperaban lo suficiente y pasó entera tras corregirlas (ejecución 51078391339).
 
 **Dependencias.** Al pausar, el teléfono no estaba conectado y la VM de Windows no respondía en la red. La VM tiene instalada la compilación de esta rama, que se numera 0.3.0. Su bóveda y sus ajustes no cambiaron.
 
@@ -995,3 +995,12 @@ El 22 de diciembre, la muestra con adjuntos y firma destapó un fallo de Web y W
 - **Comprobación.** Los 145 se guardan con el mismo texto, los mismos campos y los mismos píxeles. Once herramientas aceptan el PDF firmado. [Regresión](backend/tests/test_abrir_pdf.py) · [Muestra](docs/paridad/anonimizar-sin-revisar-referencia.pdf)
 
 Volver a guardar un PDF firmado sigue invalidando la firma.
+
+## Desarrollo en curso · La lista de Organizar PDF se movía sola
+
+El 22 de diciembre falló en la CI de Android el arrastre de Organizar PDF. La prueba fallaba también en local, 13 de 50 veces, por dos causas:
+
+- **Fallo de la interfaz, común a las tres plataformas.** La lista cambiaba de sitio al llegar cada miniatura y al desaparecer «Pintando las miniaturas…». El dedo podía caer fuera del asa. Ahora cada miniatura tiene su hueco reservado y el aviso sólo lo oye el lector de pantalla. [Página](frontend/src/app/pages/tools/organizar-pdf/organizar-pdf.component.html)
+- **Defecto de la prueba.** Medía el asa durante el desplazamiento suave que sigue al foco. Ahora espera a que pare, y pasa 80 de 80 veces.
+
+La prueba «la lista de Organizar no se mueve mientras llegan las miniaturas» fallaba con la compilación anterior.

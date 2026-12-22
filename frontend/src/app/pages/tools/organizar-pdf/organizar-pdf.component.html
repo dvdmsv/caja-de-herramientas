@@ -25,12 +25,7 @@
           <span>· {{ eliminadas }} se van a eliminar</span>
         }
       </p>
-      @if (pintando) {
-        <span class="small text-body-secondary" aria-live="polite">
-          <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-          Pintando las miniaturas…
-        </span>
-      }
+      <span class="visually-hidden" aria-live="polite">{{ pintando ? 'Pintando las miniaturas…' : '' }}</span>
       @if (hayCambios) {
         <button #deshacerCambios type="button" class="btn btn-sm btn-outline-secondary"
           [disabled]="ocupado" (click)="restablecer()">
@@ -51,9 +46,13 @@
         <li #filaPagina class="list-group-item pagina-fila d-flex flex-wrap align-items-center gap-2 gap-sm-3"
           tabindex="-1" cdkDrag [cdkDragDisabled]="ocupado">
           <i class="bi bi-grip-vertical text-body-secondary asa" aria-hidden="true" cdkDragHandle></i>
-          @if (pagina.miniatura) {
-            <img class="miniatura" [src]="pagina.miniatura" alt=""
-              [style.transform]="'rotate(' + pagina.rotacion + 'deg)'">
+          @if (pagina.miniatura || pintando) {
+            <span class="hueco-miniatura" [class.pendiente]="!pagina.miniatura">
+              @if (pagina.miniatura) {
+                <img class="miniatura" [src]="pagina.miniatura" alt=""
+                  [style.transform]="'rotate(' + pagina.rotacion + 'deg)'">
+              }
+            </span>
           }
           <span class="flex-grow-1">
             <span class="fw-medium">Página {{ pagina.numero }}</span>

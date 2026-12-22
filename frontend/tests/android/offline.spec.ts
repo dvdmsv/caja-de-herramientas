@@ -3200,6 +3200,26 @@ test('cancela desde la interfaz mientras un trabajo espera a la vista previa', a
   await expect(page.getByText('Tu archivo está listo', { exact: true })).toBeVisible();
 });
 
+test('la lista de Organizar no se mueve mientras llegan las miniaturas', async ({ page }) => {
+  await page.goto('/herramientas/organizar-pdf');
+  await page.evaluate(() => {
+    const medidas = new Set<string>();
+    Object.assign(window, { medidas });
+    const medir = () => {
+      const filas = [...document.querySelectorAll('.pagina-fila')];
+      if (filas.length) medidas.add(filas.map(f => Math.round(f.getBoundingClientRect().top + scrollY)).join());
+      requestAnimationFrame(medir);
+    };
+    medir();
+  });
+  await page.locator('app-file-queue input[type=file]:not([webkitdirectory])')
+    .setInputFiles(fileURLToPath(new URL('../../../docs/paridad/organizar-referencia.pdf', import.meta.url)));
+  await expect(page.locator('.pagina-fila img')).toHaveCount(5);
+  await expect(page.locator('.hueco-miniatura.pendiente')).toHaveCount(0);
+  await expect(page.getByText('Pintando las miniaturas…')).toHaveCount(0);
+  expect(await page.evaluate(() => [...(window as unknown as { medidas: Set<string> }).medidas])).toHaveLength(1);
+});
+
 test('organiza un PDF sin red y conserva el índice al quitar la página del marcador padre', async ({ page }) => {
   await page.route('**/api/**', route => route.abort());
   await page.addInitScript(() => {
@@ -3220,6 +3240,17 @@ test('organiza un PDF sin red y conserva el índice al quitar la página del mar
   for (const n of [2, 4]) await page.getByRole('button', { name: `Quitar la página ${n}` }).click();
   const asa = filas.nth(1).locator('.asa');
   await asa.scrollIntoViewIfNeeded();
+  // Quitar una página lleva el foco al botón siguiente con desplazamiento suave:
+  // medir a mitad de la animación pulsaría fuera del asa.
+  await page.evaluate(() => new Promise<void>(listo => {
+    let anterior = -1, quietos = 0;
+    const mirar = () => {
+      quietos = scrollY === anterior ? quietos + 1 : 0;
+      anterior = scrollY;
+      if (quietos >= 10) listo(); else requestAnimationFrame(mirar);
+    };
+    mirar();
+  }));
   const origen = (await asa.boundingBox())!, destino = (await filas.first().boundingBox())!;
   const x = origen.x + origen.width / 2;
   await page.mouse.move(x, origen.y + origen.height / 2);
