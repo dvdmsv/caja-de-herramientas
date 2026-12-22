@@ -26,6 +26,7 @@ import {
   avisoError, avisoExito, aviso, confirmar, mensajeDeError, pedirContrasena,
 } from '../../shared/notify';
 import { IDS_DE_DATO, nombreDeDato } from '../../shared/datos-personales';
+import { avisosSinRevisar } from '../../shared/sin-revisar';
 import { copiarAlPortapapeles } from '../../shared/portapapeles';
 import { Coincidencia, IndiceTexto, OpcionesBusqueda } from './buscador';
 import { DestinoPdf } from './enlaces';
@@ -1158,9 +1159,12 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     try {
       const zonas = await this.buscarDatosPersonales();
       if (apertura !== this.apertura) return;
-      const fuera = zonas.fuera_de_pagina?.length
-        ? 'También hay datos en los metadatos o en el índice del documento. El visor no los cambia: '
-          + 'los borra «Anonimizar PDF».' : '';
+      const fuera = [
+        ...(zonas.fuera_de_pagina?.length
+          ? ['También hay datos en los metadatos o en el índice del documento. El visor no los cambia: '
+            + 'los borra «Anonimizar PDF».'] : []),
+        ...avisosSinRevisar(zonas.sin_revisar),
+      ].join(' ');
       if (zonas.total === 0) {
         aviso('No se ha encontrado ningún DNI, NIE, teléfono, correo ni cuenta bancaria en las páginas.'
           + (fuera && ` ${fuera}`));

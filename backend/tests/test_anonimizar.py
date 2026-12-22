@@ -772,3 +772,16 @@ def test_un_documento_con_el_dato_solo_en_el_titulo_se_puede_limpiar(cliente):
     from storage import storage
     with fitz.open(storage.path_of(SESION, respuesta.get_json()['files'][0]['id'])) as limpio:
         assert limpio.metadata['title'] == 'Expediente [borrado]'
+
+
+def test_la_inspeccion_dice_que_adjuntos_y_firmas_no_mira(cliente):
+    """La misma muestra que `anonimizar.test.ts`: las dos versiones avisan igual."""
+    muestra = Path(__file__).resolve().parents[2] / 'docs/paridad/anonimizar-sin-revisar-referencia.pdf'
+    for datos, esperado in [
+        (muestra.read_bytes(), {'adjuntos': ['nómina.txt', 'nota.txt'], 'firmas': 1}),
+        (documento(['DNI 12345678Z']), {'adjuntos': [], 'firmas': 0}),
+    ]:
+        respuesta = cliente.post('/api/tools/anonimizar-pdf/inspeccionar', headers={'X-Session-Id': SESION},
+                                 json={'file_ids': [subir(datos)], 'tipos': ['dni']})
+        assert respuesta.json['total'] == 1
+        assert respuesta.json['sin_revisar'] == esperado

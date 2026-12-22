@@ -15,8 +15,9 @@ mismo los comparte con el visor, que llama a `/inspeccionar` para pre-marcar las
 coincidencias y dejar que las revises antes de guardar: reescribir las
 expresiones en TypeScript sería garantizar que las dos versiones se separan.
 
-Lo que **no** hace: tocar los metadatos ni los adjuntos, que son otro sitio donde
-puede quedar un nombre. Eso es «Editar metadatos», y la página lo dice.
+Lo que **no** hace: mirar dentro de los archivos adjuntos ni en el certificado de
+una firma, que son otro sitio donde puede quedar un nombre. La inspección dice
+cuáles lleva el documento (`sin_revisar`) y la página lo avisa.
 """
 import os
 from bisect import bisect_left
@@ -28,6 +29,7 @@ from flask import Blueprint, jsonify
 
 import config
 from api import current_session, datos_del_documento, limites, params, patrones, progreso
+from api.abrir_pdf import abrir
 from api.alternativas_pdf import (aplicar_estructura, editar_alternativas,
                                   preparar_estructura, retirar_recursos_sustituidos)
 from api.anotaciones_tachadas import textos_encima
@@ -114,6 +116,7 @@ def inspeccionar():
         'paginas': paginas,
         # Título, autor e índice no tienen un sitio en la página que marcar.
         'fuera_de_pagina': fuera,
+        'sin_revisar': datos_del_documento.sin_revisar(ruta),
         # Lo que casa con la expresión propia, para el constructor: «casaría con
         # EXP-2026-0001, EXP-2025-0042…». El visor no lo usa.
         'ejemplos': ejemplos,
@@ -159,7 +162,7 @@ def anonimizar_pdf():
     color = COLORES[params.opcion(datos, 'color', COLORES, 'negro')]
 
     ruta, record = _documento(session_id, file_ids[0])
-    with fitz.open(ruta) as documento, storage.lote_salidas(session_id) as reservar:
+    with abrir(ruta) as documento, storage.lote_salidas(session_id) as reservar:
         _comprobar_abierto(documento)
         datos_por_pagina: dict[int, set[str]] = {}
         zonas, sin_capa = _zonas(documento, tipos, propio, datos_por_pagina=datos_por_pagina)

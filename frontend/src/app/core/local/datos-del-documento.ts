@@ -82,3 +82,26 @@ export function borrarDelDocumento(doc: MuPDF.PDFDocument, buscar: Buscar): void
     throw new ErrorMotor(422, 'No se han podido borrar los datos del título o del índice. No se ha guardado la copia.');
   }
 }
+
+/** Lo que lleva el PDF y no se mira, igual que `sin_revisar` en `datos_del_documento.py`. */
+export function sinRevisar(doc: MuPDF.PDFDocument): { adjuntos: string[]; firmas: number } {
+  const adjuntos = new Set<string>();
+  const anadir = (archivo: MuPDF.PDFObject, reserva: string) => {
+    const nombre = [archivo.get('UF'), archivo.get('F')].find(valor => valor.isString())?.asString();
+    adjuntos.add(nombre || reserva);
+  };
+  for (const [nombre, archivo] of Object.entries(doc.getEmbeddedFiles())) anadir(archivo, nombre);
+  for (let n = 0; n < doc.countPages(); n++) {
+    const anotaciones = doc.findPage(n).get('Annots');
+    for (let i = 0; i < anotaciones.length; i++) {
+      const anotacion = anotaciones.get(i);
+      if (String(anotacion.get('Subtype')) === '/FileAttachment') anadir(anotacion.get('FS'), 'archivo sin nombre');
+    }
+  }
+  let firmas = 0;
+  for (let n = 1; n < doc.countObjects(); n++) {
+    const objeto = doc.newIndirect(n);
+    if (objeto.get('ByteRange').isArray() && String(objeto.get('SubFilter')) !== '/ETSI.RFC3161') firmas++;
+  }
+  return { adjuntos: [...adjuntos], firmas };
+}

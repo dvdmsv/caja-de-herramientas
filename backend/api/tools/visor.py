@@ -19,6 +19,7 @@ from flask import Blueprint, jsonify
 
 import config
 from api import current_session, params, progreso, visor_anotaciones
+from api.abrir_pdf import abrir
 from api.tipografia import (COLORES_TEXTO, CONTROLES, FAMILIAS, FUENTES, INTERLINEADO,
                             TAMANO_MAXIMO, TAMANO_MINIMO, para_fuente_base)
 from api import limites
@@ -87,7 +88,7 @@ def guardar():
     origen = storage.path_of(session_id, file_ids[0])
 
     try:
-        documento = fitz.open(origen)
+        documento = abrir(origen)
     except Exception as err:
         raise ApiError(f'No se ha podido abrir el PDF: {err}', 422) from err
 

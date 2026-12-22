@@ -1,4 +1,5 @@
 import {afterAll,beforeAll,it,expect} from 'vitest';
+import { readFile } from 'node:fs/promises';
 import * as m from 'mupdf';
 import type { ZonasAnonimizado } from '../../src/app/core/api.service';
 import {anonimizar} from '../../src/app/core/local/anonimizar';
@@ -468,5 +469,18 @@ it('avisa de las páginas con imágenes sin texto en la inspección y el resulta
   for (const slug of ['anonimizar-pdf/inspeccionar', 'anonimizar-pdf']) {
     const r = await anonimizar(m, {slug, archivos: [archivo], opciones: {tipos: ['dni']}}, () => {});
     expect(r.datos?.['paginas_sin_capa']).toEqual([2]);
+  }
+});
+
+it('la inspección dice qué adjuntos y firmas no mira, igual que Flask', async () => {
+  const muestra = await readFile(new URL('../../../docs/paridad/anonimizar-sin-revisar-referencia.pdf', import.meta.url));
+  for (const [archivo, esperado] of [
+    [{ name: 'a.pdf', blob: new Blob([Uint8Array.from(muestra)]) }, { adjuntos: ['nómina.txt', 'nota.txt'], firmas: 1 }],
+    [entrada(), { adjuntos: [], firmas: 0 }],
+  ] as const) {
+    const { datos: vistos } = await anonimizar(m, {
+      slug: 'anonimizar-pdf/inspeccionar', archivos: [archivo], opciones: { tipos: ['dni'] },
+    }, () => undefined);
+    expect(vistos).toMatchObject({ total: 1, sin_revisar: esperado });
   }
 });

@@ -16,6 +16,7 @@ from PIL import Image
 from flask import Blueprint, jsonify, send_file
 
 from api import current_session, imaging, limites, params, vista_previa
+from api.abrir_pdf import abrir
 from api.formatos import salidas_disponibles
 from api.pdf_geometria import matriz_pagina
 from errors import ApiError
@@ -139,7 +140,7 @@ def firma_preparada(session_id: str, datos: dict, clave: str = 'firma_id',
 def _firmar_pdf(origen: str, destino: str, firma: Image.Image, x: float, y: float,
                 ancho: float, rotacion: float, numero: int, todas: bool) -> None:
     try:
-        documento = fitz.open(origen)
+        documento = abrir(origen)
     except Exception as err:
         raise ApiError(f'No se ha podido abrir el PDF: {err}', 422) from err
 

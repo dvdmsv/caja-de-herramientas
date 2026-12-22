@@ -1,6 +1,6 @@
 import type * as MuPDF from 'mupdf';
 import { textosEncima } from './anotaciones-tachadas';
-import { borrarDelDocumento, dondeEnElDocumento } from './datos-del-documento';
+import { borrarDelDocumento, dondeEnElDocumento, sinRevisar } from './datos-del-documento';
 import { ErrorMotor, type PeticionMotor, type ResultadoMotor } from './tipos';
 import {abrirPdf,guardarPdf,base} from './pdf';
 import { ajustes } from './patrones';
@@ -241,7 +241,7 @@ export async function anonimizar(
     if(!conTexto)throw new ErrorMotor(422, 'Este PDF no tiene texto y necesita OCR. Pásalo antes por «PDF con OCR» y vuelve aquí.');
     const buscarTexto = (texto: string) => busqueda.buscar(texto);
     const fuera = dondeEnElDocumento(doc, buscarTexto);
-    if(inspeccionar)return {archivos:[],datos:{fuera_de_pagina:fuera,total,recuento:[...recuento].map(([tipo,cuantas])=>({tipo,cuantas})),paginas,ejemplos,paginas_sin_capa:sinCapa}};
+    if(inspeccionar)return {archivos:[],datos:{fuera_de_pagina:fuera,sin_revisar:sinRevisar(doc),total,recuento:[...recuento].map(([tipo,cuantas])=>({tipo,cuantas})),paginas,ejemplos,paginas_sin_capa:sinCapa}};
     if(!total&&!fuera.length)throw new ErrorMotor(422, 'No se ha encontrado ninguno de los datos marcados. El documento se queda como estaba.');
     const datosPorPagina = new Map<number, Set<string>>();
     const datosDocumento = new Set<string>();

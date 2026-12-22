@@ -8,6 +8,7 @@ import fitz  # PyMuPDF
 from flask import Blueprint, jsonify
 
 from api import current_session, imaging, params, progreso, vista_previa
+from api.abrir_pdf import abrir
 from api.pdf_geometria import matriz_pagina
 from api.tipografia import COLORES_TEXTO, FAMILIAS, TAMANO_MAXIMO, TAMANO_MINIMO, fuente, limpiar
 from errors import ApiError
@@ -130,7 +131,7 @@ def _leer_imagen(session_id: str, datos: dict) -> dict:
 
 def _abrir(origen: str, nombre: str):
     try:
-        documento = fitz.open(origen)
+        documento = abrir(origen)
     except Exception as err:
         raise ApiError(f'No se ha podido abrir "{nombre}": {err}', 422) from err
     if not documento.is_pdf:

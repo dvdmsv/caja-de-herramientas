@@ -103,6 +103,17 @@
     </div>
   }
 
+  @if (avisos.length) {
+    <div class="alert alert-warning mt-4" role="status">
+      <strong>Hay partes de este PDF que no se revisan:</strong>
+      <ul class="mb-0 mt-1">
+        @for (texto of avisos; track texto) {
+          <li class="text-break">{{ texto }}</li>
+        }
+      </ul>
+    </div>
+  }
+
   @if (paginasSinCapa.length && !resultados.length) {
     <div class="alert alert-warning mt-4" role="status">
       Las páginas {{ paginasSinCapa.join(', ') }} contienen imágenes sin texto reconocible.
@@ -120,7 +131,7 @@
       tacharlo invalida la firma, porque reescribe el documento.
       <span class="d-block mt-1">
         Para nombres y direcciones, puedes tachar a mano en el visor. Usa «Editar metadatos»
-        para limpiar los metadatos y revisa los adjuntos por separado.
+        para limpiar los metadatos.
       </span>
     </div>
   </div>

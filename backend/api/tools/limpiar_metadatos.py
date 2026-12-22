@@ -43,6 +43,7 @@ from flask import Blueprint, jsonify
 from api.tachados_pdf import dar_recursos_a_las_formas
 from api.tipografia import para_fuente_base
 from api import current_session, imaging, limites, metadatos_contenedores, params, progreso
+from api.abrir_pdf import abrir
 from api.formatos import extension_de, extensiones_de_entrada, salidas_disponibles
 from api.metadatos_tiff import (
     CAMPOS_EDITABLES, CAMPOS_EXIF, CAMPOS_IFD_FOTO, IFD_FOTO, IFD_GPS, IFD_INTEROPERABILIDAD,
@@ -422,7 +423,7 @@ def _filtrar_texto_oculto(contenido, recursos) -> bytes | None:
 
 def _abrir_pdf(ruta: str, nombre: str):
     try:
-        documento = fitz.open(ruta)
+        documento = abrir(ruta)
     except Exception as err:
         raise ApiError(f'No se ha podido abrir "{nombre}": {err}', 422) from err
     if documento.needs_pass:

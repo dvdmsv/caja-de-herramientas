@@ -12,6 +12,7 @@ import { ResultListComponent } from '../../../shared/result-list/result-list.com
 import { ToolControlsComponent } from '../../../shared/tool-controls/tool-controls.component';
 import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component';
 import { mensajeDeError } from '../../../shared/notify';
+import { avisosSinRevisar } from '../../../shared/sin-revisar';
 
 /** Espera antes de volver a contar mientras se escribe la expresión propia. */
 const ESPERA = 350;
@@ -44,6 +45,8 @@ export class AnonimizarPdfComponent extends PaginaHerramienta implements OnDestr
   recuento: RecuentoAnonimizado[] | null = null;
   /** Dónde más aparece, sin contar las páginas: «metadatos», «índice». */
   fuera: string[] = [];
+  /** Lo que lleva este documento y aquí no se mira. */
+  avisos: string[] = [];
   total = 0;
   contando = false;
   paginasSinCapa: number[] = [];
@@ -193,6 +196,7 @@ export class AnonimizarPdfComponent extends PaginaHerramienta implements OnDestr
         this.paginasSinCapa = zonas.paginas_sin_capa ?? [];
         this.recuento = zonas.recuento;
         this.fuera = zonas.fuera_de_pagina ?? [];
+        this.avisos = avisosSinRevisar(zonas.sin_revisar);
         this.ejemplos = zonas.ejemplos ?? [];
       },
       error: err => {
@@ -218,6 +222,7 @@ export class AnonimizarPdfComponent extends PaginaHerramienta implements OnDestr
     this.contando = false;
     this.recuento = null;
     this.fuera = [];
+    this.avisos = [];
     this.paginasSinCapa = [];
     this.ejemplos = null;
     this.total = 0;

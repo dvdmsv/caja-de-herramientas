@@ -20,10 +20,13 @@ describe('Anonimizar PDF', () => {
     pagina.archivos = [{ id: 'original', name: 'mixto.pdf', size: 123, estado: 'subido' }];
     pagina.alQuitarDocumento();
     expect(pagina.listo).toBe(false);
-    inspeccion.next({ total: 1, recuento: [{tipo: 'correo', cuantas: 1}], paginas: [], paginas_sin_capa: [2] });
+    inspeccion.next({ total: 1, recuento: [{tipo: 'correo', cuantas: 1}], paginas: [], paginas_sin_capa: [2],
+      sin_revisar: { adjuntos: ['nómina.txt'], firmas: 1 } });
     expect(pagina.listo).toBe(true);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Las páginas 2 contienen imágenes');
+    expect(fixture.nativeElement.textContent).toContain('no se revisa: «nómina.txt»');
+    expect(fixture.nativeElement.textContent).toContain('Tiene una firma digital');
     pagina.resultados = [{ id: 'salida', name: 'tachado.pdf', size: 200, generated: true }];
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('las imágenes de las páginas 2');

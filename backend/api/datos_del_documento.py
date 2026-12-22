@@ -1,5 +1,6 @@
 """Datos personales que no están en ninguna página: metadatos e índice."""
 import fitz
+import pikepdf
 
 from errors import ApiError
 
@@ -47,3 +48,33 @@ def borrar(documento, buscar) -> None:
         documento.xref_set_key(xref, 'Title', fitz.get_pdf_str(_sin_datos(titulo, buscar)))
     if donde(documento, buscar):
         raise ApiError('No se han podido borrar los datos del título o del índice. No se ha guardado la copia.', 422)
+
+
+def sin_revisar(ruta: str) -> dict:
+    """Lo que lleva el PDF y aquí no se mira: los archivos adjuntos, por su nombre,
+    y cuántas firmas digitales tiene. El certificado de una firma lleva el nombre
+    y muchas veces el DNI de quien firmó, aunque no se vea en ninguna página.
+
+    Con pikepdf y no con PyMuPDF: 1.25.5 estropea las tildes de los nombres y
+    falla si la tabla de objetos tiene un hueco, que es lo normal tras firmar.
+    """
+    with pikepdf.open(ruta) as pdf:
+        adjuntos = [_nombre_de_adjunto(archivo.obj, clave) for clave, archivo in pdf.attachments.items()]
+        for pagina in pdf.pages:
+            for anotacion in pagina.obj.get('/Annots') or []:
+                if isinstance(anotacion, pikepdf.Dictionary) and anotacion.get('/Subtype') == '/FileAttachment':
+                    adjuntos.append(_nombre_de_adjunto(anotacion.get('/FS'), 'archivo sin nombre'))
+        # Por sus objetos y no por sus campos: una firma puede no estar en ninguna
+        # página. Los sellos de tiempo no dicen quién firmó.
+        firmas = sum(1 for objeto in pdf.objects
+                     if isinstance(objeto, pikepdf.Dictionary) and isinstance(objeto.get('/ByteRange'), pikepdf.Array)
+                     and objeto.get('/SubFilter') != '/ETSI.RFC3161')
+    return {'adjuntos': list(dict.fromkeys(adjuntos)), 'firmas': firmas}
+
+
+def _nombre_de_adjunto(archivo, reserva: str) -> str:
+    if isinstance(archivo, pikepdf.Dictionary):
+        for clave in ('/UF', '/F'):
+            if isinstance(archivo.get(clave), pikepdf.String):
+                return str(archivo[clave]) or reserva
+    return reserva

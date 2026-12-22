@@ -11,6 +11,7 @@ import fitz  # PyMuPDF
 from flask import Blueprint, jsonify
 
 from api import current_session, params, progreso
+from api.abrir_pdf import abrir
 from api.formularios import seleccionar_paginas
 from errors import ApiError
 from storage import storage, nombre_seguro
@@ -127,7 +128,7 @@ def _escribir(session_id: str, reservar, nombre: str, origen: str, numeros: list
     primero.
     """
     destino, salida = reservar(nombre)
-    with fitz.open(origen) as documento:
+    with abrir(origen) as documento:
         seleccionar_paginas(documento, [n - 1 for n in numeros])
         documento.save(destino, deflate=True, garbage=3, encryption=fitz.PDF_ENCRYPT_KEEP)
     return storage.commit_output(session_id, salida)

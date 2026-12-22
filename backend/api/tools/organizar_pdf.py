@@ -9,6 +9,7 @@ import fitz  # PyMuPDF
 from flask import Blueprint, jsonify
 
 from api import current_session, params, progreso
+from api.abrir_pdf import abrir
 from api.formularios import seleccionar_paginas
 from api.paginas_pdf import duplicar_pagina
 from errors import ApiError
@@ -34,7 +35,7 @@ def organizar_pdf():
     origen = storage.path_of(session_id, file_ids[0])
 
     try:
-        documento = fitz.open(origen)
+        documento = abrir(origen)
     except Exception as err:
         raise ApiError(f'No se ha podido abrir el PDF: {err}', 422) from err
 

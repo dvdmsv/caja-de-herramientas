@@ -18,6 +18,7 @@ from flask import Blueprint, current_app, jsonify
 
 import config
 from api import conversion, current_session, params, progreso
+from api.abrir_pdf import abrir
 from api.docx_tablas import ajustar_rejillas_docx
 from api.pdf_estructura import enderezar
 from errors import ApiError
@@ -94,7 +95,7 @@ def _paginas(ruta: str, nombre: str) -> int:
 @contextmanager
 def _derecho(origen: str) -> Iterator[str]:
     """El PDF con sus páginas giradas ya derechas: pdf2docx pierde el texto que ve tumbado."""
-    with fitz.open(origen) as documento:
+    with abrir(origen) as documento:
         giradas = [pagina for pagina in documento if pagina.rotation]
         if not giradas:
             yield origen

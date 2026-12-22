@@ -198,6 +198,13 @@ export interface MarcaAnonimizado {
   cuadro?: Quad;
 }
 
+export interface SinRevisar {
+  /** Los nombres de los archivos adjuntos. */
+  adjuntos: string[];
+  /** Cuántas firmas digitales tiene. */
+  firmas: number;
+}
+
 /** Lo que la inspección de "Anonimizar PDF" encuentra, sin tocar el archivo. */
 export interface ZonasAnonimizado {
   paginas_sin_capa?: number[];
@@ -206,6 +213,8 @@ export interface ZonasAnonimizado {
   paginas: { pagina: number; marcas: MarcaAnonimizado[] }[];
   /** «metadatos» o «índice», si algo de lo buscado está también ahí. */
   fuera_de_pagina?: string[];
+  /** Lo que lleva el documento y no se mira: adjuntos y certificados de firma. */
+  sin_revisar?: SinRevisar;
   /** Algunos textos del documento que casan con la expresión propia, sin repetir. */
   ejemplos?: string[];
 }
