@@ -65,8 +65,9 @@ export class BovedaService {
   constructor() {
     // Con el teléfono dormido o el portátil suspendido, `setTimeout` no cuenta:
     // la bóveda seguía abierta al volver horas después. Se mira al volver.
-    document.addEventListener('visibilitychange', () => this.cerrarSiHaVencido());
-    window.addEventListener('focus', () => this.cerrarSiHaVencido());
+    // (Con `?.`: las pruebas de los motores la crean en Node, sin página.)
+    globalThis.document?.addEventListener('visibilitychange', () => this.cerrarSiHaVencido());
+    globalThis.window?.addEventListener('focus', () => this.cerrarSiHaVencido());
     void this.comprobar().catch(() => this.olvidar('no-disponible'));
   }
 
