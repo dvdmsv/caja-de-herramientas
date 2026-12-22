@@ -1051,3 +1051,12 @@ El 22 de diciembre de 2026, Web y Windows pasaron de `adbe.pkcs7.detached` a PAd
 - **Fallo corregido: el sello en una página recortada.** No se sumaba el origen del recorte y el sello quedaba desplazado.
 - **Fallo corregido: la hora del sello en Windows.** Escribía el nombre largo de la zona, «Hora estándar romance», y encogía el texto. Ahora las tres plataformas ponen la diferencia con UTC, como «UTC+01:00». Lo destapó la CI de Windows.
 - **Comprobación.** Con `.p12`, los cuatro giros con recorte y sin él. Con AutoFirma, los cuatro giros con recorte, sin él y con una caja de página que no empieza en cero: los 12 sellos quedaron derechos y centrados donde se pidió.
+- **Fallo corregido: AutoFirma no se abría en la aplicación de Windows.** Desde el 6 de octubre (0.2.12 a 0.4.1) la ventana descartaba `afirma://` al limitar los enlaces a `http`, `https` y `mailto`, y la página se quedaba en «Cargando». La Web no pasa por ahí. Ahora sale cuando lo pide la página, y sigue sin salir desde un enlace de un PDF. [Regla](escritorio/src-tauri/src/esquemas.rs) Al lanzar a mano en la VM la dirección que pide la página, AutoFirma enseñó su selector y devolvió el certificado de prueba. Falta repetirlo entero, hasta la firma, con el instalador que lleve el arreglo.
+
+## Desarrollo en curso · Carpetas, lotes y menú del Explorador en Windows
+
+El 22 de diciembre de 2026, en la VM, con el instalador de `e175846`:
+
+- **Importar una carpeta.** De una con dos PDF, un TXT y una subcarpeta entraron los dos PDF. No lee las subcarpetas.
+- **Guardar un lote.** Los dos resultados quedaron en la carpeta elegida. Al repetirlo no pisó nada: añadió «(1)». Los originales no cambiaron.
+- **Menú del Explorador.** Se activa desde Ajustes. Lanzando la orden que queda en el registro una vez por archivo, como hace el Explorador, los dos PDF llegaron juntos a «Unir PDF». Al apagarlo no quedó ninguna entrada. No se ha probado con el ratón en el propio Explorador.
