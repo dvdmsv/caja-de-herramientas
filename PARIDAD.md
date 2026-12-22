@@ -70,7 +70,7 @@ Web y Windows comparten Angular, la API y gran parte de los motores Python. Web 
 - Tres pruebas de Chromium tenían defectos propios: dos buscaban `main`, y la de las llegadas en frío comparaba una URL que Angular reescribe.
 - Dos pruebas corrompían la memoria de MuPDF.js 1.28.1 al liberar sombreados que la biblioteca entrega sin contar la referencia, y hacían fallar a la prueba siguiente. La aplicación no recibe sombreados en sus dispositivos. [Explicación](frontend/tests/android/offline.spec.ts#L12)
 
-**Estado de las pruebas.** El 22 de diciembre de 2026 pasaron 1234 pruebas de Flask, 583 de los motores locales y 444 de Angular. Los 430 recorridos Android en Chromium pasaron antes de los últimos cambios en la limpieza de metadatos y en el tachado. En la integración continua pasaron la Web con su pila Docker y el instalador de Windows. La de Android falló dos veces por pruebas que no esperaban lo suficiente y pasó entera tras corregirlas (ejecución 51078391339).
+**Estado de las pruebas.** El 22 de diciembre de 2026 pasaron 1234 pruebas de Flask, 583 de los motores locales y 444 de Angular. También pasaron los 430 recorridos Android en Chromium. Cada comprobación espera ahora hasta 20 s: con 5 s, la CI de Android fallaba cuando la máquina iba cargada. En la integración continua pasaron la Web con su pila Docker y el instalador de Windows. La de Android falló dos veces por pruebas que no esperaban lo suficiente y pasó entera tras corregirlas (ejecución 51078391339).
 
 **Dependencias.** Al pausar, el teléfono no estaba conectado y la VM de Windows no respondía en la red. La VM tiene instalada la compilación de esta rama, que se numera 0.3.0. Su bóveda y sus ajustes no cambiaron.
 
