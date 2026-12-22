@@ -581,6 +581,8 @@ test('reanuda sólo la parte pendiente de un lote Android después de volver a a
   await restaurada.goto('/ajustes');
   await restaurada.getByRole('button', { name: 'Vaciar espacio de trabajo' }).click();
   await restaurada.getByRole('dialog').getByRole('button', { name: 'Vaciar espacio', exact: true }).click();
+  // Recargar antes de que acabe cortaría el vaciado.
+  await expect(restaurada.getByText('Espacio de trabajo vacío.')).toBeVisible({ timeout: 15_000 });
   await restaurada.goto('/trabajos');
   await expect(restaurada.getByText('Todavía no hay trabajos en esta sesión.')).toBeVisible();
 });
