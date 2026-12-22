@@ -300,6 +300,12 @@ html body .swal2-popup.swal2-toast {
   border: 1px solid var(--bs-border-color);
 }
 
+/* El aviso de éxito no tiene nada que tocar y en el móvil cae sobre las pestañas
+   del visor: si aparecía entre apretar y soltar, el toque se perdía. */
+html body .swal2-popup.aviso-de-paso {
+  pointer-events: none;
+}
+
 html body .swal2-title,
 html body .swal2-html-container {
   color: var(--bs-body-color);

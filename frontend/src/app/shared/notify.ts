@@ -16,6 +16,7 @@ export function avisoExito(texto: string): void {
     showConfirmButton: false,
     timer: 2200,
     timerProgressBar: true,
+    customClass: { popup: 'aviso-de-paso' },
   });
 }
 

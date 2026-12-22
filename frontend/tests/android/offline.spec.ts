@@ -177,6 +177,8 @@ test('configura la carpeta habitual de Android y guarda junto al original autori
   await expect(pestañas).toHaveCount(2);
   await page.getByRole('button', { name: 'Guardar copia', exact: true }).click();
   await expect(page.getByText('Guardado «entrada.pdf»', { exact: true })).toBeVisible();
+  // Cae sobre las pestañas: el toque tiene que atravesarlo.
+  await expect(page.locator('.swal2-toast')).toHaveCSS('pointer-events', 'none');
   expect(await page.evaluate(() => sessionStorage.getItem('último-guardado'))).toBe('otra-autorizada');
   await pestañas.first().click();
   await exportarEdicion.click();

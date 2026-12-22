@@ -73,7 +73,7 @@ Sin teléfono, lo último cerrado es el [zoom y la letra ampliada](#desarrollo-e
 - Tres pruebas de Chromium tenían defectos propios: dos buscaban `main`, y la de las llegadas en frío comparaba una URL que Angular reescribe.
 - Dos pruebas corrompían la memoria de MuPDF.js 1.28.1 al liberar sombreados que la biblioteca entrega sin contar la referencia, y hacían fallar a la prueba siguiente. La aplicación no recibe sombreados en sus dispositivos. [Explicación](frontend/tests/android/offline.spec.ts#L12)
 
-**Estado de las pruebas.** El 22 de diciembre de 2026 pasaron 1235 pruebas de Flask, 587 de los motores locales y 445 de Angular. Los recorridos Android en Chromium pasaron enteros en la CI antes de los cambios en los formularios y en el OCR; después se repitieron los seis que los tocan. Cada comprobación espera ahora hasta 20 s: con 5 s, la CI de Android fallaba cuando la máquina iba cargada. En la integración continua pasaron la Web con su pila Docker y el instalador de Windows. La de Android pasó entera con el plazo de 20 s (ejecución 51127042099).
+**Estado de las pruebas.** El 22 de diciembre de 2026 pasaron 1255 pruebas de Flask, 587 de los motores locales y 446 de Angular. Los 442 recorridos Android en Chromium pasaron enteros en local con todos los cambios del día. Cada comprobación espera ahora hasta 20 s: con 5 s, la CI de Android fallaba cuando la máquina iba cargada. En la integración continua pasaron la Web con su pila Docker y el instalador de Windows. La de Android pasó entera con el plazo de 20 s (ejecución 51127042099).
 
 **Dependencias.** El teléfono está conectado por USB. La VM tiene instalada la compilación de la ejecución 51144713946, que se numera 0.3.0. Su bóveda y sus ajustes no cambiaron.
 
@@ -1032,6 +1032,7 @@ El 22 de diciembre de 2026 se manejó la interfaz de la aplicación en el OnePlu
 - **Fallo corregido: la bóveda podía seguir abierta tras una suspensión.** El cierre a los 15 minutos dependía sólo de un temporizador, que se para con el teléfono dormido o el portátil suspendido. Ahora se mira también la hora al volver y antes de cada uso, en las tres plataformas. En el OnePlus, con la app en segundo plano y el reloj del WebView adelantado, siguió abierta a los 5 minutos y se cerró a los 17. [Servicio](frontend/src/app/core/boveda.service.ts)
 - **Firma con sello visible.** Con un `.p12` se firmaron un PDF normal, uno girado 90° y otro girado 270° y recortado. pyHanko dio las tres firmas por íntegras y válidas, con PAdES y sin tocar el original. El sello lleva ahora el marco de Web y Windows y el triple de resolución.
 - **Sello de tiempo, pendiente.** LineageOS tiene cortada la red a la app (`REJECT_ALL`), un ajuste del dueño del teléfono que no se cambió. La app avisó de que no podía contactar y no dejó ningún archivo.
+- **Fallo corregido: el aviso «Guardado…» se comía un toque.** En pantallas estrechas sale sobre las pestañas del visor. Si aparecía entre apretar y soltar, la pestaña no cambiaba. Lo destapó la CI de Android; se reprodujo en Chromium en 1 de 60 y 1 de 180 repeticiones, y con el arreglo pasaron 180 de 180. Los toques atraviesan ahora ese aviso. [Avisos](frontend/src/app/shared/notify.ts)
 - **Limpieza a fondo.** Un PDF relleno conservó dos campos de texto y una casilla, y perdió el autor y el título.
 
 ## Desarrollo en curso · Recorridos nativos en Windows instalado
