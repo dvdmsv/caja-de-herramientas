@@ -124,12 +124,12 @@ def test_limpieza_profunda_de_formulario_con_adjuntos_respuestas_y_acciones(clie
     muestra = Path(__file__).resolve().parents[2] / 'docs/paridad/metadatos-referencia.pdf'
     salida = contenido_de(aplicar(cliente, subir(muestra.read_bytes(), 'referencia.pdf'), a_fondo=True))
     with fitz.open(stream=salida, filetype='pdf') as documento:
-        assert documento[0].get_text().splitlines() == ['Contenido visible', 'Valor inicial']
+        assert documento[0].get_text().splitlines() == ['Contenido visible', 'Valor privado del formulario']
         assert [enlace['page'] for enlace in documento[0].get_links()] == [1]
         assert documento.get_toc() == [[1, 'Destino', 2]]
         assert not documento.metadata.get('author')
         with pikepdf.Pdf.open(io.BytesIO(salida)) as pdf:
-            assert pdf.Root.AcroForm.Fields[0].V == 'Valor inicial'
+            assert pdf.Root.AcroForm.Fields[0].V == 'Valor privado del formulario'
             assert not pdf.attachments
             assert '/AF' not in pdf.Root
             assert '/Metadata' not in pdf.Root

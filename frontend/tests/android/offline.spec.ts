@@ -3658,7 +3658,7 @@ test('limpia a fondo un PDF desde la interfaz y conserva su enlace y formulario'
     expect(doc.resolveLink(resultado.getLinks()[0])).toBe(1);
     expect(raiz.get('AF').isNull()).toBe(true);
     expect(raiz.get('AA', 'WC', 'JS').isNull()).toBe(true);
-    expect(raiz.get('AcroForm', 'Fields', 0, 'V').asString()).toBe('Valor inicial');
+    expect(raiz.get('AcroForm', 'Fields', 0, 'V').asString()).toBe('Valor privado del formulario');
   } finally { texto.destroy(); raiz.destroy(); resultado.destroy(); doc.destroy(); }
   expect(peticiones).toEqual([]);
 });
@@ -4004,6 +4004,32 @@ test('rehace el OCR sin red y conserva el texto visible, los enlaces y las anota
     }
   } finally { doc.destroy(); }
   expect(externas).toEqual([]);
+});
+
+test('el OCR deja pasar una página en blanco y reconoce las demás', async ({ page }) => {
+  const doc = new m.PDFDocument(await readFile(fileURLToPath(new URL('../../../docs/paridad/ocr-referencia.pdf', import.meta.url))));
+  const enBlanco = doc.addPage([0, 0, 300, 400], 0, {}, '');
+  doc.insertPage(0, enBlanco);
+  enBlanco.destroy();
+  const buffer = Buffer.from(doc.saveToBuffer('').asUint8Array().slice());
+  doc.destroy();
+  await page.goto('/herramientas/ocr-pdf');
+  await page.locator('app-file-queue input[type=file]:not([webkitdirectory])')
+    .setInputFiles({ name: 'con-blanco.pdf', mimeType: 'application/pdf', buffer });
+  await page.getByLabel('Rehacer el reconocimiento').check();
+  await page.getByRole('button', { name: 'Reconocer el texto', exact: true }).click();
+  const boton = page.getByRole('button', { name: 'Descargar con-blanco-con-texto.pdf' });
+  const [descarga] = await Promise.all([page.waitForEvent('download'), boton.click()]);
+  const salida = new m.PDFDocument(new Uint8Array(await readFile((await descarga.path())!)));
+  try {
+    const textos = [0, 1, 2].map(n => {
+      const pagina = salida.loadPage(n), texto = pagina.toStructuredText();
+      try { return texto.asText(); } finally { texto.destroy(); pagina.destroy(); }
+    });
+    expect(textos[0].trim()).toBe('');
+    expect(textos[1]).toContain('ARCHIVO CENTRAL');
+    expect(textos[2]).toContain('SEGUNDO REGISTRO');
+  } finally { salida.destroy(); }
 });
 
 test('en PDF/A-1b sólo reconvierte el archivo que recupera texto y mantiene los nombres', async ({ page }) => {

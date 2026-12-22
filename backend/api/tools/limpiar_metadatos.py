@@ -279,9 +279,11 @@ def _limpiar_pdf(origen: str, destino: str, nombre: str, marcadas, cambios: dict
                     dar_recursos_a_las_formas(pagina)
                     _preparar_textos_de_tachado(pagina)
                 # Mantener enlaces y limpiar el contenido de los adjuntos en la
-                # segunda pasada, también cuando el fichero figura en /AF.
+                # segunda pasada, también cuando el fichero figura en /AF. Lo
+                # escrito en un formulario es contenido: `scrub` lo vaciaría.
                 documento.scrub(remove_links=False, attached_files=False, javascript=False,
-                                 xml_metadata=False, reset_responses=False, hidden_text=False)
+                                 xml_metadata=False, reset_fields=False, reset_responses=False,
+                                 hidden_text=False)
 
             if todo:
                 documento.set_metadata({})

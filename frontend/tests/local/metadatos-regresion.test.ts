@@ -27,7 +27,7 @@ it('limpia respuestas, acciones directas, adjuntos y texto oculto de la muestra 
   try {
     expect(texto.asText().trim()).toBe('Contenido visible');
     expect(doc.resolveLink(pagina.getLinks()[0])).toBe(1);
-    expect(root.get('AcroForm', 'Fields', 0, 'V').asString()).toBe('Valor inicial');
+    expect(root.get('AcroForm', 'Fields', 0, 'V').asString()).toBe('Valor privado del formulario');
     expect(doc.getEmbeddedFiles()).toEqual({});
     expect(root.get('AF').isNull()).toBe(true);
     expect(root.get('Metadata').isNull()).toBe(true);

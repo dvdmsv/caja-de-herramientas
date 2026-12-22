@@ -129,8 +129,6 @@ function textoTachado(fuente: MuPDF.Font, pagina: MuPDF.PDFPage, objeto: MuPDF.P
 }
 
 function limpiezaProfunda(m: typeof MuPDF, doc: MuPDF.PDFDocument): void {
-  const campos = doc.newNull();
-  try { doc.resetForm(campos, false); } finally { campos.destroy(); }
   for (let n = 0; n < doc.countPages(); n++) {
     const pagina = doc.loadPage(n);
     const objeto = doc.findPage(n);

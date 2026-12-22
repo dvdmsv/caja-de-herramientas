@@ -682,7 +682,7 @@ cual. Medido: el
 bloque de imagen del archivo limpio es **idéntico byte a byte** al del original,
 así que limpiar nunca cuesta calidad. Con "limpieza a fondo" los PDF pierden
 además el JavaScript incrustado, los adjuntos, el texto oculto y las miniaturas;
-los enlaces y el índice se respetan a propósito. Y un archivo del que no se marca
+los enlaces, el índice y lo escrito en los formularios se respetan a propósito. Y un archivo del que no se marca
 nada se entrega tal cual, sin reescribirlo.
 
 "Marca de agua" y "Numerar páginas" enseñan **cómo va a quedar** antes de
