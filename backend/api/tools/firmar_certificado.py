@@ -53,9 +53,9 @@ MARGEN_SELLO = 6
 # número fijo no significaría nada.
 PROPORCION_CON_TRAZO = 0.34
 
-# Lo que ocupa la fecha que escribe pyHanko ("2026-09-01 15:00:10 CEST"). Se
+# Lo que ocupa la fecha que escribe pyHanko ("01/09/2026 15:00:10 UTC+02:00"). Se
 # mide aquí porque al componer todavía no existe.
-EJEMPLO_FECHA = '00/00/0000 00:00:00 CEST'
+EJEMPLO_FECHA = '00/00/0000 00:00:00 UTC+00:00'
 
 MAXIMO_TEXTO = 120
 

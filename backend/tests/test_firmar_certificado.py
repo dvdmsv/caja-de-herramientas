@@ -105,6 +105,7 @@ def test_el_sello_de_tiempo_va_dentro_de_la_firma_pades(cliente, p12, monkeypatc
 def test_el_sello_sale_derecho_y_en_su_sitio(cliente, p12, giro, recorte):
     import numpy as np
     from PIL import Image
+    from storage import storage
 
     with fitz.open() as documento:
         pagina = documento.new_page(width=595, height=842)
@@ -113,10 +114,15 @@ def test_el_sello_sale_derecho_y_en_su_sitio(cliente, p12, giro, recorte):
         pagina.set_rotation(giro)
         datos = documento.tobytes()
 
-    colocacion = {'x': 0.6, 'y': 0.3, 'ancho': 0.5, 'pagina': 1, 'visible': True}
-    firmado = firmar(cliente, datos, p12, **colocacion)
+    # Un trazo macizo, que va a la izquierda: con sólo texto, el sello del revés
+    # se parece demasiado al derecho.
+    trazo = io.BytesIO()
+    Image.new('RGB', (200, 200), 'black').save(trazo, 'PNG')
+    comunes = {'visible': True, 'quitar_fondo': False,
+               'trazo_id': storage.save_upload(SESION, subida(trazo.getvalue(), 'trazo.png')).id}
+    firmado = firmar(cliente, datos, p12, x=0.6, y=0.3, ancho=0.5, pagina=1, **comunes)
     dibujo = cliente.post('/api/tools/firmar-certificado/apariencia', headers=CABECERAS,
-                          json={'certificado': p12, 'contrasena': CONTRASENA, 'visible': True})
+                          json={'certificado': p12, 'contrasena': CONTRASENA, **comunes})
     sello = Image.open(io.BytesIO(dibujo.data)).convert('L')
 
     with fitz.open(stream=firmado) as documento:
@@ -133,7 +139,7 @@ def test_el_sello_sale_derecho_y_en_su_sitio(cliente, p12, giro, recorte):
     recortado = Image.fromarray(pagina[y0:y1, x0:x1])
     parecido = [np.corrcoef(np.array(recortado.rotate(g, expand=True).resize((300, 135)),
                                      dtype=float).ravel(), visto)[0, 1] for g in (0, 90, 180, 270)]
-    assert parecido.index(max(parecido)) == 0, parecido
+    assert parecido[0] > 0.7 and max(parecido[1:]) < 0.5, parecido
 
 
 @pytest.mark.parametrize('p12', ['rsa'], indirect=True)
@@ -161,3 +167,11 @@ def test_autofirma_recibe_la_caja_de_la_pagina_girada(cliente, p12, giro, espera
 
     x0, y0, x1, y1 = paquete['recuadro']
     assert ((x0 + x1) / 2, (y0 + y1) / 2) == pytest.approx(esperado, abs=1)
+
+
+def test_la_hora_del_sello_no_depende_del_nombre_de_zona_del_sistema():
+    from api import firma_digital
+
+    formato = firma_digital.estilo_de_sello(['%(ts)s']).timestamp_format
+    escrita = datetime(2026, 12, 22, 21, 6, 48, tzinfo=timezone.utc).strftime(formato)
+    assert escrita == '22/12/2026 21:06:48 UTC+00:00'

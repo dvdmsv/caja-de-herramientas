@@ -216,7 +216,9 @@ def estilo_de_sello(lineas: list[str], trazo=None, ancho: float = 0):
 
     return stamp.TextStampStyle(
         stamp_text='\n'.join(lineas),
-        timestamp_format='%d/%m/%Y %H:%M:%S %Z',
+        # Como Android. `%Z` no vale: en Windows es el nombre largo del sistema
+        # («Hora estándar romance») y encogía el texto del sello.
+        timestamp_format='%d/%m/%Y %H:%M:%S UTC%:z',
         text_box_style=text.TextBoxStyle(
             font=SimpleFontEngineFactory(FUENTE_SELLO, ANCHO_MEDIO),
             font_size=CUERPO_SELLO),

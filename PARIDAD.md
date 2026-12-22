@@ -1049,4 +1049,5 @@ El 22 de diciembre de 2026, Web y Windows pasaron de `adbe.pkcs7.detached` a PAd
 - **Con AutoFirma.** La página lo pide con `signatureSubFilter`. La línea de comandos de AutoFirma 1.9 en la VM de Windows firmó con esos parámetros un PDF nuevo y otro ya firmado. pyHanko dio por íntegras y válidas las firmas. Falta el recorrido desde la página con su selector.
 - **Fallo corregido: el sello en una página girada.** Con `.p12` salía tumbado, y AutoFirma lo ponía en otro sitio. Android lo hacía bien.
 - **Fallo corregido: el sello en una página recortada.** No se sumaba el origen del recorte y el sello quedaba desplazado.
+- **Fallo corregido: la hora del sello en Windows.** Escribía el nombre largo de la zona, «Hora estándar romance», y encogía el texto. Ahora las tres plataformas ponen la diferencia con UTC, como «UTC+01:00». Lo destapó la CI de Windows.
 - **Comprobación.** Con `.p12`, los cuatro giros con recorte y sin él. Con AutoFirma, los cuatro giros con recorte, sin él y con una caja de página que no empieza en cero: los 12 sellos quedaron derechos y centrados donde se pidió.
