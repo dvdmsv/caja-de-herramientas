@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 
 import { TrabajosService } from '../../core/trabajos.service';
@@ -6,7 +5,7 @@ import { ResultListComponent } from '../../shared/result-list/result-list.compon
 import { avisoError, mensajeDeError } from '../../shared/notify';
 
 @Component({
-  imports: [DatePipe, ResultListComponent],
+  imports: [ResultListComponent],
   template: `
     <h1 class="h2 mb-4">Trabajos</h1>
     @if (error() || servicio.trabajos().some(interrumpido)) {
@@ -86,8 +85,8 @@ import { avisoError, mensajeDeError } from '../../shared/notify';
                 <div>
                   <p class="mb-0">{{ sesion.herramienta }}</p>
                   <p class="small text-body-secondary mb-0">
-                    {{ sesion.inicio | date:'short' }} · {{ sesion.trabajos }} {{ sesion.trabajos === 1 ? 'trabajo' : 'trabajos' }}
-                    · Caduca {{ sesion.caduca * 1000 | date:'short' }}
+                    {{ fecha(sesion.inicio) }} · {{ sesion.trabajos }} {{ sesion.trabajos === 1 ? 'trabajo' : 'trabajos' }}
+                    · Caduca {{ fecha(sesion.caduca * 1000) }}
                   </p>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="abriendoAnterior()"
@@ -105,6 +104,10 @@ export class TrabajosComponent implements OnInit {
   readonly error = signal(false);
   readonly abriendoAnterior = signal(false);
   readonly interrumpido = (trabajo: { estado: string }) => trabajo.estado === 'interrumpido';
+
+  /** Con el locale escrito: el `date` de Angular saldría en formato estadounidense. */
+  readonly fecha = (cuando: string | number | Date): string =>
+    new Date(cuando).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
 
   ngOnInit(): void {
     void this.recuperar();
