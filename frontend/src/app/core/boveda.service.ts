@@ -59,8 +59,14 @@ export class BovedaService {
 
   private clave: CryptoKey | null = null;
   private cierre?: ReturnType<typeof setTimeout>;
+  /** Hora a la que toca cerrarse, por si el reloj de `cierre` se ha parado. */
+  private vence = Infinity;
 
   constructor() {
+    // Con el teléfono dormido o el portátil suspendido, `setTimeout` no cuenta:
+    // la bóveda seguía abierta al volver horas después. Se mira al volver.
+    document.addEventListener('visibilitychange', () => this.cerrarSiHaVencido());
+    window.addEventListener('focus', () => this.cerrarSiHaVencido());
     void this.comprobar().catch(() => this.olvidar('no-disponible'));
   }
 
@@ -336,13 +342,26 @@ export class BovedaService {
     this.clave = clave;
     this.contenido = contenido;
     this.estado = 'abierta';
+    this.vence = Infinity;
     this.tocar();
   }
 
   /** Cada uso aplaza el cierre automático. */
   private tocar(): void {
+    if (this.cerrarSiHaVencido()) {
+      return;
+    }
     clearTimeout(this.cierre);
+    this.vence = Date.now() + CIERRE_TRAS_MS;
     this.cierre = setTimeout(() => this.cerrar(), CIERRE_TRAS_MS);
+  }
+
+  private cerrarSiHaVencido(): boolean {
+    if (!this.clave || Date.now() < this.vence) {
+      return false;
+    }
+    this.cerrar();
+    return true;
   }
 
   private olvidar(estado: EstadoBoveda): void {

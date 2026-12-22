@@ -17,11 +17,17 @@ export async function aparienciaCertificado(m:typeof MuPDF,p:PeticionMotor):Prom
   const recurso=p.recursos?.['trazo_id'];
   const trazo=recurso?await prepararFirma(m,recurso,o['quitar_fondo']!==false,Number(o['umbral']??240)):undefined;
   const ancho=Math.min(2500,trazo?Math.ceil(textWidth/0.62):textWidth),alto=Math.max(lineas.length*20+24,trazo?Math.ceil(ancho*0.34):0);
-  const canvas=new OffscreenCanvas(ancho,alto),ctx=canvas.getContext('2d')!;
+  // El sello va como imagen: a tamaño 1 salía a unos 90 ppp y borroso al ampliar
+  // o imprimir. El tope es el mismo ancho que ya se admitía.
+  const nitidez=Math.max(1,Math.min(3,2500/ancho));
+  const canvas=new OffscreenCanvas(Math.round(ancho*nitidez),Math.round(alto*nitidez)),ctx=canvas.getContext('2d')!;
+  ctx.scale(canvas.width/ancho,canvas.height/alto);
   ctx.fillStyle='#fff';ctx.fillRect(0,0,ancho,alto);ctx.fillStyle='#111';ctx.font='16px sans-serif';
   const textX=trazo?Math.round(ancho*0.38):12;
   for(const [i,linea] of lineas.entries())ctx.fillText(linea,textX,24+i*20,ancho-textX-12);
   if(trazo){const scale=Math.min((textX-18)/trazo.width,(alto-24)/trazo.height);ctx.drawImage(trazo,6+(textX-18-trazo.width*scale)/2,(alto-trazo.height*scale)/2,trazo.width*scale,trazo.height*scale);}
+  // El mismo marco fino que pone pyHanko en Web y Windows.
+  ctx.strokeStyle='#000';ctx.lineWidth=1;ctx.strokeRect(0.5,0.5,ancho-1,alto-1);
   let png=await canvas.convertToBlob({type:'image/png'});
   if(p.slug.endsWith('/apariencia'))return {archivos:[{name:'apariencia.png',blob:png}]};
   if(!p.archivos.length)throw new Error('Selecciona un PDF.');
@@ -41,8 +47,8 @@ export async function aparienciaCertificado(m:typeof MuPDF,p:PeticionMotor):Prom
       const obj=doc.findPage(pagina-1),rotate=obj.getInheritable('Rotate');
       let giro=0;try{giro=((rotate.asNumber()%360)+360)%360;}finally{rotate.destroy();obj.destroy();}
       if(giro) {
-        const rotated=new OffscreenCanvas(giro===180?ancho:alto,giro===180?alto:ancho),rctx=rotated.getContext('2d')!;
-        rctx.translate(rotated.width/2,rotated.height/2);rctx.rotate(-giro*Math.PI/180);rctx.drawImage(canvas,-ancho/2,-alto/2);
+        const rotated=new OffscreenCanvas(giro===180?canvas.width:canvas.height,giro===180?canvas.height:canvas.width),rctx=rotated.getContext('2d')!;
+        rctx.translate(rotated.width/2,rotated.height/2);rctx.rotate(-giro*Math.PI/180);rctx.drawImage(canvas,-canvas.width/2,-canvas.height/2);
         png=await rotated.convertToBlob({type:'image/png'});
       }
       return {archivos:[{name:'apariencia.png',blob:png}],datos:{pagina,recuadro}};

@@ -291,4 +291,28 @@ describe('la bóveda', () => {
       vi.useRealTimers();
     }
   });
+
+  it('al volver de una suspensión se cierra, aunque el temporizador se haya parado', async () => {
+    const inicio = Date.now();
+    const reloj = vi.spyOn(Date, 'now').mockReturnValue(inicio);
+    try {
+      const boveda = ventana();
+      await boveda.crear('contraseña maestra');
+      reloj.mockReturnValue(inicio + 14 * 60 * 1000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(boveda.abierta).toBe(true);
+      reloj.mockReturnValue(inicio + 15 * 60 * 1000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(boveda.estado).toBe('cerrada');
+
+      await boveda.abrir('contraseña maestra');
+      expect(boveda.abierta).toBe(true);
+      reloj.mockReturnValue(inicio + 40 * 60 * 1000);
+      // Usarla ya vencida la cierra: no la renueva.
+      boveda.seguirUsando();
+      expect(boveda.estado).toBe('cerrada');
+    } finally {
+      reloj.mockRestore();
+    }
+  });
 });
