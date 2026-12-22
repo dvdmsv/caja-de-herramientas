@@ -328,6 +328,41 @@ def _salida_de_paridad(herramienta, nombres, opciones):
     return datos, contenido
 
 
+def comprobar_lotes(carpeta):
+    """Un lote cuyo segundo archivo falla no puede tocar los originales ni dejar
+    una salida a medias ocupando cuota, y al cambiar ese archivo tiene que salir."""
+    imagen = (CORPUS_PARIDAD / 'imagen-300-ppp.png').read_bytes()
+    casos = [('convertir-imagen', 'png', imagen), ('comprimir-imagen', 'png', imagen), ('efecto-escaner', 'png', imagen),
+             ('html-a-pdf', 'html', b'<h1>Informe de prueba</h1>'), ('markdown-a-pdf', 'md', b'# Informe de prueba')]
+
+    def guardar(nombre, contenido):
+        ruta = Path(carpeta) / nombre
+        ruta.write_bytes(contenido)
+        return subir(str(ruta))
+
+    def usado():
+        codigo, cuerpo = peticion('GET', '/api/session/uso')
+        return json.loads(cuerpo)['usado'] if codigo == 200 else None
+
+    for herramienta, extension, bueno in casos:
+        malo = bueno[:32] if extension == 'png' else b'  \n'
+        ruta = f'/api/tools/{herramienta}'
+        primero = guardar(f'primero.{extension}', bueno)
+        incompleto = guardar(f'incompleto.{extension}', malo)
+        antes = usado()
+        codigo, cuerpo = peticion('POST', ruta, {'file_ids': [primero, incompleto]})
+        originales = [peticion('GET', f'/api/files/{i}/download') for i in (primero, incompleto)]
+        comprobar(f'{herramienta}: un archivo malo no toca los originales ni la cuota',
+                  codigo == 422 and f'incompleto.{extension}' in texto_del_error(cuerpo)
+                  and originales == [(200, bueno), (200, malo)] and antes is not None and usado() == antes,
+                  f'{codigo} {texto_del_error(cuerpo)[:70]}')
+        codigo, cuerpo = peticion('POST', ruta, {'file_ids': [primero, guardar(f'segundo.{extension}', bueno)]})
+        nombres = [archivo['name'] for archivo in json.loads(cuerpo)['files']] if codigo == 201 else []
+        comprobar(f'{herramienta}: al cambiarlo, el lote sale entero y en orden',
+                  len(nombres) == 2 and nombres[0].startswith('primero') and nombres[1].startswith('segundo'),
+                  ', '.join(nombres) or f'{codigo} {texto_del_error(cuerpo)[:70]}')
+
+
 def comprobar_paridad():
     import fitz
     from openpyxl import load_workbook
@@ -408,6 +443,8 @@ def comprobar_paridad():
                 revisar()
             except (SystemExit, OSError, RuntimeError, ValueError, KeyError, IndexError) as error:
                 comprobar(nombre, False, str(error))
+        with tempfile.TemporaryDirectory(prefix='barrido-') as carpeta:
+            comprobar_lotes(carpeta)
     finally:
         codigo, _ = peticion('DELETE', '/api/session')
         comprobar('Se vació la sesión del barrido', codigo in (200, 204), f'HTTP {codigo}')
@@ -579,6 +616,9 @@ def barrer(carpeta):
     comprobar('la sesión sabe lo que ocupa',
               codigo == 200 and datos.get('usado', 0) > 0 and datos.get('tope', 0) > 0,
               f"{datos.get('usado', 0) // 1024} kB de {datos.get('tope', 0) // 1024 // 1024} MB")
+
+    print('\n=== Lotes con un archivo malo ===')
+    comprobar_lotes(carpeta)
 
     peticion('DELETE', '/api/session')
     print()
