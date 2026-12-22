@@ -44,6 +44,15 @@ export function anclar(antes: Disposicion, despues: Disposicion, p: Punto): Punt
   return { x: nuevaPagina.izquierda + fx * nuevaPagina.ancho, y };
 }
 
+/**
+ * El desplazamiento que deja arriba lo mismo que había, cuando cambia el tamaño
+ * de la lectura (girar el móvil, abrir el panel). El margen de encima de la
+ * primera página no pertenece a ninguna y se queda como estaba.
+ */
+export function desplazamientoTras(antes: Disposicion, despues: Disposicion, y: number): number {
+  return !antes.filas.length || y < antes.filas[0].top ? y : anclar(antes, despues, { x: 0, y }).y;
+}
+
 /** La fila que contiene la altura `y`, o la última que empieza antes. */
 function filaEn(disposicion: Disposicion, y: number): number {
   let bajo = 0;

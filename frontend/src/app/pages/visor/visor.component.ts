@@ -40,7 +40,7 @@ import { ExistentePdf } from '../../core/pdf.service';
 import { mostrarAtajos } from './atajos';
 import { VisorPresentacionComponent } from './presentacion.component';
 import { imprimirImagenes, paginasParaImprimir, prepararImpresionAndroid } from './impresion';
-import { Punto, anclar, factorPermitido } from './zoom';
+import { Punto, anclar, desplazamientoTras, factorPermitido } from './zoom';
 import {
   Anotacion, CambioDeAnotacion, Cambios, ColorSubrayado, ColorTachado, Figura, Marca, Texto,
 } from './cambios';
@@ -352,10 +352,33 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     this.pendienteDeTamano = true;
     requestAnimationFrame(() => {
       this.pendienteDeTamano = false;
-      this.recalcular();
-      this.zone.run(() => this.cd.detectChanges());
+      this.zone.run(() => this.recolocarTrasTamano());
     });
   };
+
+  /**
+   * Como `ampliarEn`: el alto nuevo se aplica antes de desplazarse. Si no, el
+   * navegador recorta el salto al alto viejo, y girar el móvil en la página 3
+   * dejaba en la 2.
+   */
+  private recolocarTrasTamano(): void {
+    const lectura = this.lecturaRef?.nativeElement;
+    if (!lectura || !this.documento) {
+      return;
+    }
+    const { disposicion: antes, paginaActual: pagina } = this;
+    const arriba = lectura.scrollTop;
+    this.recalcular(false);
+    this.cd.detectChanges();
+    lectura.scrollTop = desplazamientoTras(antes, this.disposicion, arriba);
+    this.actualizarVisibles();
+    // En la última página el tope del desplazamiento puede haber dejado arriba la anterior.
+    if (this.paginaActual !== pagina) {
+      this.irAPagina(pagina, false);
+      this.actualizarVisibles();
+    }
+    this.cd.detectChanges();
+  }
 
   ngOnDestroy(): void {
     if (document.documentElement.dataset['categoria'] === 'pdf') {
@@ -795,6 +818,8 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     this.actualizarVisibles();
 
     if (conservarPagina && this.paginaActual !== enCurso) {
+      // Con el alto nuevo ya puesto, o el navegador recortaría el salto al viejo.
+      this.cd.detectChanges();
       this.irAPagina(enCurso, false);
       this.actualizarVisibles();
     }

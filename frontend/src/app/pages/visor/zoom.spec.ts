@@ -1,5 +1,5 @@
 import { calcularDisposicion } from './disposicion';
-import { anclar, factorDeRueda, factorPermitido } from './zoom';
+import { anclar, desplazamientoTras, factorDeRueda, factorPermitido } from './zoom';
 
 const medidas = Array.from({ length: 5 }, (_, i) => ({ numero: i + 1, ancho: 600, alto: 800 }));
 const disponer = (escala: number, columnas = 1) =>
@@ -53,5 +53,20 @@ describe('factorPermitido', () => {
   it('se queda en el tope', () => {
     expect(factorPermitido(5, 2, 0.2, 6)).toBeCloseTo(1.2);
     expect(factorPermitido(0.3, 0.1, 0.2, 6)).toBeCloseTo(0.2 / 0.3);
+  });
+});
+
+describe('desplazamientoTras', () => {
+  it('ida y vuelta de tamaño deja el mismo sitio arriba', () => {
+    const vertical = disponer(0.6);
+    const apaisado = disponer(1.3);
+    const y = vertical.filas[2].top + 120;
+    const girado = desplazamientoTras(vertical, apaisado, y);
+    expect(girado).toBeCloseTo(apaisado.filas[2].top + 120 / 0.6 * 1.3);
+    expect(desplazamientoTras(apaisado, vertical, girado)).toBeCloseTo(y);
+  });
+
+  it('al principio del documento no se come el margen', () => {
+    expect(desplazamientoTras(disponer(1), disponer(2), 0)).toBe(0);
   });
 });
