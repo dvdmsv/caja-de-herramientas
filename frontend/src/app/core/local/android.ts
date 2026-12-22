@@ -307,10 +307,23 @@ export async function heicAPng(archivo: File, senal?: AbortSignal, conservarTama
   return transformarHeic(archivo, 'png', senal, conservarTamano);
 }
 
+/**
+ * Si el HEIC trae un canal alfa. Android lo descarta sin avisar, y el fondo
+ * transparente salía opaco: esas fotos las abre el decodificador empaquetado.
+ * Se declara en la cabecera, delante de los datos de la imagen.
+ */
+async function tieneTransparencia(archivo: Blob): Promise<boolean> {
+  const cabecera = new TextDecoder('latin1').decode(await archivo.slice(0, 256 * 1024).arrayBuffer());
+  return cabecera.includes('urn:mpeg:hevc:2015:auxid:1') || cabecera.includes('auxiliary:alpha');
+}
+
 async function transformarHeic(archivo: File, extension: 'jpg' | 'png', senal?: AbortSignal,
                                conservarTamano = false): Promise<File> {
   if (Capacitor.getPlatform() !== 'android') {
     throw new DecodificacionHeicNoDisponible('El decodificador HEIC de Android no está disponible.');
+  }
+  if (extension === 'png' && await tieneTransparencia(archivo)) {
+    throw new DecodificacionHeicNoDisponible('El decodificador HEIC de Android descarta la transparencia.');
   }
   return enCache(archivo, async ruta => {
     const convertida = await (extension === 'png' ? Imagenes.heicAPng({ ruta, conservarTamano }) : Imagenes.heicAJpeg({ ruta }))

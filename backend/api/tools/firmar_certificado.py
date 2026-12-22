@@ -55,7 +55,7 @@ PROPORCION_CON_TRAZO = 0.34
 
 # Lo que ocupa la fecha que escribe pyHanko ("2026-09-01 15:00:10 CEST"). Se
 # mide aquí porque al componer todavía no existe.
-EJEMPLO_FECHA = '0000-00-00 00:00:00 CEST'
+EJEMPLO_FECHA = '00/00/0000 00:00:00 CEST'
 
 MAXIMO_TEXTO = 120
 
@@ -335,7 +335,7 @@ def _rasterizar(ajustes: dict, escala: float = ESCALA_APARIENCIA,
         # nombre del titular y la hora, con el formato del propio estilo.
         text_params={'nombre': ajustes['nombre'],
                      'signer': ajustes['nombre'],
-                     'ts': datetime.datetime.now().strftime(estilo.timestamp_format)},
+                     'ts': datetime.datetime.now().astimezone().strftime(estilo.timestamp_format)},
         box=BoxConstraints(width=ancho, height=alto))
     sello.apply(0, 0, 0)
 

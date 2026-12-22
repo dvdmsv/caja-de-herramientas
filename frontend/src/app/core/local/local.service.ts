@@ -16,6 +16,7 @@ import { CABECERA_ENTRADA_LOTE, CABECERA_SEGUIMIENTO, esFinDeTrabajo, idDeSeguim
   type LoteReanudable } from '../historial-trabajos';
 import { base64, type FaseNativa, type InformarFaseNativa } from './transferencia-nativa';
 import { CARPETAS_DE_ENTRADA_ANDROID } from '../origen-http';
+import { fechaDeFirma } from './fecha-de-firma';
 
 function trabajoCancelado(): HttpErrorResponse {
   return new HttpErrorResponse({ status: 409, error: { error: 'Operación cancelada.' } });
@@ -381,7 +382,7 @@ export class LocalService {
         const datos=await FirmasAndroid.certificado(o);
         signal.throwIfAborted();
         const preparado = await procesar({ slug: 'firmar-certificado/preparar', archivos: [entradas[0]],
-          opciones: { ...o, datos_certificado: datos, fecha_firma: new Date().toISOString() },
+          opciones: { ...o, datos_certificado: datos, fecha_firma: fechaDeFirma(new Date()) },
           recursos: await this.recursos(o, signal) }, 'Preparando firma');
         opciones={...o,...preparado.datos,apariencia:preparado.archivos.length?await base64(preparado.archivos[0].blob):''};
       }

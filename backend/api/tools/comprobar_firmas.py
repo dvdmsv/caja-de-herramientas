@@ -117,14 +117,14 @@ def _resumen(firma) -> dict:
     es_sello = firma.sig_object.get('/Type') == '/DocTimeStamp'
     try:
         certificado = firma.signer_cert
-    except Exception as err:
+    except Exception:
         # Una firma dañada no puede tapar las demás del documento.
         return {
             'campo': firma.field_name, 'tipo': 'sello_tiempo' if es_sello else 'firma',
             'firmante': 'Firmante desconocido', 'emisor': 'desconocido', 'autofirmado': False,
             'fecha': _fecha(firma.self_reported_timestamp), 'sello_tiempo': None, 'intacta': False,
             'cobertura': 'desconocida', 'cambios': None, 'vigente_al_firmar': None,
-            'error': f'La firma está dañada y no se puede comprobar: {err}',
+            'error': 'La firma está dañada: el certificado que lleva dentro no es el que se usó al firmar, o no se puede leer.',
         }
     datos = {
         'campo': firma.field_name,
