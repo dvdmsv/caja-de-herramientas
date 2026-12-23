@@ -208,18 +208,25 @@ final class SellarPdf {
             if(doc.isEncrypted()||doc.getNumberOfPages()==0)throw new IOException("El PDF está protegido o vacío.");
             if (sello) FirmasPdf.comprobarRevisionesSellables(doc, entrada, cancelado);
             CertificacionPdf.comprobar(doc,entrada);
-            COSBase perms=doc.getDocumentCatalog().getCOSObject().getDictionaryObject(COSName.PERMS);
+            // El sello de tiempo del documento no cuenta como cambio en una certificación
+            // (ISO 32000-2, tabla 257): sólo una firma nueva choca con «sin cambios».
+            // Y un recuadro nuevo la rompe con cualquier permiso: Acrobat tampoco lo admite.
+            boolean visible=rect!=null&&png!=null;
+            COSBase perms=sello?null:doc.getDocumentCatalog().getCOSObject().getDictionaryObject(COSName.PERMS);
             if(perms instanceof COSDictionary) {
                 COSBase mdp=((COSDictionary)perms).getDictionaryObject(COSName.DOCMDP);
                 if(mdp instanceof COSDictionary) {
+                    boolean prohibido=false;
                     COSBase refs=((COSDictionary)mdp).getDictionaryObject(COSName.REFERENCE);
                     if(refs instanceof COSArray)for(COSBase ref:(COSArray)refs) {
                         COSBase value=ref instanceof COSObject?((COSObject)ref).getObject():ref;
                         if(value instanceof COSDictionary) {
                             COSBase params=((COSDictionary)value).getDictionaryObject(COSName.TRANSFORM_PARAMS);
-                            if(params instanceof COSDictionary&&((COSDictionary)params).getInt(COSName.P,2)==1)throw new IOException("Las restricciones de este PDF no permiten añadir la firma o el sello.");
+                            if(params instanceof COSDictionary&&((COSDictionary)params).getInt(COSName.P,2)==1)prohibido=true;
                         }
                     }
+                    if(prohibido)throw new IOException("El autor de este PDF lo certificó sin permitir cambios. No se puede añadir otra firma.");
+                    if(visible)throw new IOException("Este PDF está certificado y una firma visible invalidaría la certificación. Desmarca «Firma visible» para firmarlo.");
                 }
             }
             PDSignature sig=new PDSignature();sig.setFilter(PDSignature.FILTER_ADOBE_PPKLITE);
@@ -238,6 +245,12 @@ final class SellarPdf {
                 }catch(SinAutoridad e){throw e;}
                 catch(Exception e){throw new IOException("No se ha podido firmar o sellar el PDF: "+e.getMessage(),e);}
             },options);
+            if(sello) {
+                // PDFBox le pone una apariencia vacía, y con ella deja de verse como un
+                // simple sello: pyHanko daba por rota una certificación «sin cambios».
+                for(PDSignatureField f:doc.getSignatureFields())if(f.getSignature()!=null&&f.getSignature().getCOSObject()==sig.getCOSObject())
+                    f.getWidgets().get(0).getCOSObject().removeItem(COSName.AP);
+            }
             if(!sello&&rect!=null&&png!=null) {
                 for(float f:rect)if(!Float.isFinite(f))throw new IOException("El recuadro no es válido.");
                 if(rect.length!=4||rect[2]<=rect[0]||rect[3]<=rect[1]||png.length>10*1024*1024)throw new IOException("La apariencia no es válida.");

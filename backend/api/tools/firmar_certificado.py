@@ -113,7 +113,12 @@ def para_autofirma():
     record = storage.record_of(session_id, file_ids[0])
     if record.ext != '.pdf':
         raise ApiError('Sólo se puede firmar con certificado un PDF.', 400)
-    pagina, caja, hoja = _donde_va(storage.path_of(session_id, file_ids[0]), datos, ajustes)
+    origen = storage.path_of(session_id, file_ids[0])
+    pagina, caja, hoja = _donde_va(origen, datos, ajustes)
+    # Aquí y no al firmar, porque quien firma es AutoFirma y no lo comprueba.
+    with open(origen, 'rb') as archivo:
+        from pyhanko.pdf_utils.reader import PdfFileReader
+        _comprobar_certificacion(PdfFileReader(archivo, strict=False), ajustes['visible'])
     if caja:
         caja = _para_autofirma(caja, hoja)
 
@@ -293,6 +298,8 @@ def _estampar(pdf: bytes, ajustes: dict, pagina: int, caja, firmante, sellador,
     if escritor.prev.encrypted:
         raise ApiError('El PDF está protegido con contraseña. Quítasela antes de firmarlo.', 422)
 
+    _comprobar_certificacion(escritor.prev, ajustes['visible'])
+
     campo = _nombre_de_campo(escritor)
     if ajustes['visible']:
         fields.append_signature_field(escritor, fields.SigFieldSpec(
@@ -319,6 +326,26 @@ def _estampar(pdf: bytes, ajustes: dict, pagina: int, caja, firmante, sellador,
             raise firma_digital.error_de_sellado() from err
         raise ApiError(f'No se ha podido firmar el documento: {err}', 422) from err
     return salida.getvalue()
+
+
+def _comprobar_certificacion(lector, visible: bool) -> None:
+    """Si el autor certificó el PDF, firmar no puede romper lo que certificó.
+
+    Un recuadro nuevo la rompe con cualquier permiso: Acrobat no lo admite tras
+    certificar y pyHanko lo da por cambio. Una firma sin recuadro, no.
+    """
+    from pyhanko.sign.fields import MDPPerm
+    from pyhanko.sign.validation import read_certification_data
+
+    certificacion = read_certification_data(lector)
+    if certificacion is None:
+        return
+    if certificacion.permission == MDPPerm.NO_CHANGES:
+        raise ApiError('El autor de este PDF lo certificó sin permitir cambios. '
+                       'No se puede añadir otra firma.', 422)
+    if visible:
+        raise ApiError('Este PDF está certificado y una firma visible invalidaría la '
+                       'certificación. Desmarca «Firma visible» para firmarlo.', 422)
 
 
 def _rasterizar(ajustes: dict, escala: float = ESCALA_APARIENCIA,

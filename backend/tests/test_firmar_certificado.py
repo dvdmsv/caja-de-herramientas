@@ -175,3 +175,42 @@ def test_la_hora_del_sello_no_depende_del_nombre_de_zona_del_sistema():
     formato = firma_digital.estilo_de_sello(['%(ts)s']).timestamp_format
     escrita = datetime(2026, 12, 22, 21, 6, 48, tzinfo=timezone.utc).strftime(formato)
     assert escrita == '22/12/2026 21:06:48 UTC+00:00'
+
+
+def certificado_por_su_autor(p12, permiso):
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+    from pyhanko.sign import signers
+    from api import firma_digital
+
+    firmante = firma_digital.cargar_firmante({'certificado': p12, 'contrasena': CONTRASENA})
+    with fitz.open() as documento:
+        documento.new_page()
+        escritor = IncrementalPdfFileWriter(io.BytesIO(documento.tobytes()))
+    return signers.sign_pdf(escritor, signers.PdfSignatureMetadata(
+        field_name='Autor', certify=True, docmdp_permissions=permiso), signer=firmante).getvalue()
+
+
+@pytest.mark.parametrize('p12', ['rsa'], indirect=True)
+@pytest.mark.parametrize('permiso, visible, motivo', [
+    (1, False, 'sin permitir cambios'), (1, True, 'sin permitir cambios'),
+    (2, True, 'Desmarca «Firma visible»'), (3, True, 'Desmarca «Firma visible»'),
+    (2, False, None), (3, False, None)])
+def test_firmar_no_rompe_la_certificacion_del_autor(cliente, p12, permiso, visible, motivo):
+    from pyhanko.pdf_utils.reader import PdfFileReader
+    from pyhanko.sign.fields import MDPPerm
+    from pyhanko.sign.validation import validate_pdf_signature
+    from storage import storage
+
+    original = certificado_por_su_autor(p12, MDPPerm(permiso))
+    if motivo is None:
+        firmado = firmar(cliente, original, p12, visible=visible)
+        assert validate_pdf_signature(
+            PdfFileReader(io.BytesIO(firmado)).embedded_signatures[0]).docmdp_ok
+        return
+    id = storage.save_upload(SESION, subida(original, 'contrato.pdf')).id
+    for ruta in ('firmar-certificado', 'firmar-certificado/autofirma'):
+        # Con la casilla del sello de tiempo no se culpa a la autoridad.
+        respuesta = cliente.post(f'/api/tools/{ruta}', headers=CABECERAS, json={
+            'file_ids': [id], 'certificado': p12, 'contrasena': CONTRASENA,
+            'visible': visible, 'sello_de_tiempo': True})
+        assert respuesta.status_code == 422 and motivo in respuesta.get_json()['error'], respuesta.get_json()
