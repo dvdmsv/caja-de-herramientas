@@ -50,7 +50,7 @@ import { ColaReceptora, MARCO_HERRAMIENTA, MarcoHerramienta } from '../marco-her
           <!-- La estrella fuera del h1: dentro, su etiqueta formaría parte del título. -->
           <div class="d-flex align-items-center gap-2 mb-2">
             <h1 class="titulo h3 d-flex align-items-center gap-3 flex-grow-1 mb-0">
-              <span class="pastilla pastilla--lg" aria-hidden="true"><i class="bi {{ h.icono }}"></i></span>
+              <span class="pastilla pastilla--lg" aria-hidden="true"><i class="bi {{ h.icono }}" aria-hidden="true"></i></span>
               {{ h.nombre }}
             </h1>
             <app-estrella [slug]="h.slug" [nombre]="h.nombre"></app-estrella>

@@ -29,13 +29,13 @@
       @if (hayCambios) {
         <button #deshacerCambios type="button" class="btn btn-sm btn-outline-secondary"
           [disabled]="ocupado" (click)="restablecer()">
-          <i class="bi bi-arrow-counterclockwise me-1"></i>Deshacer los cambios
+          <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Deshacer los cambios
         </button>
       }
     </div>
     @if (demasiadasParaVerlas) {
       <p class="text-body-secondary small mt-2 mb-0">
-        <i class="bi bi-info-circle me-1"></i>
+        <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
         Son {{ originales }} páginas: no se pintan las miniaturas para no atascar el navegador.
         Se organizan igual, por su número.
       </p>

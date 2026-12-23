@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 
+import { EscritorioService } from '../../core/escritorio.service';
 import { UsoService } from '../../core/uso.service';
 import { avisoError, avisoExito, mensajeDeError } from '../notify';
 import { PesoPipe } from '../peso.pipe';
@@ -28,6 +29,9 @@ import { NivelDeUso, duracionDelPlazo, horaDeBorrado, nivelDeUso, porcentajeDeUs
 })
 export class UsoSesionComponent implements OnInit {
   readonly local = SIN_SERVIDOR;
+  /** Dónde están los archivos: en Windows el «servidor» es la propia aplicación. */
+  readonly titulo = SIN_SERVIDOR ? 'Espacio en el teléfono'
+    : inject(EscritorioService).activo ? 'Espacio en este equipo' : 'Espacio en el servidor';
   private readonly servicio = inject(UsoService);
   private readonly elemento: ElementRef<HTMLElement> = inject(ElementRef);
 

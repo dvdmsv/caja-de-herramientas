@@ -16,11 +16,11 @@
 <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
   <button type="button" class="btn btn-primary btn-sm" [disabled]="vacia || deshabilitado"
     (click)="usar()">
-    <i class="bi bi-check-lg me-1"></i>Usar esta firma
+    <i class="bi bi-check-lg me-1" aria-hidden="true"></i>Usar esta firma
   </button>
   <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="vacia || deshabilitado"
     (click)="deshacer()">
-    <i class="bi bi-arrow-counterclockwise me-1"></i>Deshacer
+    <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Deshacer
   </button>
   <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="vacia || deshabilitado"
     (click)="borrar()">

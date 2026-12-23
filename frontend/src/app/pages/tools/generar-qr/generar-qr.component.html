@@ -1,7 +1,7 @@
 <app-tool-page slug="generar-qr">
 
   <p class="text-body-secondary small">
-    <i class="bi bi-shield-check me-1"></i>
+    <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
     El código se genera en {{ local ? 'este teléfono' : 'tu servidor' }}. Ni la contraseña de tu wifi ni tus datos
     de contacto salen de aquí.
   </p>
@@ -14,7 +14,7 @@
           [checked]="tipo === opcion.id" [disabled]="ocupado"
           (change)="elegirTipo(opcion.id)">
         <label class="btn btn-outline-primary" [for]="'tipo-' + opcion.id">
-          <i class="bi {{ opcion.icono }} me-1"></i>{{ opcion.nombre }}
+          <i class="bi {{ opcion.icono }} me-1" aria-hidden="true"></i>{{ opcion.nombre }}
         </label>
       }
     </div>

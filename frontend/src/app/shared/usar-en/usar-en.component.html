@@ -26,7 +26,7 @@
         @for (herramienta of grupo.herramientas; track herramienta.slug) {
           <button type="button" class="menu__opcion" [disabled]="cargando" (click)="usarEn(herramienta)">
             <span class="pastilla pastilla--sm pastilla--{{ grupo.clave }}" aria-hidden="true">
-              <i class="bi {{ herramienta.icono }}"></i>
+              <i class="bi {{ herramienta.icono }}" aria-hidden="true"></i>
             </span>
             {{ herramienta.nombre }}
           </button>

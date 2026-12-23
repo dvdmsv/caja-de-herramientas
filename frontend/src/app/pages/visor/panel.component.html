@@ -1,22 +1,22 @@
 <nav class="pestanas">
   <button type="button" [class.activa]="pestana === 'paginas'" (click)="pestanaChange.emit('paginas')"
-    title="Páginas"><i class="bi bi-grid-3x3-gap"></i></button>
+    title="Páginas"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i></button>
     <button type="button" [class.activa]="pestana === 'indice'" (click)="pestanaChange.emit('indice')"
       [disabled]="indice.length === 0" title="Índice del documento">
-      <i class="bi bi-list-nested"></i>
+      <i class="bi bi-list-nested" aria-hidden="true"></i>
     </button>
     <button type="button" [class.activa]="pestana === 'buscar'" (click)="pestanaChange.emit('buscar')"
-      title="Buscar"><i class="bi bi-search"></i></button>
+      title="Buscar"><i class="bi bi-search" aria-hidden="true"></i></button>
       <button type="button" [class.activa]="pestana === 'marcas'" (click)="pestanaChange.emit('marcas')"
         title="Lo que llevas anotado">
-        <i class="bi bi-bookmark"></i>
+        <i class="bi bi-bookmark" aria-hidden="true"></i>
         @if (cuantasAnotaciones) {
           <span class="cuenta">{{ cuantasAnotaciones }}</span>
         }
       </button>
       <button type="button" [class.activa]="pestana === 'documento'" (click)="pestanaChange.emit('documento')"
         title="Propiedades del documento">
-        <i class="bi bi-info-circle"></i>
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
       </button>
     </nav>
 
@@ -41,14 +41,14 @@
             </button>
             <div class="miniatura__pie">
               <span>{{ numero }}</span>
-              <button type="button" title="Girar" (click)="girar.emit(numero)"><i class="bi bi-arrow-clockwise"></i></button>
+              <button type="button" title="Girar" (click)="girar.emit(numero)"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button>
               @if (!eliminadas.has(numero)) {
                 <button type="button" title="Quitar"
-                  (click)="eliminar.emit(numero)"><i class="bi bi-trash"></i></button>
+                  (click)="eliminar.emit(numero)"><i class="bi bi-trash" aria-hidden="true"></i></button>
                 }
                 @if (eliminadas.has(numero)) {
                   <button type="button" title="Recuperar"
-                    (click)="restaurar.emit(numero)"><i class="bi bi-arrow-counterclockwise"></i></button>
+                    (click)="restaurar.emit(numero)"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
                   }
                 </div>
               </div>
@@ -106,15 +106,21 @@
               </div>
               @if (buscando) {
                 <p class="aviso">
-                  <span class="spinner-border spinner-border-sm me-1"></span>
+                  <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
                   Leyendo el documento… {{ indexadas }} de {{ totalPaginas }}
                 </p>
               }
-              @if (!buscando && consulta.length > 1) {
-                <p class="aviso">
-                  {{ resultados.length }} {{ resultados.length === 1 ? 'coincidencia' : 'coincidencias' }}
-                </p>
-              }
+              <!-- Siempre presente, para que el lector anuncie cuántas hay y a cuál se salta. -->
+              <div role="status">
+                @if (!buscando && consulta.length > 1) {
+                  <p class="aviso">
+                    {{ resultados.length }} {{ resultados.length === 1 ? 'coincidencia' : 'coincidencias' }}
+                    @if (resultados[resultadoActual]; as actual) {
+                      <span class="visually-hidden">. Estás en la {{ resultadoActual + 1 }}, página {{ actual.pagina }}</span>
+                    }
+                  </p>
+                }
+              </div>
             </div>
             @for (resultado of resultados; track resultado; let i = $index) {
               <button type="button" class="resultado"
@@ -137,12 +143,12 @@
             @for (anotacion of anotaciones; track anotacion.id) {
               <div class="marca-lista">
                 <button type="button" class="marca-lista__ir" (click)="irAPagina.emit(anotacion.pagina)">
-                  <span class="punto punto--escrito"><i class="bi {{ iconos[anotacion.tipo] }}"></i></span>
+                  <span class="punto punto--escrito"><i class="bi {{ iconos[anotacion.tipo] }}" aria-hidden="true"></i></span>
                   <span class="marca-lista__texto">{{ resumen(anotacion) }}</span>
                   <span class="marca-lista__pagina">p. {{ anotacion.pagina }}</span>
                 </button>
                 <button type="button" class="marca-lista__quitar" title="Quitar"
-                  (click)="quitarAnotacion.emit(anotacion.id)"><i class="bi bi-x-lg"></i></button>
+                  (click)="quitarAnotacion.emit(anotacion.id)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
               </div>
             }
             @for (marca of marcas; track marca) {
@@ -154,18 +160,18 @@
                   <span class="marca-lista__pagina">p. {{ marca.pagina }}</span>
                 </button>
                 <button type="button" class="marca-lista__quitar" title="Quitar"
-                  (click)="quitarMarca.emit(marca.id)"><i class="bi bi-x-lg"></i></button>
+                  (click)="quitarMarca.emit(marca.id)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
                 </div>
               }
               @for (texto of textos; track texto) {
                 <div class="marca-lista">
                   <button type="button" class="marca-lista__ir" (click)="irAPagina.emit(texto.pagina)">
-                    <span class="punto punto--escrito"><i class="bi bi-fonts"></i></span>
+                    <span class="punto punto--escrito"><i class="bi bi-fonts" aria-hidden="true"></i></span>
                     <span class="marca-lista__texto">{{ textoDe(texto) }}</span>
                     <span class="marca-lista__pagina">p. {{ texto.pagina }}</span>
                   </button>
                   <button type="button" class="marca-lista__quitar" title="Quitar"
-                    (click)="quitarTexto.emit(texto.id)"><i class="bi bi-x-lg"></i></button>
+                    (click)="quitarTexto.emit(texto.id)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
                   </div>
                 }
 
@@ -186,10 +192,10 @@
                       </button>
                       @if (borradas.has(existente.id)) {
                         <button type="button" class="marca-lista__quitar" title="No quitarla"
-                          (click)="recuperarExistente.emit(existente.id)"><i class="bi bi-arrow-counterclockwise"></i></button>
+                          (click)="recuperarExistente.emit(existente.id)"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
                       } @else {
                         <button type="button" class="marca-lista__quitar" title="Quitarla del PDF al guardar"
-                          (click)="borrarExistente.emit(existente)"><i class="bi bi-trash"></i></button>
+                          (click)="borrarExistente.emit(existente)"><i class="bi bi-trash" aria-hidden="true"></i></button>
                       }
                     </div>
                   }
@@ -213,7 +219,7 @@
                         </span>
                         <button type="button" class="adjunto__bajar" (click)="descargarAdjunto.emit(adjunto)"
                           [attr.aria-label]="'Descargar ' + adjunto.nombre" title="Descargar">
-                          <i class="bi bi-download"></i>
+                          <i class="bi bi-download" aria-hidden="true"></i>
                         </button>
                       </li>
                     }

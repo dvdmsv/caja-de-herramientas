@@ -35,6 +35,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Sin caché, Maven Central rechazaba a veces las descargas por exceso (429).
+          cache: gradle
+          cache-dependency-path: |
+            frontend/android/**/*.gradle
+            frontend/android/gradle/wrapper/gradle-wrapper.properties
       - name: Preparar NDK
         # sdkmanager no está en el PATH de ubuntu-latest: vive en cmdline-tools.
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;28.2.13676358' 'cmake;3.22.1' > /dev/null

@@ -2,6 +2,12 @@
   display: block;
 }
 
+/* Trabajando: se ve como desactivado, pero conserva el foco (ver la plantilla). */
+.accion-principal[aria-disabled='true'] {
+  cursor: default;
+  opacity: var(--bs-btn-disabled-opacity);
+}
+
 /*
  * Móvil en vertical (`ESTRECHA` en core/pantalla.ts): la barra se pega al borde
  * de abajo mientras se rellena el formulario. En el móvil las opciones ocupan
@@ -38,6 +44,11 @@
 
   .acciones:not(:first-child) {
     margin-top: 0.75rem !important;
+  }
+
+  /* Sin trabajo en marcha, la fase está vacía y no separa nada. */
+  :host > .trabajo--parado:first-child + .acciones {
+    margin-top: 0 !important;
   }
 
   .accion-principal {

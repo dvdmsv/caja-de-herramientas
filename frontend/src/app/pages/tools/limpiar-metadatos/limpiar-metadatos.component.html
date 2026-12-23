@@ -25,7 +25,7 @@
         <strong class="me-auto">Esto llevan dentro tus archivos</strong>
         @if (algunaUbicacion) {
           <span class="badge text-bg-danger">
-            <i class="bi bi-geo-alt-fill me-1"></i>uno lleva tu ubicación
+            <i class="bi bi-geo-alt-fill me-1" aria-hidden="true"></i>uno lleva tu ubicación
           </span>
         }
       </div>
@@ -45,7 +45,7 @@
         @for (archivo of informe; track archivo) {
           <li class="list-group-item">
             <div class="d-flex flex-wrap align-items-center gap-2">
-              <i class="bi bi-file-earmark text-body-secondary"></i>
+              <i class="bi bi-file-earmark text-body-secondary" aria-hidden="true"></i>
               <span class="text-truncate fw-semibold me-auto">{{ archivo.archivo }}</span>
               @if (archivo.campos.length > 1) {
                 <div class="btn-group btn-group-sm">
@@ -98,7 +98,7 @@
                       <span class="text-break">{{ campo.valor }}</span>
                       @if (campo.clave === 'gps') {
                         <i class="bi bi-geo-alt-fill text-danger ms-1"
-                        title="Dice dónde se hizo la foto"></i>
+                        title="Dice dónde se hizo la foto" role="img" aria-label="Dice dónde se hizo la foto"></i>
                       }
                     </label>
                   </div>
