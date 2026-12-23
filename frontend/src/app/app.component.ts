@@ -13,6 +13,9 @@ import { BovedaService } from './core/boveda.service';
 import { FavoritosService } from './core/favoritos.service';
 import { TemaService } from './core/tema.service';
 import { TrabajosService } from './core/trabajos.service';
+import { UsoService } from './core/uso.service';
+import { UsoSesion } from './core/api.service';
+import { duracionDelPlazo } from './shared/uso';
 import { MenuPrincipalComponent } from './shared/menu-principal/menu-principal.component';
 import { UsoSesionComponent } from './shared/uso-sesion/uso-sesion.component';
 import { SIN_SERVIDOR } from './core/plataforma';
@@ -37,6 +40,19 @@ export class AppComponent {
   readonly boveda = inject(BovedaService);
   readonly trabajos = inject(TrabajosService);
   readonly puedeAbrirAjustes = !SIN_SERVIDOR || Capacitor.getPlatform() === 'android';
+
+  /** El plazo se le pregunta al servidor: en Windows lo elige *Ajustes → Espacio*. */
+  readonly uso = inject(UsoService).uso;
+
+  plazoEnElEquipo(uso: UsoSesion | null): string {
+    if (!uso) return '';
+    return uso.al_cerrar ? ' y se borran al volver a abrir la aplicación'
+      : ` y se borran tras ${duracionDelPlazo(uso.plazo)} sin usarlos`;
+  }
+
+  plazoEnElServidor(uso: UsoSesion | null): string {
+    return uso ? `${duracionDelPlazo(uso.plazo)} después de tu última actividad` : 'tras un tiempo sin actividad';
+  }
 
   constructor() {
     // Dentro de la aplicación de Windows, recoge lo abierto con «Abrir con…».

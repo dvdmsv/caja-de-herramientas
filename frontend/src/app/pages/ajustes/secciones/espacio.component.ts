@@ -61,7 +61,7 @@ import { SeccionAjustes } from './seccion';
     </div>
     <p class="form-text mt-3">
       Son lo que subes y lo que sale de cada herramienta mientras trabajas. Se borran solos al volver a
-      abrir la aplicación o, si lo eliges, antes. «Liberar espacio» borra ya los que no se usan: no toca
+      abrir la aplicación o, si eliges un plazo, cuando pase sin que los uses. «Liberar espacio» borra ya los que no se usan: no toca
       los de esta ventana ni los de las que hayas usado en los últimos minutos.
     </p>
   `,
