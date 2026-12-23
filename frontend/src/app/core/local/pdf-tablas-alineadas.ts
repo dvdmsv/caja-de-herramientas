@@ -60,7 +60,21 @@ function renglonesAlineados(lineas: LineaPdf[]): RenglonAlineado[] {
 const textoDeCelda = (celda: FragmentoAlineado) => celda.lineas
   .map(linea => linea.tramos.map(tramo => tramo.texto).join('').trim()).join(' ');
 
-export function agruparCeldasAlineadas(lineas: LineaPdf[]) {
+/** Los renglones de una columna que son una frase que sigue, y no datos sueltos. */
+const textoCorrido = (celdas: string[]) => celdas.slice(1).filter(celda => /^\p{Ll}/u.test(celda)).length >= (celdas.length - 1) * .4;
+
+/**
+ * Tarjetas de cifras, «Cliente / Entrega» y otros datos en columnas, con las mismas
+ * condiciones que `_tabla_sin_rejilla` de Flask. Celdas cortas: dos columnas de
+ * frases son una maquetación, no una tabla.
+ */
+function sonDatosEnColumnas(filas: string[][], columnas: number): boolean {
+  if (filas.length < 2 || filas.some(fila => fila.some(celda => !celda || celda.length > 45))) return false;
+  if (columnas > 2) return true;
+  return !filas.every(([etiqueta]) => etiqueta.endsWith(':')) && ![0, 1].every(i => textoCorrido(filas.map(fila => fila[i])));
+}
+
+export function agruparCeldasAlineadas(lineas: LineaPdf[], cortas = false) {
   const renglones = renglonesAlineados(lineas), grupos: GrupoAlineado[] = [];
   const consumidas = new Set<LineaPdf>();
   for (let inicio = 0; inicio < renglones.length;) {
@@ -79,7 +93,6 @@ export function agruparCeldasAlineadas(lineas: LineaPdf[]) {
     }
     const grupo = renglones.slice(inicio, fin);
     inicio = fin;
-    if (grupo.length < 3) continue;
 
     const filas = grupo.map(fila => fila.celdas.map(textoDeCelda));
     const negrita = (fila: RenglonAlineado) => fila.celdas.every(celda =>
@@ -89,7 +102,7 @@ export function agruparCeldasAlineadas(lineas: LineaPdf[]) {
       Math.max(2, Math.ceil((filas.length - 1) / 2)));
     // Los canales entre párrafos también se alinean. Exige una columna de
     // datos o una cabecera diferenciada con celdas cortas en tres columnas.
-    if (!numericas && !(columnas >= 3 && cabecera && filas.every(fila => fila.every(texto => texto.length <= 45)))) continue;
+    if (!(numericas && grupo.length >= 3) && !(cortas && sonDatosEnColumnas(filas, columnas)) && !(grupo.length >= 3 && columnas >= 3 && cabecera && filas.every(fila => fila.every(texto => texto.length <= 45)))) continue;
 
     for (const fila of grupo) for (const celda of fila.celdas) for (const linea of celda.lineas) consumidas.add(linea);
     grupos.push({ renglones: grupo, cajas, filas, cabecera });

@@ -60,7 +60,10 @@ NUMERO_PAGINA = re.compile(
     r'^\s*(p[aá]g(ina|\.)?\s*)?\d{1,4}(\s*(de|/|of)\s*\d{1,4})?\s*$', re.IGNORECASE)
 VALOR_NUMERICO = re.compile(r'^[-+−]?\s*[€$£]?\s*[0-9]+(?:[.,\s][0-9]+)*\s*[€$£%]?$')
 
-MARCA_SUELTA = re.compile(r'^([•◦▪‣○●■□–—\-*·]|\d{1,3}[.)]|\[[ xX]\])$')
+MARCA_SUELTA = re.compile(r'^([•◦▪‣○●■□–—\-*·]|(?:\d{1,3}|[a-zA-Z])[.)]|\[[ xX]\])$')
+# Word y LibreOffice dibujan las viñetas con Symbol y Wingdings, cuyos signos
+# llegan como caracteres privados: sin traducir no se reconoce la lista.
+VINETA_SIMBOLO = re.compile(r'^(\s*)[\uf020-\uf0ff](?=\s|$)')
 TAREA = re.compile(r'^\s*\[([ xX])\]\s+(.*)$')
 
 # Lado de una casilla dibujada, en puntos: de un 6 pt de formulario apretado a
@@ -303,6 +306,7 @@ def _leer_pagina(pagina: fitz.Page, numero: int, para_epub: bool = False, enlace
         # entero en el texto llano.
         if len(completa) > len(leido) and completa.replace('\u00a0', ' ').startswith(leido):
             tramos[-1].texto += completa[len(leido):]
+        _traducir_vineta(tramos)
         lineas.append(Linea(tramos, x0, y0, x1, y1))
     lineas = _sin_negrita_simulada(lineas)
     _poner_casillas(pagina, lineas)
@@ -504,6 +508,24 @@ def _tramos_linea(linea, enlaces, para_epub: bool = False) -> list[Tramo]:
     return tramos
 
 
+def _traducir_vineta(tramos: list[Tramo]) -> None:
+    primero = tramos[0]
+    primero.texto = VINETA_SIMBOLO.sub(r'\1•', primero.texto)
+    # El segundo nivel de Word es una «o» de Courier delante de texto que no lo es.
+    if primero.mono and primero.texto.strip() == 'o' and any(t.texto.strip() and not t.mono for t in tramos[1:]):
+        primero.texto = '◦ '
+
+
+def _es_marca_suelta(celda: list[Linea], siguiente: list[Linea]) -> bool:
+    texto = ''.join(l.texto for l in celda).strip()
+    if MARCA_SUELTA.match(texto):
+        return True
+    if texto == 'o' and all(l.mono for l in celda) and not siguiente[0].mono:
+        celda[0].tramos = [replace(celda[0].tramos[0], texto='◦')]
+        return True
+    return False
+
+
 def _tramo(span, texto: str) -> Tramo:
     fuente = span['font'].lower()
     flags = span['flags']
@@ -512,7 +534,9 @@ def _tramo(span, texto: str) -> Tramo:
         tamano=round(span['size'], 1),
         negrita=bool(flags & _NEGRITA) or any(p in fuente for p in ('bold', 'black', 'heavy', 'semibold')),
         cursiva=bool(flags & _CURSIVA) or 'italic' in fuente or 'oblique' in fuente,
-        mono=bool(flags & _MONO) or any(p in fuente for p in ('mono', 'courier', 'consolas', 'code')),
+        # La letra invisible del OCR se declara de ancho fijo, y no es código.
+        mono='glyphless' not in fuente and (
+            bool(flags & _MONO) or any(p in fuente for p in ('mono', 'courier', 'consolas', 'code'))),
         x0=span['bbox'][0], x1=span['bbox'][2],
         base_y=span['origin'][1],
     )
@@ -771,7 +795,7 @@ def _renglones(lineas: list[Linea], pagina: int) -> list[Renglon]:
             else:
                 celdas[-1].append(linea)
         # Una viñeta o un número sueltos, separados de su texto, van con él.
-        if len(celdas) > 1 and MARCA_SUELTA.match(''.join(l.texto for l in celdas[0]).strip()):
+        if len(celdas) > 1 and _es_marca_suelta(celdas[0], celdas[1]):
             celdas[0:2] = [celdas[0] + celdas[1]]
         renglon.celdas = celdas
     return renglones

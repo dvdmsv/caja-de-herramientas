@@ -24,7 +24,7 @@ export interface TablaPdf {
 export interface ImagenPdf {caja:MuPDF.Rect;datos:Uint8Array<ArrayBuffer>;extension?:'jpg'}
 export interface PaginaPdf {numero:number;caja:MuPDF.Rect;lineas:LineaPdf[];tablas:TablaPdf[];imagenes:ImagenPdf[];destinos?:DestinoPdf[]}
 type Segmento = {x0:number;y0:number;x1:number;y1:number};
-interface FragmentoCelda { texto: string; x: number; y: number; linea?: LineaPdf }
+interface FragmentoCelda { texto: string; x: number; y: number; abajo: number; linea?: LineaPdf }
 interface CeldaDetectada { fila: number; geometria: CeldaPdf; fragmentos: FragmentoCelda[]; negrita: boolean }
 interface RejillaDetectada {
   tabla: TablaPdf;
@@ -104,6 +104,8 @@ function rejillas(m:typeof MuPDF,page:MuPDF.PDFPage,numero:number,casillas?:Map<
   for(const grupo of grupos) {
     let hs=grupo.filter(s=>horizontales.includes(s)),vs=grupo.filter(s=>verticales.includes(s));
     let xs=unicos(vs.map(s=>s.x0)),ys=unicos(hs.map(s=>s.y0));
+    // Un filete doble sólo tiene líneas horizontales: ahí no hay tabla ni bordes que juntar.
+    if (!xs.length || !ys.length) continue;
     if (hayHuecos(xs) || hayHuecos(ys)) {
       const ajustarX = juntarBordes(xs), ajustarY = juntarBordes(ys);
       const ajustar = (s: Segmento) => ({ x0: ajustarX(s.x0), x1: ajustarX(s.x1), y0: ajustarY(s.y0), y1: ajustarY(s.y1) });
@@ -171,9 +173,36 @@ function tramoEn(limites: number[], centro: number): number {
   return inicio;
 }
 
+/**
+ * Una celda de dos filas parece dos cuando el fondo de la segunda pasa por debajo
+ * y su borde se toma por una línea. Se nota en que el texto la pisa.
+ */
+function unirCeldasPisadas({ tabla, celdas, ys }: RejillaDetectada): CeldaDetectada[] {
+  const quitadas = new Set<CeldaDetectada>();
+  for (const celda of celdas) {
+    const { fila, geometria, fragmentos } = celda;
+    if (fragmentos.length !== 1 || geometria.extensionFilas !== 1) continue;
+    const { y, abajo } = fragmentos[0], margen = (abajo - y) / 4;
+    const arriba = y < ys[fila] - margen, debajo = abajo > ys[fila + 1] + margen;
+    if (arriba === debajo) continue;
+    const vecina = celdas.find(otra => otra.fila === fila + (arriba ? -1 : 1) && !otra.fragmentos.length && !quitadas.has(otra)
+      && otra.geometria.columna === geometria.columna && otra.geometria.extensionColumnas === geometria.extensionColumnas
+      && otra.geometria.extensionFilas === 1);
+    if (!vecina) continue;
+    const [primera, segunda] = arriba ? [vecina, celda] : [celda, vecina];
+    primera.geometria.extensionFilas = 2;
+    primera.fragmentos = fragmentos;
+    primera.negrita = celda.negrita;
+    tabla.celdas[segunda.fila] = tabla.celdas[segunda.fila].filter(otra => otra !== segunda.geometria);
+    quitadas.add(segunda);
+  }
+  return quitadas.size ? celdas.filter(celda => !quitadas.has(celda)) : celdas;
+}
+
 function completarTablas(rejillas: RejillaDetectada[], formatoTablas: boolean): TablaPdf[] {
   const tablas: TablaPdf[] = [];
-  for (const { tabla, celdas, ys } of rejillas) {
+  for (const rejilla of rejillas) {
+    const { tabla, ys } = rejilla, celdas = unirCeldasPisadas(rejilla);
     let llenas = 0, maxLineas = 0;
     const filasNegrita = tabla.filas.map(() => true);
     for (const { fila, geometria, fragmentos, negrita } of celdas) {
@@ -197,6 +226,40 @@ function agregarCaracter(linea: LineaPdf, caracter: string, estilo: Omit<TramoPd
   const anterior = linea.tramos.at(-1);
   if (anterior && Object.entries(estilo).every(([k, v]) => anterior[k as keyof TramoPdf] === v)) anterior.texto += caracter;
   else linea.tramos.push({ texto: caracter, ...estilo });
+}
+
+// Word y LibreOffice dibujan las viñetas con Symbol y Wingdings, cuyos signos
+// llegan como caracteres privados: sin traducir no se reconoce la lista.
+const VINETA_SIMBOLO = /^(\s*)[\uf020-\uf0ff](?=\s|$)/;
+const MARCA_SUELTA = /^(?:[•◦▪‣○●■□–—·*-]|(?:\d{1,3}|[a-zA-Z])[.)]|\[[ xX]\])$/u;
+const MARCA_SEGURA = /^(?:[•◦▪‣○●■□]|\d{1,3}[.)])$/u;
+
+function traducirVineta(linea: LineaPdf): void {
+  const [primero, ...resto] = linea.tramos;
+  if (!primero) return;
+  primero.texto = primero.texto.replace(VINETA_SIMBOLO, '$1•');
+  // El segundo nivel de Word es una «o» de Courier delante de texto que no lo es.
+  if (primero.mono && primero.texto.trim() === 'o' && resto.some(tramo => tramo.texto.trim() && !tramo.mono)) primero.texto = '◦ ';
+}
+
+/** Una viñeta o un número sueltos, separados de su texto, van con él. */
+function unirMarcasSueltas(lineas: LineaPdf[]): LineaPdf[] {
+  const absorbidas = new Set<LineaPdf>(), unidas = new Map<LineaPdf, LineaPdf>();
+  for (const marca of lineas) {
+    const plano = texto(marca).trim(), deWord = plano === 'o' && marca.tramos.every(tramo => tramo.mono);
+    if (marca.casilla !== undefined || marca.notaAlPie || !(deWord || MARCA_SUELTA.test(plano))) continue;
+    const vecinas = lineas.filter(otra => otra !== marca && !otra.notaAlPie && otra.casilla === undefined);
+    // Un guion entre columnas es un dato vacío, no una lista.
+    if (!MARCA_SEGURA.test(plano) && vecinas.some(otra => mismoRenglon(otra, marca))) continue;
+    const siguiente = vecinas.filter(otra => mismoRenglon(marca, otra)).sort((a, b) => a.caja[0] - b.caja[0])[0];
+    if (!siguiente || siguiente.caja[0] - marca.caja[2] > tamanoLinea(siguiente) * 4 || unidas.has(siguiente)) continue;
+    if (deWord && siguiente.tramos[0].mono) continue;
+    absorbidas.add(marca);
+    const [x0, y0, , y1] = marca.caja, [, yy0, x1, yy1] = siguiente.caja;
+    unidas.set(siguiente, { ...siguiente, caja: [x0, Math.min(y0, yy0), x1, Math.max(y1, yy1)],
+      tramos: [{ ...marca.tramos[0], texto: (deWord ? '◦' : plano) + ' ' }, ...siguiente.tramos] });
+  }
+  return absorbidas.size ? lineas.filter(linea => !absorbidas.has(linea)).map(linea => unidas.get(linea) ?? linea) : lineas;
 }
 
 function enlaceInterno(doc: MuPDF.PDFDocument, enlace: MuPDF.Link, destinos: DestinosPdf): string | undefined {
@@ -362,7 +425,9 @@ export function estructuraPdf(m:typeof MuPDF,doc:MuPDF.PDFDocument,imagenes=fals
           const x = ubicar ? (quad[0] + quad[2] + quad[4] + quad[6]) / 4 : 0;
           const y = ubicar ? (quad[1] + quad[3] + quad[5] + quad[7]) / 4 : 0;
           const enlace = enlacesDeLinea.find(({ caja: [x0, y0, x1, y1] }) => x >= x0 && x < x1 && y >= y0 && y < y1)?.uri;
-          const estilo={tamano:Math.round(size*10)/10,negrita:font.isBold(),cursiva:font.isItalic(),mono:font.isMono(),
+          const estilo={tamano:Math.round(size*10)/10,negrita:font.isBold(),cursiva:font.isItalic(),
+            // La letra invisible del OCR se declara de ancho fijo, y no es código.
+            mono: font.isMono() && !/glyphless/i.test(font.getName()),
             color:colorHex(color),enlace,baseY: conservarBaseNotas ? Math.round(origen[1] * 10) / 10 : undefined};
           if (candidatas.length) {
             // Una sola línea del PDF puede contener texto de varias celdas.
@@ -371,7 +436,7 @@ export function estructuraPdf(m:typeof MuPDF,doc:MuPDF.PDFDocument,imagenes=fals
               if (!celda) continue;
               let fragmento = fragmentos.get(celda);
               if (!fragmento) {
-                fragmento = { texto: '', x: linea.caja[0], y: linea.caja[1] };
+                fragmento = { texto: '', x: linea.caja[0], y: linea.caja[1], abajo: linea.caja[3] };
                 if (formatoTablas) fragmento.linea = { caja: [Infinity, linea.caja[1], -Infinity, linea.caja[3]], tramos: [] };
                 fragmentos.set(celda, fragmento);
               }
@@ -390,6 +455,7 @@ export function estructuraPdf(m:typeof MuPDF,doc:MuPDF.PDFDocument,imagenes=fals
           agregarCaracter(linea, c, estilo);
         },
         endLine() {
+          if (linea) traducirVineta(linea);
           if (!linea || !fragmentos.size) return;
           for (const [celda, fragmento] of fragmentos) {
             fragmento.texto = fragmento.texto.trim();
@@ -716,17 +782,42 @@ function sinMargenesRepetidos(paginas: PaginaPdf[], dominante: number): { pagina
 /** Dos trozos del mismo renglón que MuPDF ha separado por el hueco que hay entre ellos. */
 function mismoRenglon(anterior: LineaPdf, siguiente: LineaPdf): boolean {
   const [, y0, x1, y1] = anterior.caja, [x, yy0, , yy1] = siguiente.caja;
-  return x >= x1 && Math.abs((y0 + y1) / 2 - (yy0 + yy1) / 2) < Math.max(yy1 - yy0, 1) * 0.45;
+  return x >= x1 - 1 && Math.abs((y0 + y1) / 2 - (yy0 + yy1) / 2) < Math.max(yy1 - yy0, 1) * 0.45;
 }
 
-export function uneParrafos(anterior: LineaPdf, siguiente: LineaPdf, derecha: number, izquierda: number): boolean {
+export function uneParrafos(anterior: LineaPdf, siguiente: LineaPdf, derecha: number, izquierda: number, desdeIzquierda = true): boolean {
   const [x0, , x1, y1] = anterior.caja;
   const [x, y] = siguiente.caja;
   const tamano = Math.max(...[anterior, siguiente].flatMap(linea => linea.tramos.map(tramo => tramo.tamano)));
   const hueco = y - y1;
   const puntoYFinal = x1 < derecha - (derecha - izquierda) / 4 && /[.!?:;]$/.test(texto(anterior).trimEnd());
   const etiqueta = /^\s*\S[^:]*:\s*$/.test(siguiente.tramos[0]?.texto ?? '') && siguiente.tramos[0]?.negrita;
-  return hueco > -tamano && hueco < tamano * 0.6 && Math.abs(x - x0) < tamano * 3 && !puntoYFinal && !etiqueta;
+  return hueco > -tamano && hueco < tamano * 0.6 && (!desdeIzquierda || Math.abs(x - x0) < tamano * 3) && !puntoYFinal && !etiqueta;
+}
+
+/** Los renglones centrados o llevados a la derecha, medidos enteros aunque lleguen en trozos. */
+function alinearRenglones(lineas: LineaPdf[], izquierda: number, derecha: number): Map<LineaPdf, string> {
+  const resultado = new Map<LineaPdf, string>(), ancho = derecha - izquierda;
+  if (ancho <= 0) return resultado;
+  const renglones: LineaPdf[][] = [];
+  for (const linea of lineas) {
+    const renglon = renglones.slice(-3).find(r => mismoRenglon(r.at(-1)!, linea) || mismoRenglon(linea, r[0]));
+    if (renglon) renglon.push(linea);
+    else renglones.push([linea]);
+  }
+  for (const renglon of renglones) {
+    const x0 = Math.min(...renglon.map(l => l.caja[0])), x1 = Math.max(...renglon.map(l => l.caja[2]));
+    if (x0 - izquierda < ancho * .15) continue;
+    const alineacion = Math.abs((x0 + x1 - izquierda - derecha) / 2) < ancho * .06 ? 'center' : derecha - x1 < ancho * .04 ? 'right' : '';
+    if (alineacion) for (const linea of renglon) resultado.set(linea, alineacion);
+  }
+  return resultado;
+}
+
+/** Dentro de `<p align>` el Markdown no se interpreta: el énfasis y los enlaces van como HTML. */
+function markdownAHtmlSimple(texto: string): string {
+  return texto.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/(?<![\\*])\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/(?<!\\)\[((?:\\.|[^\]])*)\]\(<?([^\s)>]+)>?\)/g, '<a href="$2">$1</a>');
 }
 
 export function buscarDestino<T extends { caja: MuPDF.Rect }>(elementos: T[], destino: DestinoPdf): T | undefined {
@@ -758,6 +849,7 @@ export function markdownEstructurado(paginas:PaginaPdf[], { saltoPortada = false
   }));
   const dominante = tamanoDominante(pesos);
   const limpias = sinMargenesRepetidos(enlazarNotas(sinTablas), dominante);
+  limpias.paginas = limpias.paginas.map(pagina => ({ ...pagina, lineas: unirMarcasSueltas(pagina.lineas) }));
   for (const p of limpias.paginas) for (const linea of p.lineas) contarTamanos(pesosTablas, linea);
   const cuerpo = tamanoDominante(pesosTablas);
   const salida:(string | TablaMarkdown)[]=[],imagenes:Record<string,Uint8Array<ArrayBuffer>>={};
@@ -776,7 +868,7 @@ export function markdownEstructurado(paginas:PaginaPdf[], { saltoPortada = false
       elementos.push({ caja: t.caja, tipo: 'tabla',
         tabla: { caja: t.caja, pagina: p.numero, limites: p.caja, negritas: t.filasNegrita ?? [], filas } });
     }
-    const alineadas = agruparCeldasAlineadas(p.lineas.filter(linea => !linea.notaAlPie));
+    const alineadas = agruparCeldasAlineadas(p.lineas.filter(linea => !linea.notaAlPie), true);
     for (const { renglones, cajas } of alineadas.grupos) {
       const filas = renglones.map((fila, i) => fila.celdas.map(celda => celdaMarkdown(celda.lineas, i === 0)));
       const caja: MuPDF.Rect = [cajas[0][0], renglones[0].caja[1], cajas.at(-1)![2], renglones.at(-1)!.caja[3]];
@@ -789,7 +881,9 @@ export function markdownEstructurado(paginas:PaginaPdf[], { saltoPortada = false
     }
     for(const l of p.lineas) {
       if (alineadas.consumidas.has(l)) continue;
-      if (l.casilla === undefined && l.tramos.every(tramo => tramo.mono && !tramo.enlace)) {
+      // Una palabra suelta en letra fija no convierte su renglón en código.
+      if (l.casilla === undefined && l.tramos.every(tramo => tramo.mono && !tramo.enlace)
+        && !p.lineas.some(otra => otra !== l && (mismoRenglon(l, otra) || mismoRenglon(otra, l)) && otra.tramos.some(tramo => !tramo.mono && tramo.texto.trim()))) {
         elementos.push({ caja: l.caja, tipo: 'codigo', linea: l });
         continue;
       }
@@ -840,7 +934,8 @@ export function markdownEstructurado(paginas:PaginaPdf[], { saltoPortada = false
       const izquierda = lineas.reduce((min, linea) => Math.min(min, linea.caja[0]), p.caja[2]);
       const derecha = lineas.reduce((max, linea) => Math.max(max, linea.caja[2]), izquierda);
       const esCita = (linea: LineaPdf) => linea.caja[0] > izquierda + cuerpo * 1.5 && linea.tramos.every(tramo => tramo.cursiva);
-      let previo: LineaPdf | undefined;
+      let previo: LineaPdf | undefined, inicioRenglon = 0, alineacionPrevia = '';
+      const alineaciones = alinearRenglones(lineas.flatMap(e => e.tipo === 'parrafo' && e.parrafo ? [e.parrafo] : []), izquierda, derecha);
       let renglonLista: LineaPdf | undefined;
       const lista: ItemLista[] = [];
       const lineasCodigo: LineaPdf[] = [];
@@ -897,13 +992,26 @@ export function markdownEstructurado(paginas:PaginaPdf[], { saltoPortada = false
         }
         cerrarLista();
         const ultimo = salida.at(-1);
+        const mismo = !!previo && !!elemento.parrafo && mismoRenglon(previo, elemento.parrafo);
         if (elemento.titulo) titulos.push({ indice: salida.length, estilo: elemento.titulo });
-        if (typeof ultimo === 'string' && previo && elemento.parrafo && cita === esCita(previo)
-          && (mismoRenglon(previo, elemento.parrafo) || (cita ? renglonesSeguidos(previo, elemento.parrafo, .6) : uneParrafos(previo, elemento.parrafo, derecha, izquierda)))) {
+        const alineacion = parrafo && !cita ? alineaciones.get(parrafo) ?? '' : '';
+        if (alineacion) {
+          const html = markdownAHtmlSimple(elemento.contenido.replace(/^\\(?=#)/, ''));
+          const seguido = typeof ultimo === 'string' && previo && alineacion === alineacionPrevia;
+          if (seguido && mismo) salida[salida.length - 1] = ultimo.replace(/<\/p>$/, () => ` ${html}</p>`);
+          else if (seguido && uneParrafos(previo!, parrafo!, derecha, izquierda, false)) salida[salida.length - 1] = ultimo.replace(/<\/p>$/, () => `<br>${html}</p>`);
+          else salida.push(`<p align="${alineacion}">${html}</p>`);
+        } else if (typeof ultimo === 'string' && previo && !alineacionPrevia && elemento.parrafo && cita === esCita(previo)
+          && (mismo || (cita ? renglonesSeguidos(previo, elemento.parrafo, .6) : uneParrafos(previo, elemento.parrafo, derecha, izquierda)))) {
           salida[salida.length - 1] = unirRenglones(ultimo, elemento.contenido);
         } else salida.push(cita ? '> ' + elemento.contenido : elemento.contenido);
         anclarElemento(elemento, salida.length - 1);
-        previo = elemento.parrafo;
+        alineacionPrevia = alineacion;
+        if (!mismo) inicioRenglon = elemento.caja[0];
+        // Un renglón justificado llega en trozos y acaba en el margen: el siguiente
+        // se compara con el renglón entero, no con su último trozo.
+        previo = mismo && elemento.parrafo && elemento.caja[2] > derecha - cuerpo ? { ...elemento.parrafo,
+          caja: [inicioRenglon, elemento.caja[1], elemento.caja[2], elemento.caja[3]] } : elemento.parrafo;
       }
       cerrarLista();
       cerrarCodigo();
