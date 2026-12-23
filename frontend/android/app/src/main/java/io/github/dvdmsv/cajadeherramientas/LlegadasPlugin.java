@@ -242,8 +242,7 @@ public class LlegadasPlugin extends Plugin {
             String[] columnas = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE };
             List<Documento> lista = new ArrayList<>();
-            try (Cursor cursor = getContext().getContentResolver().query(hijos, columnas, null, null, null)) {
-                if (cursor == null) throw new IOException("El proveedor no ha devuelto los archivos de la carpeta.");
+            try (Cursor cursor = Saf.hijos(getContext().getContentResolver(), hijos, columnas, Saf.PLAZO_LISTA)) {
                 while (cursor.moveToNext()) {
                     String tipo = cursor.getString(2);
                     if (DocumentsContract.Document.MIME_TYPE_DIR.equals(tipo) || cursor.isNull(0)) continue;

@@ -41,14 +41,29 @@ export async function lienzo(blob: Blob, m?: typeof MuPDF,
 }
 
 function dibujarBitmap(imagen: ImageBitmap, orientacion: number): OffscreenCanvas {
-  const { width: ancho, height: alto } = imagen;
+  const { canvas, contexto } = lienzoOrientado(imagen.width, imagen.height, orientacion);
+  contexto.drawImage(imagen, 0, 0);
+  contexto.resetTransform();
+  return canvas;
+}
+
+/**
+ * El lienzo donde dibujar una imagen de `ancho` × `alto`. Sin memoria para él, el
+ * navegador no da ningún error: dibuja en la nada y la imagen sale vacía. Por eso
+ * se escribe un punto y se lee antes de usarlo.
+ */
+function lienzoOrientado(ancho: number, alto: number, orientacion: number):
+    { canvas: OffscreenCanvas; contexto: OffscreenCanvasRenderingContext2D } {
   const intercambiar = orientacion >= 5;
   const canvas = new OffscreenCanvas(intercambiar ? alto : ancho, intercambiar ? ancho : alto);
-  const contexto = canvas.getContext('2d')!;
+  const contexto = canvas.getContext('2d');
+  contexto?.fillRect(0, 0, 1, 1);
+  if (contexto?.getImageData(0, 0, 1, 1).data[3] !== 255) {
+    throw new ErrorMotor(413, 'No hay memoria para una imagen tan grande. Redúcela o cierra otras aplicaciones.');
+  }
+  contexto.clearRect(0, 0, 1, 1);
   if (orientacion !== 1) transformarOrientacion(contexto, orientacion, ancho, alto);
-  contexto.drawImage(imagen, 0, 0);
-  if (orientacion !== 1) contexto.resetTransform();
-  return canvas;
+  return { canvas, contexto };
 }
 
 async function leerCabeceraImagen(blob: Blob): Promise<{ ancho: number; alto: number; jpeg?: true } | undefined> {
@@ -112,8 +127,7 @@ async function decodificarTiff(m: typeof MuPDF, blob: Blob, maximo: number): Pro
 }
 
 /** Sin perfil, los colores de un CMYK se calculan igual que en Flask y que en un JPEG. */
-function cmykSinPerfil(mapa: MuPDF.Pixmap): ImageData {
-  const ancho = mapa.getWidth(), alto = mapa.getHeight(), origen = mapa.getPixels(), paso = mapa.getStride();
+function cmykSinPerfil(origen: Uint8ClampedArray, ancho: number, alto: number, paso: number): ImageData {
   const salida = new ImageData(ancho, alto);
   for (let y = 0, j = 0; y < alto; y++) {
     for (let i = y * paso, fin = i + ancho * 4; i < fin; i += 4, j += 4) {
@@ -133,19 +147,69 @@ async function bitmapMuPdf(m: typeof MuPDF, blob: Blob, maximo: number): Promise
     const mapa = imagen.toPixmap();
     try {
       const cmyk = mapa.getNumberOfComponents() === 4 && !mapa.getAlpha() && mapa.getColorSpace()?.getName() === 'DeviceCMYK';
-      if (cmyk) return await createImageBitmap(cmykSinPerfil(mapa));
+      if (cmyk) return await createImageBitmap(cmykSinPerfil(mapa.getPixels(), mapa.getWidth(), mapa.getHeight(), mapa.getStride()));
       png = new Blob([new Uint8Array(mapa.asPNG())], { type: 'image/png' });
     } finally { mapa.destroy(); }
   } finally { imagen.destroy(); }
   return createImageBitmap(png);
 }
 
+/**
+ * Lo decodifica MuPDF y se pasa al lienzo por franjas. Entero y por un PNG eran
+ * varias copias de 160 MB a la vez: en un WebView de 32 bits tumbaban la aplicación
+ * o dejaban la imagen negra, y además tardaba más de un minuto.
+ */
 async function lienzoJpegGrande(m: typeof MuPDF, blob: Blob, maximo: number): Promise<OffscreenCanvas> {
   const { geometriaJpegOTiff } = await import('./metadatos-tiff');
   const { orientacion } = await geometriaJpegOTiff(blob, true);
-  const imagen = await bitmapMuPdf(m, blob, maximo);
-  try { return dibujarBitmap(imagen, orientacion); }
-  finally { imagen.close(); }
+  const imagen = new m.Image(await blob.arrayBuffer());
+  let mapa: MuPDF.Pixmap;
+  try {
+    comprobarPixeles(imagen.getWidth(), imagen.getHeight(), maximo);
+    mapa = imagen.toPixmap();
+  } finally { imagen.destroy(); }
+  try {
+    const ancho = mapa.getWidth(), alto = mapa.getHeight();
+    const { canvas, contexto } = lienzoOrientado(ancho, alto, orientacion);
+    const filas = Math.max(1, Math.floor(FRANJA_JPEG / ancho));
+    for (let y = 0; y < alto; y += filas) {
+      const franja = await franjaDeMapa(m, mapa, y, Math.min(filas, alto - y));
+      try { contexto.drawImage(franja, 0, y); }
+      finally { franja.close(); }
+    }
+    contexto.resetTransform();
+    return canvas;
+  } finally { mapa.destroy(); }
+}
+
+/** Píxeles por franja: 8 MB en RGBA. */
+const FRANJA_JPEG = 2_000_000;
+
+async function franjaDeMapa(m: typeof MuPDF, mapa: MuPDF.Pixmap, desde: number, filas: number): Promise<ImageBitmap> {
+  const ancho = mapa.getWidth(), paso = mapa.getStride(), canales = mapa.getNumberOfComponents();
+  const espacio = mapa.getColorSpace(), nombre = espacio?.getName();
+  const trozo = () => mapa.getPixels().subarray(desde * paso, (desde + filas) * paso);
+  if (nombre === 'DeviceCMYK' && canales === 4) return createImageBitmap(cmykSinPerfil(trozo(), ancho, filas, paso));
+  if (nombre === 'DeviceRGB' && canales === 3 || nombre === 'DeviceGray' && canales === 1) {
+    const origen = trozo(), salida = new ImageData(ancho, filas);
+    for (let y = 0, j = 0; y < filas; y++) {
+      for (let i = y * paso, fin = i + ancho * canales; i < fin; i += canales, j += 4) {
+        salida.data[j] = origen[i];
+        salida.data[j + 1] = origen[canales === 3 ? i + 1 : i];
+        salida.data[j + 2] = origen[canales === 3 ? i + 2 : i];
+        salida.data[j + 3] = 255;
+      }
+    }
+    return createImageBitmap(salida);
+  }
+  if (!espacio) throw new ErrorMotor(422, 'No se han podido leer los colores de la imagen.');
+  // Con perfil de color, lo interpreta el navegador: la franja va en un PNG que lo lleva.
+  const parte = new m.Pixmap(espacio, [0, 0, ancho, filas], false);
+  try {
+    const pasoParte = parte.getStride(), origen = trozo(), destino = parte.getPixels();
+    for (let y = 0; y < filas; y++) destino.set(origen.subarray(y * paso, y * paso + ancho * canales), y * pasoParte);
+    return await createImageBitmap(new Blob([new Uint8Array(parte.asPNG())], { type: 'image/png' }));
+  } finally { parte.destroy(); }
 }
 
 async function decodificarBloquesTiff(m: typeof MuPDF, tiff: BloquesTiff,

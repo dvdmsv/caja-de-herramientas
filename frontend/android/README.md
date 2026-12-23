@@ -94,6 +94,21 @@ datos de la app o desinstalarla. Las copias exportadas con el selector de Androi
 permanecen en el destino elegido. Si se elige un proveedor en la nube, la
 transferencia la realiza ese proveedor, no esta app.
 
+`Saf.java` cubre lo que un proveedor en la nube hace distinto: espera a que
+termine de listar la carpeta (`EXTRA_LOADING`) y, si recibe el documento por una
+tubería, lo vuelve a leer para no dar por guardado uno cortado. Sus pruebas usan
+un proveedor que va en la APK de pruebas y necesitan un emulador:
+
+```bash
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest   # con `:app:`; sin él falla un módulo de Capacitor
+adb shell am instrument -w -e class io.github.dvdmsv.cajadeherramientas.SafAndroidTest \
+  io.github.dvdmsv.cajadeherramientas.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Un WebView puede ser de 32 bits aunque el teléfono sea de 64 (el del OnePlus 6 lo
+es). Python (Pyodide) no cabe junto a una foto de 40 MP: no lo cargues en el mismo
+trabajo que decodifica imágenes grandes.
+
 La app desactiva el backup automático y la transferencia de sus datos privados.
 No incluye anuncios, cuentas ni analítica. La TSA opcional es el único servicio remoto de procesamiento. No pide acceso
 general al almacenamiento: el usuario selecciona cada archivo y cada destino.

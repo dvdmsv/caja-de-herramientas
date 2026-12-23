@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Un proveedor ajeno, en su propio proceso: sólo va en la APK de pruebas. -->
+    <application>
+        <provider
+            android:name="io.github.dvdmsv.cajadeherramientas.NubeDePrueba"
+            android:authorities="io.github.dvdmsv.cajadeherramientas.nube"
+            android:exported="true" />
+    </application>
+</manifest>

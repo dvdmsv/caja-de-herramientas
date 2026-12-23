@@ -1,3 +1,4 @@
+import { geometriaJpegCorriente, type GeometriaImagen } from './geometria-jpeg';
 import { base } from './pdf';
 import { cargarPython, leerFuentePython } from './python-local';
 import { ErrorMotor, type PeticionMotor, type ResultadoMotor } from './tipos';
@@ -15,7 +16,7 @@ type MotorTiff = ((leer: Lector, longitud: number, inspeccionar: boolean, opcion
   bloques_para_mupdf(lector: Lector, longitud: number): string | BloquesPython | undefined;
 };
 type CargarFuente = ((codigo: string) => MotorTiff) & { destroy(): void };
-interface GeometriaImagen { ppp: number | null; orientacion: number }
+
 interface CabeceraDeBloque {
   datos: Uint8Array<ArrayBuffer>;
   posAlto: number;
@@ -137,7 +138,8 @@ async function leerBlob(blob: Blob): Promise<Lector> {
   };
 }
 
-async function leerGeometria(blob: Blob, jpeg: boolean): Promise<GeometriaImagen> {
+/** Con el lector completo, en Python. */
+export async function leerGeometria(blob: Blob, jpeg: boolean): Promise<GeometriaImagen> {
   const operar = await (motorTiff ??= cargarTiff());
   return JSON.parse(operar.geometria(await leerBlob(blob), blob.size, jpeg));
 }
@@ -145,7 +147,8 @@ async function leerGeometria(blob: Blob, jpeg: boolean): Promise<GeometriaImagen
 export function geometriaJpegOTiff(blob: Blob, jpeg: boolean): Promise<GeometriaImagen> {
   const anterior = geometrias.get(blob);
   if (anterior) return anterior;
-  const nueva = leerGeometria(blob, jpeg);
+  const nueva = (jpeg ? geometriaJpegCorriente(blob) : Promise.resolve(undefined))
+    .then(corriente => corriente ?? leerGeometria(blob, jpeg));
   geometrias.set(blob, nueva);
   return nueva;
 }

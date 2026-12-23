@@ -22,8 +22,6 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import androidx.core.content.FileProvider;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.util.UUID;
 
@@ -187,16 +185,6 @@ public class DocumentosPlugin extends Plugin {
         String nombre = call.getString("nombre", "documento")
             .replaceAll("[\\x00-\\x1f\\x7f/\\\\:*?\"<>|]", "").trim();
         return nombre.isEmpty() || nombre.equals(".") || nombre.equals("..") ? "documento" : nombre;
-    }
-
-    private void copiar(File origen, Uri destino) throws Exception {
-        try (FileInputStream entrada = new FileInputStream(origen);
-             OutputStream salida = getContext().getContentResolver().openOutputStream(destino, "wt")) {
-            if (salida == null) throw new Exception("No se puede escribir en el destino.");
-            byte[] bloque = new byte[64 * 1024];
-            int leidos;
-            while ((leidos = entrada.read(bloque)) != -1) salida.write(bloque, 0, leidos);
-        }
     }
 
     /**
@@ -370,7 +358,7 @@ public class DocumentosPlugin extends Plugin {
     }
 
     private void guardarCopia(PluginCall call, File origen, Uri destino) throws Exception {
-        copiar(origen, destino);
+        Saf.escribir(getContext().getContentResolver(), origen, destino);
         call.resolve(new JSObject().put("guardado", true).put("nombre", nombreVisible(destino, nombreSeguro(call))));
     }
 

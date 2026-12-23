@@ -36,6 +36,8 @@ interface RejillaDetectada {
 interface EnlacePdf { caja: MuPDF.Rect; uri: string }
 export interface DestinoPdf { id: string; x?: number; y?: number }
 type DestinosPdf = Map<number, Map<string, DestinoPdf>>;
+/** Una red contra un PDF desbocado: en el OnePlus 6, 5,7 millones (1500 páginas) tardan tres minutos. */
+const MAXIMO_CARACTERES = 6_000_000;
 const TOLERANCIA_TRAMO = 3;
 const texto=(l:LineaPdf)=>l.tramos.map(t=>t.texto).join('');
 const cerca=(a:number,b:number)=>Math.abs(a-b)<2;
@@ -420,7 +422,7 @@ export function estructuraPdf(m:typeof MuPDF,doc:MuPDF.PDFDocument,imagenes=fals
         onChar(c,origen,font,size,quad,color){
           if (omitirGlifo?.(c, origen)) return;
           if(!linea)return;
-          if(++caracteres>2_000_000)throw new Error('El PDF contiene demasiado texto. Divídelo primero.');
+          if(++caracteres>MAXIMO_CARACTERES)throw new Error('El PDF contiene demasiado texto. Divídelo primero.');
           const ubicar = candidatas.length || enlacesDeLinea.length;
           const x = ubicar ? (quad[0] + quad[2] + quad[4] + quad[6]) / 4 : 0;
           const y = ubicar ? (quad[1] + quad[3] + quad[5] + quad[7]) / 4 : 0;
