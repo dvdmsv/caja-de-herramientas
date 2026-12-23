@@ -45,6 +45,7 @@ from api.tipografia import para_fuente_base
 from api import current_session, imaging, limites, metadatos_contenedores, params, progreso
 from api.abrir_pdf import abrir
 from api.formatos import extension_de, extensiones_de_entrada, salidas_disponibles
+from api.imagenes_pdf import hay_imagenes_ilegibles
 from api.metadatos_tiff import (
     CAMPOS_EDITABLES, CAMPOS_EXIF, CAMPOS_IFD_FOTO, IFD_FOTO, IFD_GPS, IFD_INTEROPERABILIDAD,
     CambioTiffError, Tiff, TiffError,
@@ -275,6 +276,7 @@ def _limpiar_pdf(origen: str, destino: str, nombre: str, marcadas, cambios: dict
         try:
             _preparar_cabecera(documento)
             if a_fondo:
+                reescribir = not hay_imagenes_ilegibles(documento)
                 for pagina in documento:
                     dar_recursos_a_las_formas(pagina)
                     _preparar_textos_de_tachado(pagina)
@@ -283,7 +285,13 @@ def _limpiar_pdf(origen: str, destino: str, nombre: str, marcadas, cambios: dict
                 # escrito en un formulario es contenido: `scrub` lo vaciaría.
                 documento.scrub(remove_links=False, attached_files=False, javascript=False,
                                  xml_metadata=False, reset_fields=False, reset_responses=False,
-                                 hidden_text=False)
+                                 hidden_text=False, clean_pages=reescribir)
+                if not reescribir:
+                    # Sin `clean_pages`, `scrub` se salta los tachados y las miniaturas.
+                    for pagina in documento:
+                        if any(pagina.annots(types=(fitz.PDF_ANNOT_REDACT,))):
+                            pagina.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE)
+                        documento.xref_set_key(pagina.xref, 'Thumb', 'null')
 
             if todo:
                 documento.set_metadata({})
@@ -302,7 +310,7 @@ def _limpiar_pdf(origen: str, destino: str, nombre: str, marcadas, cambios: dict
             if a_fondo:
                 with tempfile.TemporaryDirectory(dir=os.path.dirname(destino)) as temporal:
                     previo = os.path.join(temporal, 'previo.pdf')
-                    documento.save(previo, deflate=True, garbage=4, clean=True)
+                    documento.save(previo, deflate=True, garbage=4, clean=reescribir)
                     with pikepdf.Pdf.open(previo) as pdf:
                         _limpiar_objetos_pdf(pdf)
                         pdf.save(destino, fix_metadata_version=False)

@@ -20,6 +20,7 @@ from flask import Blueprint, current_app, jsonify
 import config
 from api import current_session, params, progreso, reconstruccion
 from api import limites
+from api.imagenes_pdf import hay_imagenes_ilegibles
 from api.paginas_pdf import corregir_recuento
 from errors import ApiError
 from storage import storage, nombre_seguro
@@ -135,7 +136,7 @@ def _fijar(documento, destino: str, campos: bool, anotaciones: bool) -> None:
     documento.bake(annots=anotaciones, widgets=campos)
     # `garbage=3` recoge lo que los campos dejan atrás —apariencias, fuentes
     # que ya no usa nadie— y que si no seguiría pesando.
-    documento.save(destino, garbage=3, deflate=True, clean=True)
+    documento.save(destino, garbage=3, deflate=True, clean=not hay_imagenes_ilegibles(documento))
 
 
 def _examinar(documento, nombre: str, firmados: bool) -> tuple[bool, list]:

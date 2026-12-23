@@ -75,3 +75,26 @@ def subida(contenido: bytes, nombre: str = 'documento.txt'):
 
     from werkzeug.datastructures import FileStorage
     return FileStorage(stream=io.BytesIO(contenido), filename=nombre)
+
+
+def pdf_con_imagen_ilegible(como: str) -> bytes:
+    """Dos páginas con foto; la segunda, dañada o con un color que MuPDF no conoce."""
+    import io
+
+    import fitz
+    from PIL import Image
+
+    with fitz.open() as documento:
+        for semilla in range(2):
+            foto = io.BytesIO()
+            Image.effect_noise((600, 600), 60 + semilla).convert('RGB').save(foto, 'JPEG', quality=95)
+            pagina = documento.new_page()
+            pagina.insert_text((50, 600), ('La primera foto se ve bien.', 'De la segunda no se sabe nada.')[semilla])
+            pagina.insert_image(fitz.Rect(50, 80, 450, 480), stream=foto.getvalue())
+        xref = documento[1].get_images()[0][0]
+        if como == 'danada':
+            documento.update_stream(xref, b'\xff\x4f\xff\x51' + bytes(40_000), compress=False)
+            documento.xref_set_key(xref, 'Filter', '/JPXDecode')
+        else:
+            documento.xref_set_key(xref, 'ColorSpace', '/Desconocido')
+        return documento.tobytes()

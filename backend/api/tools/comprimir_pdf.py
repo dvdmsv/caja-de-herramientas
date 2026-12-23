@@ -23,7 +23,7 @@ import config
 from api import current_session, params, progreso
 from api.abrir_pdf import abrir
 from api import limites
-from api.imagenes_pdf import recorrer_imagenes
+from api.imagenes_pdf import hay_imagenes_ilegibles, recorrer_imagenes
 from errors import ApiError
 from storage import storage, nombre_seguro
 
@@ -147,9 +147,11 @@ def _abrir_pdf(origen: str) -> fitz.Document:
 
 
 def _comprimir(origen: str, destino: str, ajustes: dict | None, para_web: bool,
-               etapa: str = 'Recomprimiendo imágenes') -> None:
+               etapa: str = 'Recomprimiendo imágenes', *, limpiar: bool | None = None) -> None:
     """Una pasada de compresión con unos ajustes, del original a `destino`."""
     with _abrir_pdf(origen) as documento:
+        if limpiar is None:
+            limpiar = not hay_imagenes_ilegibles(documento)
         if ajustes:
             _recomprimir_imagenes(documento, etapa=etapa, **ajustes)
         # Limpiar la estructura y escribirlo entero no es despreciable en un
@@ -163,7 +165,7 @@ def _comprimir(origen: str, destino: str, ajustes: dict | None, para_web: bool,
         # él por un byte. Medido: el mismo PDF dio 68380 y 68381.
         cifrado = documento.xref_get_key(-1, 'Encrypt')[0] != 'null'
         opciones = dict(garbage=4, deflate=True, deflate_images=True, deflate_fonts=True,
-                        clean=True, no_new_id=True, encryption=fitz.PDF_ENCRYPT_KEEP)
+                        clean=limpiar, no_new_id=True, encryption=fitz.PDF_ENCRYPT_KEEP)
         if para_web:
             # qpdf escribe las tablas de acceso progresivo tras la compresión
             # y conserva la clave y los permisos si el documento está cifrado.
@@ -190,11 +192,14 @@ def _buscar_tamano(origen: str, para_web: bool, *, destino: str | None = None,
         intento = os.path.join(temporal, 'intento.pdf')
         mejor = os.path.join(temporal, 'mejor.pdf')
         menor = None if para_web else original
+        # Una vez por trabajo: con JPEG 2000 hay que descodificarlas todas.
+        with _abrir_pdf(origen) as documento:
+            limpiar = not hay_imagenes_ilegibles(documento)
         # La longitud de un JPEG puede subir entre pasos consecutivos.
         for paso, ajustes in enumerate(ESCALERA, start=1):
             progreso.comprobar_cancelacion()
             _comprimir(origen, intento, ajustes, para_web,
-                       etapa=f'Intento {paso} de {len(ESCALERA)}: recomprimiendo imágenes')
+                       etapa=f'Intento {paso} de {len(ESCALERA)}: recomprimiendo imágenes', limpiar=limpiar)
             peso = os.path.getsize(intento)
             if menor is None or peso < menor:
                 menor = peso
@@ -227,7 +232,9 @@ def _recomprimir_imagenes(documento, calidad: int, lado_maximo: int,
             continue
         try:
             nueva = _a_jpeg(documento, pdf, xref, ancho, alto, calidad, lado_maximo)
-        except (OSError, ValueError, RuntimeError, Image.DecompressionBombError) as err:
+        # Los errores de MuPDF no son `RuntimeError`: sin nombrarlos, una sola imagen
+        # dañada o con un color que no conoce tumbaba la compresión con un 500.
+        except (OSError, ValueError, RuntimeError, M.FzErrorBase, Image.DecompressionBombError) as err:
             if limites.es_falta_de_memoria(err):
                 raise
             continue  # Una imagen ilegible se conserva como venía.

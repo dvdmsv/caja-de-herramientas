@@ -312,7 +312,7 @@ def test_elige_por_orden_de_calidad_aunque_los_pesos_suban(cliente, tmp_path, mo
     pesos = [800, 700, 500, 300, 450, 480, 550, 630]
     pasos = []
 
-    def comprimir_simulado(origen, destino, ajustes, para_web, etapa):
+    def comprimir_simulado(origen, destino, ajustes, para_web, etapa, limpiar):
         paso = comprimir_pdf.ESCALERA.index(ajustes)
         pasos.append(paso)
         Path(destino).write_bytes(bytes(pesos[paso]))
@@ -362,3 +362,19 @@ def test_un_pdf_sin_imagenes_apenas_baja(cliente, tmp_path):
 
     # Sólo se gana lo de limpiar la estructura: medido, un 14 %.
     assert datos['minimo'] >= datos['original'] * 0.8
+
+
+@pytest.mark.parametrize('como', ['danada', 'color-desconocido'])
+def test_una_imagen_ilegible_no_impide_comprimir_las_demas(cliente, tmp_path, como):
+    from tests.conftest import pdf_con_imagen_ilegible
+
+    ruta = tmp_path / 'ilegible.pdf'
+    ruta.write_bytes(pdf_con_imagen_ilegible(como))
+    # Un objetivo que no se alcanza sin tocar las imágenes: recorre la escalera.
+    salida, _ = comprimir_hasta(cliente, ruta, 0.01)
+    with fitz.open(ruta) as antes, fitz.open(salida) as despues:
+        sana, ilegible = (documento.get_images()[0][0] for documento in despues)
+        assert despues.xref_get_key(sana, 'Width')[1] == '600'
+        assert len(despues.xref_stream_raw(sana)) < len(antes.xref_stream_raw(antes[0].get_images()[0][0])) / 2
+        # La ilegible sigue tal y como venía.
+        assert despues.xref_stream_raw(ilegible) == antes.xref_stream_raw(antes[1].get_images()[0][0])
