@@ -888,7 +888,7 @@ test('une, descarga y abre documentos en móvil sin ninguna API ni conexión ext
     return route.continue();
   });
   await page.goto('/');
-  await expect(page.getByText('Sin conexión.', { exact: false })).toBeVisible();
+  await expect(page.getByText('sin conexión y en este teléfono', { exact: false })).toBeVisible();
   await expect(page.locator('[role="main"] a[href="/herramientas/documento-a-pdf"]').first()).toBeVisible();
   await page.locator('[role="main"] a[href="/herramientas/unir-pdf"]').first().click();
   await page.locator('app-file-queue input[type=file]').setInputFiles([pdf('uno.pdf', 'Uno'), pdf('dos.pdf', 'Dos')]);
