@@ -173,37 +173,34 @@ def _leer_ajustes(session_id: str, datos: dict, certificado) -> dict:
     motivo = _texto(datos, 'motivo')
     lugar = _texto(datos, 'lugar')
 
-    lineas = ['Firmado digitalmente por', '%(signer)s', '%(ts)s']
-    if motivo:
-        lineas.append(f'Motivo: {motivo}')
-    if lugar:
-        lineas.append(f'Lugar: {lugar}')
-
-    # Las mismas líneas con los huecos ya rellenos, sólo para medir el recuadro:
-    # `%(signer)s` los sustituye pyHanko al componer, y para entonces ya es tarde.
+    # El nombre se escribe aquí y no con el `%(signer)s` de pyHanko, que le añade
+    # el correo del certificado: el sello no sería el de la vista previa.
     nombre = firma_digital.nombre_de(certificado)
-    medida = [linea.replace('%(signer)s', nombre).replace('%(ts)s', EJEMPLO_FECHA)
-              for linea in lineas]
+    antes = ['Firmado digitalmente por', *firma_digital.partir(nombre)]
+    despues = [linea for clave, valor in (('Motivo', motivo), ('Lugar', lugar)) if valor
+               for linea in firma_digital.partir(f'{clave}: {valor}')]
+
+    # pyHanko pasa el texto por el operador `%`: un «100%» en el motivo daba error.
+    lineas = [linea.replace('%', '%%') for linea in antes]
+    lineas += ['%(ts)s', *(linea.replace('%', '%%') for linea in despues)]
 
     return {
         'visible': visible,
         'motivo': motivo,
         'lugar': lugar,
         'lineas': lineas,
-        'medida': medida,
-        'nombre': nombre,
+        # Las mismas, como quedan escritas: con ellas se mide el recuadro.
+        'medida': [*antes, EJEMPLO_FECHA, *despues],
         'trazo': firma_preparada(session_id, datos, 'trazo_id', obligatoria=False),
     }
 
 
 def _medidas(ajustes: dict) -> tuple[float, float]:
     """Cuánto mide el recuadro, en puntos, para lo que va a poner dentro."""
-    from api.firma_digital import ANCHO_MEDIO, CUERPO_SELLO
+    from api.firma_digital import CUERPO_SELLO, PARTE_DEL_TRAZO
 
-    largo = max(len(linea) for linea in ajustes['medida'])
-    from api.firma_digital import PARTE_DEL_TRAZO
-
-    ancho = largo * CUERPO_SELLO * ANCHO_MEDIO + 2 * MARGEN_SELLO
+    largo = max(firma_digital.ancho_de_linea(linea) for linea in ajustes['medida'])
+    ancho = largo + 2 * MARGEN_SELLO
     alto = len(ajustes['lineas']) * CUERPO_SELLO + 2 * MARGEN_SELLO
     if ajustes['trazo'] is not None:
         # El texto se queda con lo que no ocupa el trazo, así que el recuadro
@@ -382,11 +379,9 @@ def _rasterizar(ajustes: dict, escala: float = ESCALA_APARIENCIA,
     escritor = IncrementalPdfFileWriter(buffer)
     sello = stamp.TextStamp(
         escritor, estilo,
-        # Los mismos dos huecos que rellena la firma (`cms_embedder.py`): el
-        # nombre del titular y la hora, con el formato del propio estilo.
-        text_params={'nombre': ajustes['nombre'],
-                     'signer': ajustes['nombre'],
-                     'ts': datetime.datetime.now().astimezone().strftime(estilo.timestamp_format)},
+        # El mismo hueco que rellena la firma (`cms_embedder.py`): la hora, con
+        # el formato del propio estilo.
+        text_params={'ts': datetime.datetime.now().astimezone().strftime(estilo.timestamp_format)},
         box=BoxConstraints(width=ancho, height=alto))
     sello.apply(0, 0, 0)
 
