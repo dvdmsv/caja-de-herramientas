@@ -10,6 +10,21 @@ if (firma.any { System.getenv(it) } && !conFirma) {
 def VERSION = System.getenv('CAJA_VERSION_NAME') ?: '0.8.0'
 if (!(VERSION ==~ /\d+\.\d+\.\d+/)) throw new GradleException("CAJA_VERSION_NAME tiene que ser X.Y.Z, no «${VERSION}».")
 
+def tsaUrl = (System.getenv('TSA_URL') ?: '').trim() ?: 'https://freetsa.org/tsr'
+try {
+    def uri = new URI(tsaUrl)
+    if (!'https'.equalsIgnoreCase(uri.scheme) || !uri.host || uri.userInfo != null || uri.fragment != null) {
+        throw new GradleException('TSA_URL debe ser una URL HTTPS con servidor, sin credenciales ni fragmento.')
+    }
+    tsaUrl = uri.toASCIIString()
+} catch (URISyntaxException e) {
+    throw new GradleException('TSA_URL debe ser una URL HTTPS válida.', e)
+}
+def tsaEspera = (System.getenv('TSA_TIMEOUT_SECONDS') ?: '').trim() ?: '15'
+if (!tsaEspera.isInteger() || tsaEspera.toInteger() <= 0 || tsaEspera.toInteger() > Integer.MAX_VALUE / 1000) {
+    throw new GradleException('TSA_TIMEOUT_SECONDS debe ser un entero positivo que quepa en milisegundos.')
+}
+
 /**
  * El número que Android compara para saber si es una actualización, sacado de
  * la versión visible para que no puedan desacompasarse: 0.8.0 → 800. El paquete
@@ -25,12 +40,19 @@ static int codigoDeVersion(String version) {
 android {
     namespace = "io.github.dvdmsv.cajadeherramientas"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures { buildConfig = true }
+    sourceSets {
+        test.resources.srcDirs rootProject.file('../../docs/paridad/revisiones-firma'), rootProject.file('../../docs/paridad/firmas')
+        androidTest.assets.srcDir rootProject.file('../../docs/paridad/revisiones-firma')
+    }
     defaultConfig {
         applicationId "io.github.dvdmsv.cajadeherramientas"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode codigoDeVersion(VERSION) * 10
         versionName VERSION
+        buildConfigField 'String', 'TSA_URL', groovy.json.JsonOutput.toJson(tsaUrl)
+        buildConfigField 'int', 'TSA_TIMEOUT_SECONDS', tsaEspera.toInteger().toString()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -100,6 +122,8 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
+    // El de android.jar está vacío: sus métodos sólo lanzan una excepción.
+    testImplementation "org.json:json:20240303"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
@@ -129,7 +153,12 @@ tasks.register('verificarGhostscript') {
 }
 tasks.register('verificarRecursosLocales') {
     doLast {
-        ['unpack/user/fonts/LiberationSans-Regular.ttf','public/assets/ocr/spa.traineddata','public/assets/ocr/eng.traineddata','public/assets/ocr/worker.min.js','public/assets/pdfa/srgb.icc'].each { recurso ->
+        def recursos = ['unpack/user/fonts/LiberationSans-Regular.ttf', 'public/assets/ocr/spa.traineddata',
+            'public/assets/ocr/eng.traineddata', 'public/assets/ocr/worker.min.js', 'public/assets/pdfa/srgb.icc',
+            'public/assets/heif/libheif-bundle.mjs']
+        recursos += ['patrones.py', 'metadatos_tiff.py', 'pyodide.mjs', 'pyodide.asm.js', 'pyodide.asm.wasm', 'pyodide-lock.json',
+            'python_stdlib.zip'].collect { "public/assets/pyodide/${it}" }
+        recursos.each { recurso ->
             if (!file("src/main/assets/${recurso}").isFile())
                 throw new GradleException("Falta el recurso local ${recurso}. Prepara LibreOffice y ejecuta npm run android:sync.")
         }

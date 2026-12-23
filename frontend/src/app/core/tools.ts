@@ -62,6 +62,8 @@ export function claveDeCategoria(categoria: Categoria): ClaveCategoria {
   return CLAVES[categoria];
 }
 
+export const IMAGENES_PARA_FIRMA = 'image/*,.tif,.tiff,.heic,.heif,.avif';
+
 const CATALOGO: Herramienta[] = [
   {
     slug: 'unir-pdf',
@@ -91,7 +93,7 @@ const CATALOGO: Herramienta[] = [
     descripcion: 'Coloca tu firma donde quieras sobre un PDF o una imagen.',
     icono: 'bi-vector-pen',
     categoria: 'PDF',
-    acepta: '.pdf,image/*',
+    acepta: `.pdf,${IMAGENES_PARA_FIRMA}`,
     varios: false,
     palabras: ['firma', 'rubrica', 'autografa', 'dibujar'],
     disponible: true,
@@ -510,14 +512,14 @@ const CATALOGO: Herramienta[] = [
 ];
 
 const IMAGENES_ANDROID = '.jpg,.jpeg,.png,.webp,.bmp,.heic,.heif';
+const IMAGENES_ANDROID_CON_TIFF = IMAGENES_ANDROID + ',.gif,.tif,.tiff';
 
 export const HERRAMIENTAS: Herramienta[] = SIN_SERVIDOR
   ? CATALOGO.filter(h => HERRAMIENTAS_LOCALES.has(h.slug)).map(h => {
-    if (h.slug === 'pdf-a-imagen') return { ...h, descripcion: 'Convierte cada página del PDF en una imagen JPG o PNG.' };
     if (h.slug === 'visor') return { ...h, descripcion: 'Lee tus PDF: busca, salta por el índice y guarda una copia en el teléfono.', palabras: ['leer', 'ver', 'abrir', 'buscar'] };
-    // HEIC/HEIF (fotos de iPhone y de algunos Android) se pasan a JPEG al
-    // elegirlas, con el decodificador del sistema (`heicAJpeg`).
-    if (h.slug === 'convertir-imagen') return { ...h, descripcion: 'Convierte imágenes a JPG, PNG o WebP dentro del teléfono.', acepta: IMAGENES_ANDROID };
+    if (['convertir-imagen', 'imagen-a-pdf', 'comprimir-imagen', 'editar-imagen', 'efecto-escaner'].includes(h.slug)) {
+      return { ...h, acepta: IMAGENES_ANDROID_CON_TIFF + ',.avif' };
+    }
     if (h.acepta === 'image/*') return { ...h, acepta: IMAGENES_ANDROID };
     return h;
   }) : CATALOGO;

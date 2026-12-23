@@ -1,4 +1,5 @@
 import Swal from 'sweetalert2';
+import { ErrorDeGuardado } from './preferencia-guardado';
 
 /**
  * Avisos de la aplicación, con un aspecto único para todas las herramientas.
@@ -11,10 +12,11 @@ export function avisoExito(texto: string): void {
     toast: true,
     position: 'top-end',
     icon: 'success',
-    title: texto,
+    titleText: texto,
     showConfirmButton: false,
     timer: 2200,
     timerProgressBar: true,
+    customClass: { popup: 'aviso-de-paso' },
   });
 }
 
@@ -45,6 +47,23 @@ export function avisoError(texto: string): void {
 
 export function aviso(texto: string): void {
   Swal.fire({ icon: 'info', text: texto, confirmButtonText: 'Vale' });
+}
+
+export async function elegirArchivoDeCarpeta(nombres: string[]): Promise<number | null> {
+  if (nombres.length < 2) return nombres.length ? 0 : null;
+  const selector = document.createElement('select');
+  selector.className = 'form-select';
+  selector.setAttribute('aria-label', 'Archivo de la carpeta');
+  nombres.forEach((nombre, indice) => selector.add(new Option(nombre, String(indice))));
+  const respuesta = await Swal.fire({
+    titleText: 'Elige un archivo de la carpeta',
+    html: selector,
+    confirmButtonText: 'Abrir archivo',
+    showCancelButton: true,
+    cancelButtonText: 'Cancelar',
+    preConfirm: () => Number(selector.value),
+  });
+  return respuesta.isConfirmed ? respuesta.value ?? null : null;
 }
 
 /**
@@ -85,8 +104,9 @@ export function pedirContrasena(nombre: string, incorrecta: boolean): Promise<st
   }).then(respuesta => (respuesta.isConfirmed ? String(respuesta.value) : null));
 }
 
-/** Extrae el mensaje útil de un error HTTP, con un texto de respaldo. */
+/** Extrae el mensaje que puede mostrarse al usuario, con un texto de respaldo. */
 export function mensajeDeError(err: unknown, respaldo: string): string {
+  if (err instanceof ErrorDeGuardado) return err.message;
   const detalle = (err as { error?: { error?: string } })?.error?.error;
   return typeof detalle === 'string' && detalle ? detalle : respaldo;
 }

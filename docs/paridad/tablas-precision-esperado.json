@@ -1,0 +1,18 @@
+{
+  "tablas": [
+    {
+      "pagina": 1,
+      "indice": 1,
+      "filas": [
+        ["Concepto", "Valor"],
+        ["Saldo íntegro", "123.456.789.012.345,67"],
+        ["Importe de 15 cifras", 9999999999999.99],
+        ["Millar exacto", 1000000000000000],
+        ["Referencia", "08001"],
+        ["Descuento", -35.5],
+        ["Fracción precisa", "0,1234567890123456"],
+        ["Fracción corta", 1e-16]
+      ]
+    }
+  ]
+}

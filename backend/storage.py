@@ -17,6 +17,7 @@ import threading
 import time
 import uuid
 from contextlib import ExitStack, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, asdict
 from pathlib import Path
 
@@ -31,6 +32,9 @@ ID_RE = re.compile(r'^[0-9a-f]{32}$')
 PELIGROSOS_RE = re.compile(r'[\x00-\x1f\x7f/\\:*?"<>|]')
 
 LONGITUD_MAXIMA_NOMBRE = 120
+
+# Sólo las peticiones que conservan sus salidas registran las reservas antes de escribir.
+observar_reserva = ContextVar('observar_reserva', default=None)
 
 
 def nombre_seguro(nombre: str) -> str:
@@ -294,8 +298,11 @@ class Storage:
         name = nombre_seguro(name)
         ext = os.path.splitext(name)[1].lower()
         stored_name = f'{file_id}.contenido.json' if ext == '.json' else f'{file_id}{ext}'
-        path = os.path.join(self.session_dir(session_id), stored_name)
         record = FileRecord(id=file_id, name=name, stored_name=stored_name, size=0, ext=ext, generated=True)
+        observar = observar_reserva.get()
+        if observar is not None:
+            observar(record)
+        path = os.path.join(self.session_dir(session_id, create=observar is None), stored_name)
         return path, record
 
     @contextmanager
@@ -311,7 +318,7 @@ class Storage:
             pendientes.pop_all()
 
     def commit_output(self, session_id: str, record: FileRecord) -> FileRecord:
-        path = os.path.join(self.session_dir(session_id), record.stored_name)
+        path = os.path.join(self.session_dir(session_id, create=observar_reserva.get() is None), record.stored_name)
         if not os.path.isfile(path):
             raise ApiError('La herramienta no generó ningún resultado.', 500)
         record.size = os.path.getsize(path)
@@ -378,6 +385,17 @@ class Storage:
         path = self.session_dir(session_id, create=True)
         os.utime(path, None)
 
+    def renovar_sesion_vigente(self, session_id: str) -> bool:
+        """Una señal del visor sólo puede renovar un espacio que siga vigente."""
+        path = self.session_dir(session_id, create=False)
+        try:
+            if os.path.getmtime(path) + self.ttl_seconds <= time.time():
+                return False
+            os.utime(path, None)
+        except FileNotFoundError:
+            return False
+        return True
+
     def delete_file(self, session_id: str, file_id: str) -> None:
         # Si sólo queda el sidecar tras un borrado parcial, permite reintentarlo.
         record = self._leer_meta(session_id, file_id)
@@ -441,13 +459,13 @@ def start_cleanup_thread(storage: Storage, interval: int, logger) -> None:
 
     def loop():
         while True:
+            time.sleep(interval)  # el primer barrido ya lo ha hecho el arranque
             try:
                 borradas = storage.purge_expired()
                 if borradas:
                     logger.info('Limpieza: %d sesiones caducadas eliminadas.', borradas)
             except Exception:  # el hilo nunca debe morir
                 logger.exception('Fallo en la limpieza de sesiones.')
-            time.sleep(interval)
 
     storage.purge_expired()
     threading.Thread(target=loop, daemon=True, name='storage-cleanup').start()

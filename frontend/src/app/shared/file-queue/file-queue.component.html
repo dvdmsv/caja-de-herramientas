@@ -34,6 +34,10 @@
 
 <!-- Fuera de la zona: un clic dentro abriría también el selector de archivos. -->
 @if (admiteCarpeta) {
+  @if (carpetaWeb) {
+    <input #entradaCarpeta type="file" class="d-none" webkitdirectory
+      (change)="alSeleccionarCarpeta(entradaCarpeta)">
+  }
   <div class="text-center mt-2">
     <button type="button" class="btn btn-sm btn-outline-secondary"
       [disabled]="deshabilitado || leyendoCarpeta" (click)="anadirCarpeta()">
@@ -42,7 +46,7 @@
       } @else {
         <i class="bi bi-folder2-open me-1" aria-hidden="true"></i>
       }
-      Añadir una carpeta
+      {{ multiple ? 'Añadir una carpeta' : 'Elegir un archivo de una carpeta' }}
     </button>
   </div>
 }

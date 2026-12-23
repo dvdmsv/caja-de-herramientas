@@ -298,8 +298,8 @@ def test_terminar_conversor_libera_hijos_y_turno(conversion, tmp_path, cancelar)
                             vigilante=lambda: cancelar and registro.exists())
         if not cancelar:
             assert error.value.status == 504
-        for pid in registro.read_text().split():
+        for pid in registro.read_text(encoding='utf-8').split():
             estado = Path('/proc') / pid / 'stat'
             # Un nieto puede estar pendiente de recogida por el init del host.
-            assert not estado.exists() or estado.read_text().split()[2] == 'Z'
+            assert not estado.exists() or estado.read_text(encoding='utf-8').split()[2] == 'Z'
         assert modulo.ejecutar([sys.executable, '-V'], 5, 'prueba', 'falta').returncode == 0

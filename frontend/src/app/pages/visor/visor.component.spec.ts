@@ -2,11 +2,13 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import Swal from 'sweetalert2';
 import { vi } from 'vitest';
 
 import { MemoriaDocumentoService } from '../../core/memoria-documento.service';
 import { PdfService } from '../../core/pdf.service';
+import { UsoService } from '../../core/uso.service';
 import { VisorComponent } from './visor.component';
 
 describe('Guardado del visor', () => {
@@ -57,6 +59,29 @@ describe('Guardado del visor', () => {
       const sinPagina = visor.guardar();
       await vi.waitFor(() => http.expectOne('/api/tools/visor/guardar').flush({ files: [{ id: 'sin-dos' }] }));
       await sinPagina;
+      expect(visor.resultado?.id).toBe('sin-dos');
+
+      const vaciado = firstValueFrom(TestBed.inject(UsoService).vaciar());
+      http.expectOne({ method: 'DELETE', url: '/api/session' }).flush({});
+      await vaciado;
+      expect(visor.resultado).toBeNull();
+      expect(visor.hayCambios).toBe(true);
+      const nuevoGuardado = visor.guardar();
+      http.expectOne('/api/files').flush({ files: [{ id: 'B-nuevo' }], rejected: [] });
+      await vi.waitFor(() => {
+        const nueva = http.expectOne('/api/tools/visor/guardar');
+        expect(nueva.request.body.file_ids).toEqual(['B-nuevo']);
+        expect(nueva.request.body.paginas.map((p: { numero: number }) => p.numero)).toEqual([1, 3]);
+        nueva.flush({ files: [{ id: 'sin-dos-nuevo' }] });
+      });
+      await nuevoGuardado;
+      const plano = vi.spyOn(TestBed.inject(UsoService), 'enPrimerPlano', 'get').mockReturnValue(true);
+      try {
+        visor['mantenerSesion']();
+        http.expectOne('/api/session/keepalive').flush({}, { status: 410, statusText: 'Gone' });
+        expect(visor.resultado).toBeNull();
+        expect(visor.hayCambios).toBe(true);
+      } finally { plano.mockRestore(); }
       visor.restaurarPagina(2);
       expect(visor.resultado).toBeNull();
       http.verify();

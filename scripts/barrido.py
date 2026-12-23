@@ -13,7 +13,10 @@ Contra la aplicación de escritorio, que exige su token en cada petición:
 
     BASE=http://127.0.0.1:<puerto> TOKEN=<token> python3 scripts/barrido.py
 
-Devuelve 0 si todo responde y 1 en cuanto algo falla, para poder ponerlo en la
+El modo `--paridad` ejecuta y reabre las muestras compartidas que comprueba el
+instalador de Windows. Usa PyMuPDF y Pillow del entorno que lanza el barrido.
+
+Devuelve 0 si todo responde y 1 si hay algún fallo, para poder ponerlo en la
 integración continua.
 
 Los archivos de prueba los fabrica con PyMuPDF y Pillow. Si no están instalados
@@ -21,9 +24,11 @@ aquí —que es lo normal fuera del backend—, los fabrica **dentro de la image
 que sí los lleva. Así esto se puede lanzar desde cualquier sitio que alcance la
 API y tenga Docker.
 """
-import subprocess
+import argparse
+import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -31,11 +36,13 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from pathlib import Path
 
 BASE = os.environ.get('BASE', 'http://localhost:8081').rstrip('/')
 SESION = uuid.uuid4().hex
 TOKEN = os.environ.get('TOKEN', '')
 FALLOS = []
+CORPUS_PARIDAD = Path(__file__).resolve().parents[1] / 'docs' / 'paridad'
 
 
 def peticion(metodo, ruta, cuerpo=None, archivo=None, cabeceras=None):
@@ -104,22 +111,17 @@ def letras_del_pdf(pdf):
                    for nombre in re.findall(rb'/BaseFont\s*/([^\s/<>\[\]()]+)', trozo)})
 
 
-def prueba_letras(md):
-    """«Markdown a PDF» tiene que salir con las letras que pide, no con las que
-    haya en el equipo: si no las encuentra, WeasyPrint no falla, sustituye, y el
-    PDF sale con otra letra sin que nada avise. Así pasó en Windows."""
-    for familia, esperada in (('sans', 'Inter'), ('serif', 'Charis-SIL')):
-        nombre = f'markdown-a-pdf (letra {familia})'
-        codigo, respuesta = peticion('POST', '/api/tools/markdown-a-pdf', {'file_ids': [md], 'familia': familia})
-        if codigo not in (200, 201):
-            comprobar(nombre, False, f'{codigo} {texto_del_error(respuesta)[:70]}')
-            continue
-        archivo = json.loads(respuesta)['files'][0]['id']
-        codigo, pdf = peticion('GET', f'/api/files/{archivo}/download')
-        letras = letras_del_pdf(pdf) if codigo == 200 else []
-        bien = any(letra.startswith(esperada) for letra in letras) \
-            and any(letra.startswith('DejaVu-Sans-Mono') for letra in letras)
-        comprobar(nombre, bien, ', '.join(letras) or f'{codigo}, sin letras')
+def prueba_letras(nombre, ruta, cuerpo, esperadas):
+    """Comprueba las fuentes incrustadas porque WeasyPrint puede sustituir una fuente al generar el PDF."""
+    codigo, respuesta = peticion('POST', ruta, cuerpo)
+    if codigo not in (200, 201):
+        comprobar(nombre, False, f'{codigo} {texto_del_error(respuesta)[:70]}')
+        return
+    archivo = json.loads(respuesta)['files'][0]['id']
+    codigo, pdf = peticion('GET', f'/api/files/{archivo}/download')
+    letras = letras_del_pdf(pdf) if codigo == 200 else []
+    bien = all(any(letra.startswith(esperada) for letra in letras) for esperada in esperadas)
+    comprobar(nombre, bien, ', '.join(letras) or f'{codigo}, sin letras')
 
 
 def material(carpeta):
@@ -228,6 +230,9 @@ def _fabricar(carpeta):
 
     segno.make('WIFI:S:Oficina;T:WPA;P:clave1234;;').save(f'{carpeta}/codigo.png',
                                                           scale=6, border=4)
+    with Image.open(f'{carpeta}/codigo.png') as qr, Image.new('RGB', (8000, 5000), 'white') as grande:
+        grande.paste(qr, (6500, 3600))
+        grande.save(f'{carpeta}/codigo-40mp.png')
 
     # HEIC, que es lo que sale de un iPhone. Es el único formato de entrada que
     # depende de un plugin de Pillow (`pillow-heif`), así que la única forma de
@@ -240,7 +245,8 @@ def _fabricar(carpeta):
     with open(f'{carpeta}/texto.txt', 'w', encoding='utf-8') as fichero:
         fichero.write('Título\n\nPárrafo de prueba con acentos: ñ á é.\n')
     with open(f'{carpeta}/pagina.html', 'w', encoding='utf-8') as fichero:
-        fichero.write('<html><body><h1 style="color:#1a56a8">Página</h1><p>Hola, <a href="https://example.com">mundo</a></p></body></html>')
+        fichero.write('<html><body><h1 style="color:#1a56a8">Página</h1><p>Hola, <a href="https://example.com">mundo</a></p>'
+                      '<pre style="font-family:monospace">Nota 01</pre></body></html>')
     with open(f'{carpeta}/notas.md', 'w', encoding='utf-8') as fichero:
         fichero.write('# Título\n\nPárrafo **en negrita** y `código`:\n\n| a | b |\n|---|---|\n| 1 | 2 |\n')
 
@@ -302,8 +308,159 @@ def subir(ruta):
     return json.loads(cuerpo)['files'][0]['id']
 
 
+def _salida_de_paridad(herramienta, nombres, opciones):
+    rutas = [CORPUS_PARIDAD / nombre for nombre in nombres]
+    archivos = [(ruta, subir(ruta)) for ruta in rutas]
+    estado, cuerpo = peticion('POST', '/api/tools/' + herramienta,
+                              {'file_ids': [identificador for _, identificador in archivos], **opciones})
+    if estado != 201:
+        raise ValueError(f'HTTP {estado}. {texto_del_error(cuerpo)}')
+    datos = json.loads(cuerpo)
+    if len(datos['files']) != 1:
+        raise ValueError(f"Se esperaba una salida y se recibieron {len(datos['files'])}.")
+    estado, contenido = peticion('GET', f"/api/files/{datos['files'][0]['id']}/download")
+    if estado != 200:
+        raise ValueError(f'La descarga devolvió HTTP {estado}.')
+    for ruta, identificador in archivos:
+        estado, original = peticion('GET', f'/api/files/{identificador}/download')
+        if estado != 200 or original != ruta.read_bytes():
+            raise ValueError(f'El original {ruta.name} dejó de estar disponible o cambió.')
+    return datos, contenido
+
+
+def comprobar_lotes(carpeta):
+    """Un lote cuyo segundo archivo falla no puede tocar los originales ni dejar
+    una salida a medias ocupando cuota, y al cambiar ese archivo tiene que salir."""
+    imagen = (CORPUS_PARIDAD / 'imagen-300-ppp.png').read_bytes()
+    casos = [('convertir-imagen', 'png', imagen), ('comprimir-imagen', 'png', imagen), ('efecto-escaner', 'png', imagen),
+             ('html-a-pdf', 'html', b'<h1>Informe de prueba</h1>'), ('markdown-a-pdf', 'md', b'# Informe de prueba')]
+
+    def guardar(nombre, contenido):
+        ruta = Path(carpeta) / nombre
+        ruta.write_bytes(contenido)
+        return subir(str(ruta))
+
+    def usado():
+        codigo, cuerpo = peticion('GET', '/api/session/uso')
+        return json.loads(cuerpo)['usado'] if codigo == 200 else None
+
+    for herramienta, extension, bueno in casos:
+        malo = bueno[:32] if extension == 'png' else b'  \n'
+        ruta = f'/api/tools/{herramienta}'
+        primero = guardar(f'primero.{extension}', bueno)
+        incompleto = guardar(f'incompleto.{extension}', malo)
+        antes = usado()
+        codigo, cuerpo = peticion('POST', ruta, {'file_ids': [primero, incompleto]})
+        originales = [peticion('GET', f'/api/files/{i}/download') for i in (primero, incompleto)]
+        comprobar(f'{herramienta}: un archivo malo no toca los originales ni la cuota',
+                  codigo == 422 and f'incompleto.{extension}' in texto_del_error(cuerpo)
+                  and originales == [(200, bueno), (200, malo)] and antes is not None and usado() == antes,
+                  f'{codigo} {texto_del_error(cuerpo)[:70]}')
+        codigo, cuerpo = peticion('POST', ruta, {'file_ids': [primero, guardar(f'segundo.{extension}', bueno)]})
+        nombres = [archivo['name'] for archivo in json.loads(cuerpo)['files']] if codigo == 201 else []
+        comprobar(f'{herramienta}: al cambiarlo, el lote sale entero y en orden',
+                  len(nombres) == 2 and nombres[0].startswith('primero') and nombres[1].startswith('segundo'),
+                  ', '.join(nombres) or f'{codigo} {texto_del_error(cuerpo)[:70]}')
+
+
+def comprobar_paridad():
+    import fitz
+    from openpyxl import load_workbook
+    from PIL import Image
+
+    def organizar():
+        _, contenido = _salida_de_paridad('organizar-pdf', ['organizar-referencia.pdf'], {
+            'paginas': [{'numero': 3, 'rotacion': 90}, {'numero': 1}, {'numero': 5}],
+        })
+        with fitz.open(stream=contenido, filetype='pdf') as pdf:
+            comprobar('Organizar conserva orden y giro',
+                      [(p.get_text().splitlines()[0], p.rotation) for p in pdf]
+                      == [('Hoja 3', 180), ('Hoja 1', 0), ('Hoja 5', 0)])
+            indice = pdf.get_toc(simple=False)
+            comprobar('Organizar conserva el grupo plegado y el marcador hijo',
+                      [entrada[:3] for entrada in indice[:2]]
+                      == [[1, 'Grupo plegado', -1], [2, 'Sección retenida', 1]]
+                      and indice[0][3]['collapse'], str([entrada[:3] for entrada in indice[:2]]))
+            comprobar('Organizar conserva enlaces y valores de formulario',
+                      len(pdf[0].get_links()) == 1 and len(pdf[1].get_links()) == 4
+                      and [(w.field_name, w.field_value) for p in pdf for w in p.widgets()]
+                      == [('grupo.activo', 'Valor retenido'), ('portada', 'Original')])
+
+    def comparar():
+        datos, contenido = _salida_de_paridad(
+            'comparar-pdf', ['comparar-cabecera-antes.pdf', 'comparar-cabecera-despues.pdf'], {})
+        esperado = {'identicos': False, 'iguales': 2, 'cambiadas': 1, 'anadidas': 1, 'quitadas': 0, 'diferencias': 1}
+        comprobar('Comparar alinea escaneos con la misma cabecera', datos['comparacion'] == esperado,
+                  str(datos['comparacion']))
+        with fitz.open(stream=contenido, filetype='pdf') as pdf:
+            texto = ' '.join(pdf[0].get_text().split())
+            comprobar('Comparar señala la inserción y la edición en el informe descargado',
+                      pdf.page_count == 3 and 'Página 1 · añadida' in texto and 'Página 2 · cambiada' in texto)
+
+    def color():
+        _, png = _salida_de_paridad('convertir-imagen', ['imagen-display-p3.tiff'], {'formato': 'PNG'})
+        with Image.open(io.BytesIO(png)) as imagen:
+            comprobar('Convertir normaliza Display P3 y conserva alfa',
+                      imagen.size == (120, 80) and imagen.getpixel((30, 40)) == (217, 56, 0, 255)
+                      and imagen.getpixel((90, 40)) == (56, 142, 108, 128),
+                      str([imagen.getpixel((30, 40)), imagen.getpixel((90, 40))]))
+        _, contenido = _salida_de_paridad('imagen-a-pdf', ['imagen-display-p3.png', 'imagen-display-p3.tiff'],
+                                         {'pagina': 'ajustada', 'calidad': 100})
+        with fitz.open(stream=contenido, filetype='pdf') as pdf:
+            medidas = [(p.rect.width, p.rect.height) for p in pdf]
+            comprobar('Imagen a PDF conserva el tamaño físico de PNG y TIFF',
+                      len(medidas) == 2 and all(abs(a - 72) <= 0.01 and abs(b - 48) <= 0.01 for a, b in medidas),
+                      str(medidas))
+            pixeles = []
+            for pagina in pdf:
+                mapa = pagina.get_pixmap(matrix=fitz.Matrix(2, 2))
+                pixeles.extend([mapa.pixel(36, 48), mapa.pixel(108, 48)])
+            esperado = [(217, 56, 0), (155, 198, 181)] * 2
+            comprobar('Imagen a PDF reproduce el color y compone el alfa sobre blanco',
+                      len(pixeles) == len(esperado)
+                      and all(abs(a - b) <= 3 for real, ref in zip(pixeles, esperado) for a, b in zip(real, ref)),
+                      str(pixeles))
+
+    def tablas():
+        nombres = ['tablas-precision-referencia.pdf']
+        esperado = json.loads((CORPUS_PARIDAD / 'tablas-precision-esperado.json').read_text(encoding='utf-8'))
+        _, contenido = _salida_de_paridad('extraer-tablas', nombres, {'formato': 'json'})
+        comprobar('Extraer tablas conserva los decimales y sus tipos en JSON', json.loads(contenido) == esperado)
+        _, contenido = _salida_de_paridad('extraer-tablas', nombres, {'formato': 'xlsx'})
+        libro = load_workbook(io.BytesIO(contenido), read_only=True)
+        try:
+            celdas = [(celda.value, celda.data_type) for celda, in libro.active.iter_rows(min_col=2, max_col=2)]
+            valores = [(valor, 's' if isinstance(valor, str) else 'n') for _, valor in esperado['tablas'][0]['filas']]
+            comprobar('Extraer tablas conserva los decimales y sus tipos en Excel',
+                      libro.sheetnames == ['Página 1'] and celdas == valores)
+        finally:
+            libro.close()
+
+    try:
+        for nombre, revisar in [('Organizar PDF', organizar), ('Comparar PDF', comparar),
+                                ('Color de imágenes', color), ('Extraer tablas', tablas)]:
+            try:
+                revisar()
+            except (SystemExit, OSError, RuntimeError, ValueError, KeyError, IndexError) as error:
+                comprobar(nombre, False, str(error))
+        with tempfile.TemporaryDirectory(prefix='barrido-') as carpeta:
+            comprobar_lotes(carpeta)
+    finally:
+        codigo, _ = peticion('DELETE', '/api/session')
+        comprobar('Se vació la sesión del barrido', codigo in (200, 204), f'HTTP {codigo}')
+    return int(bool(FALLOS))
+
+
 def main():
-    carpeta = tempfile.mkdtemp(prefix='barrido-')
+    argumentos = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    argumentos.add_argument('--paridad', action='store_true', help='verifica el contenido de las muestras compartidas')
+    if argumentos.parse_args().paridad:
+        return comprobar_paridad()
+    with tempfile.TemporaryDirectory(prefix='barrido-') as carpeta:
+        return barrer(carpeta)
+
+
+def barrer(carpeta):
     material(carpeta)
     pdf, pdf2 = subir(f'{carpeta}/memoria.pdf'), subir(f'{carpeta}/memoria.pdf')
     largo = subir(f'{carpeta}/largo.pdf')
@@ -326,7 +483,7 @@ def main():
     prueba('dividir-pdf', '/api/tools/dividir-pdf',
            {'file_ids': [pdf], 'modo': 'unico', 'paginas': '1,4'})
     prueba('organizar-pdf', '/api/tools/organizar-pdf',
-           {'file_ids': [pdf], 'paginas': [{'numero': 4, 'giro': 90}, {'numero': 1, 'giro': 0}]})
+           {'file_ids': [pdf], 'paginas': [{'numero': 4, 'rotacion': 90}, {'numero': 1, 'rotacion': 0}]})
     prueba('pdf-a-imagen', '/api/tools/pdf-a-imagen',
            {'file_ids': [pdf], 'formato': 'JPEG', 'ppp': 96, 'calidad': 85})
     prueba('pdf-a-imagen/formatos', '/api/tools/pdf-a-imagen/formatos', metodo='GET')
@@ -388,6 +545,15 @@ def main():
     prueba('imagen-a-pdf', '/api/tools/imagen-a-pdf', {'file_ids': [foto]})
     prueba('generar-qr', '/api/tools/generar-qr', {'tipo': 'texto', 'texto': 'hola', 'formato': 'png'})
     prueba('leer-codigo', '/api/tools/leer-codigo/inspeccionar', {'file_ids': [codigo]})
+    foto_grande = {'file_ids': [subir(f'{carpeta}/codigo-40mp.png')]}
+    estado, cuerpo = peticion('POST', '/api/tools/leer-codigo/inspeccionar', foto_grande)
+    leidos = json.loads(cuerpo)['informes'][0]['codigos'] if estado == 200 else []
+    comprobar('leer-codigo a 40 MP', any(c['clase'] == 'wifi' for c in leidos),
+              f'{estado}, {len(leidos)} código(s)')
+    prueba('editar-imagen/prev a 40 MP', '/api/tools/editar-imagen/previsualizar', foto_grande)
+    prueba('efecto-escaner/prev a 40 MP', '/api/tools/efecto-escaner/previsualizar', foto_grande)
+    prueba('firmar/prev a 40 MP', '/api/tools/firmar/previsualizar', foto_grande)
+    prueba('firmar/preparar a 40 MP', '/api/tools/firmar/preparar', {'firma_id': foto_grande['file_ids'][0]})
     prueba('efecto-escaner', '/api/tools/efecto-escaner',
            {'file_ids': [foto], 'modo': 'blanco-y-negro', 'intensidad': 50})
     prueba('efecto-escaner/prev', '/api/tools/efecto-escaner/previsualizar',
@@ -408,8 +574,11 @@ def main():
             'cambios': {pdf: {'title': 'Título nuevo'}}})
     prueba('a-markdown', '/api/tools/a-markdown', {'file_ids': [pdf]})
     prueba('markdown-a-pdf', '/api/tools/markdown-a-pdf', {'file_ids': [md]})
-    prueba_letras(md)
-    prueba('html-a-pdf', '/api/tools/html-a-pdf', {'file_ids': [html], 'pagina': 'carta', 'margen': 0})
+    for familia, esperada in (('sans', 'Inter'), ('serif', 'Charis-SIL')):
+        prueba_letras(f'markdown-a-pdf (letra {familia})', '/api/tools/markdown-a-pdf',
+                      {'file_ids': [md], 'familia': familia}, (esperada, 'DejaVu-Sans-Mono'))
+    prueba_letras('html-a-pdf (letra monoespaciada)', '/api/tools/html-a-pdf',
+                  {'file_ids': [html], 'pagina': 'carta', 'margen': 0}, ('DejaVu-Sans-Mono',))
     prueba('visor-markdown', '/api/tools/visor-markdown/previsualizar', {'file_ids': [md]})
     prueba('visor-markdown (texto)', '/api/tools/visor-markdown/previsualizar',
            {'texto': '# Hola\n\n- [x] listo\n\n| a | b |\n|---|--:|\n| x | 1,50 € |'})
@@ -447,6 +616,9 @@ def main():
     comprobar('la sesión sabe lo que ocupa',
               codigo == 200 and datos.get('usado', 0) > 0 and datos.get('tope', 0) > 0,
               f"{datos.get('usado', 0) // 1024} kB de {datos.get('tope', 0) // 1024 // 1024} MB")
+
+    print('\n=== Lotes con un archivo malo ===')
+    comprobar_lotes(carpeta)
 
     peticion('DELETE', '/api/session')
     print()

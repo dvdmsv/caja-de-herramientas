@@ -31,18 +31,19 @@ def convertir_imagen():
     extension = extension_de(formato)
 
     resultados = []
-    for file_id in progreso.contando(file_ids, len(file_ids), 'Convirtiendo imágenes'):
-        record = storage.record_of(session_id, file_id)
-        if record.ext not in extensiones_de_entrada():
-            pista = ' Usa la herramienta de PDF a imagen.' if record.ext == '.pdf' else ''
-            raise ApiError(f'"{record.name}" no es una imagen.{pista}', 400)
-        ruta = storage.path_of(session_id, file_id)
+    with storage.lote_salidas(session_id) as reservar:
+        for file_id in progreso.contando(file_ids, len(file_ids), 'Convirtiendo imágenes'):
+            record = storage.record_of(session_id, file_id)
+            if record.ext not in extensiones_de_entrada():
+                pista = ' Usa la herramienta de PDF a imagen.' if record.ext == '.pdf' else ''
+                raise ApiError(f'"{record.name}" no es una imagen.{pista}', 400)
+            ruta = storage.path_of(session_id, file_id)
 
-        base = os.path.splitext(nombre_seguro(record.name))[0]
-        destino, salida = storage.reserve_output(session_id, f'{base}{extension}')
-        with imaging.abrir(ruta, record.name) as imagen:
-            imaging.guardar(imagen, destino, formato, calidad)
+            base = os.path.splitext(nombre_seguro(record.name))[0]
+            destino, salida = reservar(f'{base}{extension}')
+            with imaging.abrir(ruta, record.name) as imagen:
+                imaging.guardar(imagen, destino, formato, calidad)
 
-        resultados.append(storage.commit_output(session_id, salida).to_json())
+            resultados.append(storage.commit_output(session_id, salida).to_json())
 
     return jsonify({'files': resultados}), 201

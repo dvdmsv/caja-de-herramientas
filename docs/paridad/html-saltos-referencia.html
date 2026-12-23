@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Informe con saltos antes y después</title>
+  <style>
+    @media print {
+      .comienzo { break-before: page; }
+      .continuar { break-before: auto !important; }
+      .cierre { break-after: page; }
+      .oculto { display: none; }
+      .sin-salto { background-image: url("https://example.com/fondo.png"); }
+    }
+    @media screen { .sin-salto { break-before: page; } }
+  </style>
+</head>
+<body>
+  <h1 class="comienzo">Portada del informe</h1>
+  <p>Texto de la portada</p>
+  <section class="comienzo">
+    <h2 class="comienzo">Detalle de la factura</h2>
+    <p class="comienzo oculto">Párrafo oculto</p>
+    <p class="comienzo continuar" style="break-before: page">Detalle en la misma página</p>
+    <p class="cierre">Fin del detalle</p>
+  </section>
+  <section style="page-break-before: always">
+    <h2>Condiciones de pago</h2>
+    <p class="sin-salto">Transferencia bancaria</p>
+    <span>Fin de las condiciones</span>
+    <div style="break-before: page">Apéndice de la factura</div>
+  </section>
+  <section style="break-before: left">Anexo en página izquierda</section>
+</body>
+</html>

@@ -53,15 +53,15 @@
   }
 
   <div class="alert alert-info d-flex gap-2 mt-4">
-    <i class="bi bi-info-circle-fill flex-shrink-0 mt-1"></i>
+    <i class="bi bi-info-circle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
     <div>
       <strong>Se detectan las tablas que están dibujadas</strong>, con sus líneas. Las que se
       alinean sólo con espacios no se pueden distinguir del texto corriente, y adivinarlas
       significaría entregar de vez en cuando una tabla inventada: con una hoja de cálculo eso
       no se nota hasta que ya has trabajado sobre ella.
       <span class="d-block mt-1">
-        En Excel y JSON los importes salen como números para que se puedan sumar. Lo que puede ser otra cosa
-        —un código postal, un año, una referencia— se queda como texto a propósito.
+        En Excel y JSON los importes compatibles con la precisión de Excel salen como números para que se puedan sumar.
+        Los códigos postales, los años, las referencias y los importes que perderían precisión se conservan como texto.
         Y si el PDF es un escaneado, pásalo antes por «PDF con OCR».
       </span>
     </div>

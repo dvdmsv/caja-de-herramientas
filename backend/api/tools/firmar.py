@@ -8,14 +8,17 @@ En los PDF la firma se inserta como imagen sobre la página: el documento
 conserva su texto, sus fuentes y sus marcadores, porque no se rasteriza nada.
 """
 import io
+import math
 import os
 
 import fitz  # PyMuPDF
 from PIL import Image
 from flask import Blueprint, jsonify, send_file
 
-from api import current_session, imaging, params
+from api import current_session, imaging, limites, params, vista_previa
+from api.abrir_pdf import abrir
 from api.formatos import salidas_disponibles
+from api.pdf_geometria import matriz_pagina
 from errors import ApiError
 from storage import storage, nombre_seguro
 
@@ -33,8 +36,23 @@ ROTACION_MAXIMA = 180.0
 # Resolución a la que se rasteriza la firma dentro del PDF, para que el trazo no
 # se vea pixelado al ampliar el documento.
 PPP_FIRMA = 300
+LADO_MAXIMO_ESTAMPA = 16_384
 
 CALIDAD_IMAGEN = 95
+
+
+@bp.post('/firmar/previsualizar')
+def previsualizar():
+    """Prepara el fondo con la orientación que tendrá la imagen firmada."""
+    session_id = current_session()
+    file_id = params.ids(params.cuerpo(), minimo=1, mensaje='Selecciona una imagen.')[0]
+    record = storage.record_of(session_id, file_id)
+    if record.ext == '.pdf':
+        raise ApiError('Selecciona una imagen.', 400)
+    with imaging.abrir(storage.path_of(session_id, file_id), record.name) as imagen:
+        with imagen.convert('RGBA') as fondo:
+            imaging.redimensionar(fondo, vista_previa.ANCHO_VISTA)
+            return _responder_png(fondo)
 
 
 @bp.post('/firmar/preparar')
@@ -47,10 +65,13 @@ def preparar():
     riesgo de que dejen de coincidir.
     """
     session_id = current_session()
-    firma = firma_preparada(session_id, params.cuerpo())
+    with firma_preparada(session_id, params.cuerpo()) as firma:
+        return _responder_png(firma)
 
+
+def _responder_png(imagen):
     buffer = io.BytesIO()
-    firma.save(buffer, 'PNG', optimize=True)
+    imagen.save(buffer, 'PNG', optimize=True)
     buffer.seek(0)
     return send_file(buffer, mimetype='image/png')
 
@@ -71,20 +92,19 @@ def firmar():
 
     record = storage.record_of(session_id, file_ids[0])
     origen = storage.path_of(session_id, file_ids[0])
-    firma = firma_preparada(session_id, datos)
-
     base = os.path.splitext(nombre_seguro(record.name))[0]
 
-    if record.ext == '.pdf':
-        destino, salida = storage.reserve_output(session_id, f'{base}-firmado.pdf')
-        pagina = params.entero(datos, 'pagina', 1, 1, 100_000)
-        _firmar_pdf(origen, destino, firma, x, y, ancho, rotacion, pagina, todas)
-    else:
-        formato, extension = _formato_de_salida(record.ext)
-        destino, salida = storage.reserve_output(session_id, f'{base}-firmado{extension}')
-        _firmar_imagen(origen, destino, record.name, firma, x, y, ancho, rotacion, formato)
-
-    return jsonify({'files': [storage.commit_output(session_id, salida).to_json()]}), 201
+    with firma_preparada(session_id, datos) as firma, storage.lote_salidas(session_id) as reservar:
+        if record.ext == '.pdf':
+            destino, salida = reservar(f'{base}-firmado.pdf')
+            pagina = params.entero(datos, 'pagina', 1, 1, 100_000)
+            _firmar_pdf(origen, destino, firma, x, y, ancho, rotacion, pagina, todas)
+        else:
+            formato, extension = _formato_de_salida(record.ext)
+            destino, salida = reservar(f'{base}-firmado{extension}')
+            _firmar_imagen(origen, destino, record.name, firma, x, y, ancho, rotacion, formato)
+        resultado = storage.commit_output(session_id, salida).to_json()
+    return jsonify({'files': [resultado]}), 201
 
 
 def firma_preparada(session_id: str, datos: dict, clave: str = 'firma_id',
@@ -111,7 +131,7 @@ def firma_preparada(session_id: str, datos: dict, clave: str = 'firma_id',
         preparada = imaging.quitar_fondo_claro(imagen, umbral) if quitar_fondo else imagen
         recortada = imaging.recortar_transparente(preparada)
 
-    if recortada.width < 2 or recortada.height < 2:
+    if recortada.width < 2 or recortada.height < 2 or not recortada.getchannel('A').getbbox():
         raise ApiError(
             'Al quitar el fondo no ha quedado nada de la firma. Prueba a bajar el umbral.', 422)
     return recortada
@@ -120,11 +140,13 @@ def firma_preparada(session_id: str, datos: dict, clave: str = 'firma_id',
 def _firmar_pdf(origen: str, destino: str, firma: Image.Image, x: float, y: float,
                 ancho: float, rotacion: float, numero: int, todas: bool) -> None:
     try:
-        documento = fitz.open(origen)
+        documento = abrir(origen)
     except Exception as err:
         raise ApiError(f'No se ha podido abrir el PDF: {err}', 422) from err
 
     with documento:
+        if not documento.is_pdf:
+            raise ApiError('El archivo no contiene un PDF válido.', 422)
         if documento.needs_pass:
             raise ApiError('El PDF está protegido con contraseña.', 422)
         if documento.page_count == 0:
@@ -133,15 +155,17 @@ def _firmar_pdf(origen: str, destino: str, firma: Image.Image, x: float, y: floa
             raise ApiError(
                 f'El PDF tiene {documento.page_count} páginas y has pedido la {numero}.', 400)
 
-        paginas = list(documento) if todas else [documento[numero - 1]]
+        primera = 0 if todas else numero - 1
+        indices = range(documento.page_count) if todas else (primera,)
 
         # La firma se rasteriza una sola vez, con el tamaño que le toca en la
         # primera página, y las demás reutilizan el mismo recurso del PDF.
-        referencia = paginas[0].rect.width * ancho
+        referencia = documento[primera].rect.width * ancho
         estampa, ancho_relativo, alto_relativo = _estampa(firma, referencia, rotacion)
         xref = 0
 
-        for pagina in paginas:
+        for indice in indices:
+            pagina = documento[indice]
             caja = pagina.rect
             # Al girar, la caja que ocupa la firma crece; el trazo mantiene su
             # tamaño. Es lo mismo que hace el `rotate()` del navegador, y sin
@@ -151,9 +175,10 @@ def _firmar_pdf(origen: str, destino: str, firma: Image.Image, x: float, y: floa
             centro_x, centro_y = caja.x0 + x * caja.width, caja.y0 + y * caja.height
             rect = fitz.Rect(centro_x - medio_ancho, centro_y - medio_alto,
                              centro_x + medio_ancho, centro_y + medio_alto)
-            # insert_image usa coordenadas de la página sin girar. El giro
-            # antihorario de la imagen compensa el giro horario del visor.
-            rect = rect * pagina.derotation_matrix
+            # La matriz de MuPDF convierte desde el espacio visible teniendo
+            # en cuenta CropBox, UserUnit y Rotate. insert_image vuelve a
+            # invertir Page.transformation_matrix antes de insertar la imagen.
+            rect = rect * (~matriz_pagina(pagina) * pagina.transformation_matrix)
             xref = pagina.insert_image(rect, xref=xref, stream=None if xref else estampa,
                                        rotate=pagina.rotation, overlay=True)
 
@@ -169,13 +194,10 @@ def _firmar_imagen(origen: str, destino: str, nombre: str, firma: Image.Image, x
     alto_px = max(1, round(ancho_px * firma.height / firma.width))
     estampa = _rotar(firma.resize((ancho_px, alto_px), Image.LANCZOS), rotacion)
 
-    # Se compone sobre una capa del tamaño del documento: así la firma puede
-    # sobresalir por un borde sin que reviente el pegado.
-    capa = Image.new('RGBA', lienzo.size, (0, 0, 0, 0))
-    capa.paste(estampa, (round(x * lienzo.width - estampa.width / 2),
-                         round(y * lienzo.height - estampa.height / 2)))
-
-    imaging.guardar(Image.alpha_composite(lienzo, capa), destino, formato, CALIDAD_IMAGEN)
+    # Pillow recorta el área al pegarla, incluso si la estampa sale del borde.
+    lienzo.alpha_composite(estampa, dest=(round(x * lienzo.width - estampa.width / 2),
+                                         round(y * lienzo.height - estampa.height / 2)))
+    imaging.guardar(lienzo, destino, formato, CALIDAD_IMAGEN)
 
 
 def _estampa(firma: Image.Image, ancho_pt: float, rotacion: float) -> tuple[bytes, float, float]:
@@ -184,14 +206,62 @@ def _estampa(firma: Image.Image, ancho_pt: float, rotacion: float) -> tuple[byte
     Devuelve el PNG y cuánto mide su caja —ya girada— en relación al ancho que
     se pidió, para que quien la coloque sepa cuánto ocupa de verdad.
     """
-    escala = PPP_FIRMA / 72
-    ancho_px = max(1, round(ancho_pt * escala))
-    alto_px = max(1, round(ancho_px * firma.height / firma.width))
-    girada = _rotar(firma.resize((ancho_px, alto_px), Image.LANCZOS), rotacion)
+    proporcion = firma.height / firma.width
+    ancho_ideal = max(1, round(ancho_pt * (PPP_FIRMA / 72)))
+    alto_ideal = max(1, round(ancho_ideal * proporcion))
+    ancho_px, alto_px = _dimensiones_estampa(ancho_ideal, alto_ideal, rotacion)
+    girada = escalada = firma.resize((ancho_px, alto_px), Image.LANCZOS)
+    if rotacion:
+        try:
+            girada = _rotar(escalada, rotacion)
+        finally:
+            escalada.close()
+    try:
+        with io.BytesIO() as buffer:
+            girada.save(buffer, 'PNG', optimize=True)
+            return buffer.getvalue(), girada.width / ancho_px, girada.height / ancho_px
+    finally:
+        girada.close()
 
-    buffer = io.BytesIO()
-    girada.save(buffer, 'PNG', optimize=True)
-    return buffer.getvalue(), girada.width / ancho_px, girada.height / ancho_px
+
+def _caja_rotada(ancho: int, alto: int, rotacion: float) -> tuple[int, int]:
+    """Calcula la expansión de Image.rotate antes de reservar el lienzo."""
+    giro = -rotacion % 360
+    if giro in (90, 270):
+        return alto, ancho
+    if giro in (0, 180):
+        return ancho, alto
+    angulo = -math.radians(giro)
+    coseno, seno = round(math.cos(angulo), 15), round(math.sin(angulo), 15)
+    cx, cy = ancho / 2, alto / 2
+    dx = coseno * -cx + seno * -cy + cx
+    dy = -seno * -cx + coseno * -cy + cy
+    esquinas = ((0, 0), (ancho, 0), (ancho, alto), (0, alto))
+    xs = [coseno * x + seno * y + dx for x, y in esquinas]
+    ys = [-seno * x + coseno * y + dy for x, y in esquinas]
+    return math.ceil(max(xs)) - math.floor(min(xs)), math.ceil(max(ys)) - math.floor(min(ys))
+
+
+def _dimensiones_estampa(ancho_ideal: int, alto_ideal: int, giro: float) -> tuple[int, int]:
+    def cabe(ancho, alto):
+        w, h = _caja_rotada(ancho, alto, giro)
+        return max(w, h) <= LADO_MAXIMO_ESTAMPA and w * h <= limites.MEGAPIXELES_MAXIMOS * 1_000_000
+
+    if cabe(ancho_ideal, alto_ideal):
+        return ancho_ideal, alto_ideal
+    lado = max(ancho_ideal, alto_ideal)
+    inferior, superior = 1, min(lado, LADO_MAXIMO_ESTAMPA * 2)
+    resultado = (1, 1)
+    while inferior <= superior:
+        medio = (inferior + superior) // 2
+        escala = medio / lado
+        candidato = max(1, round(ancho_ideal * escala)), max(1, round(alto_ideal * escala))
+        if cabe(*candidato):
+            resultado = candidato
+            inferior = medio + 1
+        else:
+            superior = medio - 1
+    return resultado
 
 
 def _rotar(imagen: Image.Image, rotacion: float) -> Image.Image:

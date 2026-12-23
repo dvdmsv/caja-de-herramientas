@@ -62,15 +62,16 @@ archivo trae dentro. Lo demás deja el hueco y se sigue.
 import logging
 
 from flask import Blueprint, jsonify
-from pygments.formatters import HtmlFormatter
 from weasyprint import CSS, HTML
 from weasyprint.text.fonts import FontConfiguration
 from weasyprint.urls import URLFetcher
 
 import config
+from api.resaltado_markdown import estilos as estilos_resaltado
 from api import current_session, params, progreso
 from api import limites
 from api.markdown_html import COLORES_ACENTO, cuerpo_html, leer
+from api.svg_estilos_html import aplicar_estilos_svg
 from errors import ApiError
 from storage import storage, cambiar_extension
 
@@ -125,7 +126,7 @@ ESTILOS = """
 }}
 
 html {{ font-family: {familia}; font-size: {cuerpo}pt; line-height: 1.5; color: #1f2328; }}
-body {{ margin: 0; }}
+body {{ margin: 0; overflow-wrap: break-word; }}
 
 h1, h2, h3, h4, h5, h6 {{ line-height: 1.25; break-after: avoid; font-weight: 700; }}
 h1 {{ string-set: titulo content(); font-size: 2em; color: #14181c; letter-spacing: -0.01em;
@@ -229,14 +230,13 @@ def markdown_a_pdf():
         entradas.append((record, storage.path_of(session_id, file_id)))
 
     resultados = []
-    for record, ruta in progreso.contando(entradas, len(entradas),
-                                         'Maquetando documentos'):
-        pdf = generar(leer(ruta, record.name), record.name, **opciones)
-        destino, salida = storage.reserve_output(
-            session_id, cambiar_extension(record.name, '.pdf'))
-        with open(destino, 'wb') as fichero:
-            fichero.write(pdf)
-        resultados.append(storage.commit_output(session_id, salida).to_json())
+    with storage.lote_salidas(session_id) as reservar:
+        for record, ruta in progreso.contando(entradas, len(entradas), 'Maquetando documentos'):
+            pdf = generar(leer(ruta, record.name), record.name, **opciones)
+            destino, salida = reservar(cambiar_extension(record.name, '.pdf'))
+            with open(destino, 'wb') as fichero:
+                fichero.write(pdf)
+            resultados.append(storage.commit_output(session_id, salida).to_json())
 
     return jsonify({'files': resultados}), 201
 
@@ -250,8 +250,9 @@ def generar(texto: str, nombre: str, pagina: str = 'a4', orientacion: str = 'ver
     hoja = CSS(string=_estilos(pagina, orientacion, familia, acento, cuerpo, margen),
                font_config=fuentes)
     try:
-        documento = HTML(string=html, url_fetcher=URLFetcher(allowed_protocols={'data'})) \
-            .render(stylesheets=[hoja], font_config=fuentes)
+        contenido = HTML(string=html, url_fetcher=URLFetcher(allowed_protocols={'data'}))
+        aplicar_estilos_svg(contenido)
+        documento = contenido.render(stylesheets=[hoja], font_config=fuentes)
     except Exception as err:
         raise ApiError(f'No se ha podido maquetar "{nombre}": {err}', 422) from err
     if len(documento.pages) > MAXIMO_PAGINAS:
@@ -278,7 +279,7 @@ def _estilos(pagina: str, orientacion: str, familia: str, acento: str, cuerpo: i
         familia=FAMILIAS[familia], mono=MONO, cuerpo=cuerpo, pie=max(7, round(cuerpo * 0.72, 1)),
         acento=color['base'], acento_oscuro=color['oscuro'], acento_tenue=color['tenue'],
     )
-    return estilos + HtmlFormatter(style='friendly').get_style_defs('.resaltado')
+    return estilos + estilos_resaltado()
 
 
 def _a_html(texto: str, saltos: bool = True) -> str:

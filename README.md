@@ -279,6 +279,9 @@ sello de documento RFC 3161 con SHA-256, sin certificado personal y sin cambiar
 el aspecto de las páginas. Utiliza `TSA_URL` y `TSA_TIMEOUT_SECONDS`, como «Firmar
 con certificado». Requiere conexión: sólo sale el resumen criptográfico del
 PDF. Si la autoridad falla, no se entrega un resultado sin sello.
+En Android, `TSA_URL` y `TSA_TIMEOUT_SECONDS` se leen al compilar la aplicación.
+La URL de la autoridad debe usar HTTPS. El valor de `TSA_TIMEOUT_SECONDS` se
+aplica a la conexión y a la lectura de la respuesta.
 
 Se guarda como una actualización incremental y se comprueba que respete las
 restricciones de las firmas existentes. «Comprobar firmas» identifica estos
@@ -679,7 +682,7 @@ cual. Medido: el
 bloque de imagen del archivo limpio es **idéntico byte a byte** al del original,
 así que limpiar nunca cuesta calidad. Con "limpieza a fondo" los PDF pierden
 además el JavaScript incrustado, los adjuntos, el texto oculto y las miniaturas;
-los enlaces y el índice se respetan a propósito. Y un archivo del que no se marca
+los enlaces, el índice y lo escrito en los formularios se respetan a propósito. Y un archivo del que no se marca
 nada se entrega tal cual, sin reescribirlo.
 
 "Marca de agua" y "Numerar páginas" enseñan **cómo va a quedar** antes de
@@ -894,15 +897,13 @@ empezar. En `docker-compose.yml` se le pasan al contenedor del backend.
 | Variable | Por defecto | Para qué |
 |---|---|---|
 | `UPLOAD_ROOT` | `uploads` | Dónde se guardan los archivos de cada sesión |
-| `MAX_CONTENT_LENGTH_MB` | `200` | Tope de una petición completa. nginx tiene el suyo y manda el más bajo de los dos |
+| `MAX_CONTENT_LENGTH_MB` | `200` | Tope de una petición completa en Flask y en el nginx de Docker Compose |
 | `SESSION_TTL_MINUTES` | `120` | Cuánto sobreviven los archivos sin actividad |
 | `CLEANUP_INTERVAL_MINUTES` | `15` | Cada cuánto pasa el recolector |
 | `TSA_URL` | `https://freetsa.org/tsr` | Autoridad de sellado de tiempo, sólo si se marca la casilla al firmar |
 | `TSA_TIMEOUT_SECONDS` | `15` | Cuánto se espera a esa autoridad |
 
-Si se cambia el tope de subida hay que tocarlo **en dos sitios**:
-`MAX_CONTENT_LENGTH_MB` y el `client_max_body_size` de `frontend/nginx.conf`.
-El más bajo de los dos es el que manda.
+Si el despliegue usa un proxy inverso adicional, configura en él un límite que permita el tamaño declarado en `MAX_CONTENT_LENGTH_MB`.
 
 ### Ajustar a la máquina que tengas
 
@@ -946,7 +947,7 @@ acertado.
 | `PDFA_TIMEOUT_SECONDS` | `240` | Plazo de convertir a PDF/A. Lo hace el mismo ocrmypdf, y con la casilla de reconocer el texto marcada tarda lo que un OCR |
 | `PDF_TO_WORD_TIMEOUT_SECONDS` | `240` | Plazo al convertir a `.docx` |
 | `DOC_TO_PDF_TIMEOUT_SECONDS` | `180` | Plazo del lote hacia PDF |
-| `MAX_CONTENT_LENGTH_MB` | `200` | Tamaño máximo de una petición. nginx tiene el suyo y manda el más bajo |
+| `MAX_CONTENT_LENGTH_MB` | `200` | Tamaño máximo de una petición en Flask y en el nginx de Docker Compose |
 
 `MAX_CONCURRENT_CONVERSIONS` y `CONVERSION_QUEUE_TIMEOUT_SECONDS` siguen ahí,
 pero **sólo afectan a `python app.py`**: en producción no hay turno dentro del

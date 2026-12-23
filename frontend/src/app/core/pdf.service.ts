@@ -61,6 +61,20 @@ export interface AdjuntoPdf {
   descripcion: string;
 }
 
+export interface MarcadorPdf {
+  titulo: string;
+  destino: DestinoPdf | null;
+  url: string | null;
+  hijos: MarcadorPdf[];
+}
+
+interface NodoIndicePdf {
+  title: string;
+  dest: string | unknown[] | null;
+  url: string | null;
+  items: NodoIndicePdf[];
+}
+
 /**
  * Una anotación que ya traía el PDF (una nota, un subrayado, un dibujo…), para
  * listarla y poder quitarla. El id es el de pdf.js, «12R», que es su número de
@@ -360,27 +374,22 @@ export class DocumentoPdf {
     }
   }
 
-  /** Marcadores del documento, si los trae, ya aplanados para el panel. */
-  async indice(): Promise<{ titulo: string; pagina: number; y: number | null; nivel: number }[]> {
-    const marcadores = await this.documento.getOutline();
-    if (!marcadores?.length) {
-      return [];
-    }
-
-    const plano: { titulo: string; pagina: number; y: number | null; nivel: number }[] = [];
-    const recorrer = async (nodos: any[], nivel: number) => {
+  /** Conserva los grupos que llevan a destinos a través de sus hijos. */
+  async indice(): Promise<MarcadorPdf[]> {
+    const recorrer = async (nodos: NodoIndicePdf[]): Promise<MarcadorPdf[]> => {
+      const entradas: MarcadorPdf[] = [];
       for (const nodo of nodos) {
-        const destino = await this.destino(nodo.dest);
-        if (destino) {
-          plano.push({ titulo: nodo.title?.trim() || 'Sin título', ...destino, nivel });
-        }
-        if (nodo.items?.length) {
-          await recorrer(nodo.items, nivel + 1);
+        const destino = nodo.dest === null ? null : await this.destino(nodo.dest);
+        const url = destino ? null : urlAbrible(nodo.url);
+        const hijos = nodo.items?.length ? await recorrer(nodo.items) : [];
+        if (destino || url || hijos.length) {
+          entradas.push({ titulo: nodo.title?.trim() || 'Sin título', destino, url, hijos });
         }
       }
+      return entradas;
     };
-    await recorrer(marcadores, 0);
-    return plano;
+    const marcadores = await this.documento.getOutline();
+    return recorrer(marcadores ?? []);
   }
 
   /**
@@ -422,8 +431,10 @@ export class DocumentoPdf {
    * que pdf.js imprimiría, con los formularios rellenos y sin lo que el
    * documento marca como «sólo para la pantalla».
    */
-  async lienzoDeImpresion(numero: number, ppp: number): Promise<HTMLCanvasElement> {
+  async lienzoDeImpresion(numero: number, ppp: number, senal: AbortSignal): Promise<HTMLCanvasElement> {
+    senal.throwIfAborted();
     const pagina = await this.pagina(numero);
+    senal.throwIfAborted();
     const natural = pagina.getViewport({ scale: 1 });
     // El mismo tope que en pantalla (detalle.ts): una página de plano a 150 ppp
     // no cabe en un lienzo.
@@ -440,8 +451,19 @@ export class DocumentoPdf {
       canvas: lienzo, canvasContext: contexto, viewport, intent: 'print',
       annotationMode: this.pdfjs.AnnotationMode.ENABLE_STORAGE,
     });
-    await conLimite(dibujo.promise, numero);
-    return lienzo;
+    const cancelar = () => dibujo.cancel();
+    senal.addEventListener('abort', cancelar, { once: true });
+    try {
+      await conLimite(dibujo.promise, numero);
+      senal.throwIfAborted();
+      return lienzo;
+    } catch (error) {
+      if (!senal.aborted) cancelar();
+      lienzo.width = 0;
+      lienzo.height = 0;
+      senal.throwIfAborted();
+      throw error;
+    } finally { senal.removeEventListener('abort', cancelar); }
   }
 
   async imagen(numero: number, ancho = ANCHO_VISTA): Promise<string> {
@@ -521,7 +543,8 @@ export class PdfService {
   private async libreria(): Promise<any> {
     if (!this.pdfjs) {
       asegurarPromiseTry();
-      this.pdfjs = await import('pdfjs-dist');
+      // El WebView mínimo admitido aún carece de algunas funciones del build moderno.
+      this.pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
       // Con ruta absoluta: la herramienta se sirve desde /herramientas/…, y una
       // ruta relativa buscaría el worker donde no está.
       this.pdfjs.GlobalWorkerOptions.workerSrc = '/assets/pdf.worker.min.mjs';

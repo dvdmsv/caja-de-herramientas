@@ -4,7 +4,7 @@
 //!
 //! No son varias copias de la aplicación a propósito: cada copia arrancaría su
 //! propio backend (~100 MB y dos segundos más), y la que arrancase después
-//! borraría al empezar las sesiones de la otra (`borrar_sesiones_anteriores` en
+//! trataría las sesiones de la otra como anteriores (`preparar_sesiones_anteriores` en
 //! `backend/escritorio.py`). Aquí cada ventana es una página más contra el mismo
 //! `127.0.0.1:<puerto>`, y cada una lleva su propia sesión (`SessionService` usa
 //! `sessionStorage` dentro de la aplicación).
@@ -18,6 +18,8 @@ use std::sync::Mutex;
 
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+use crate::esquemas;
 
 /// La primera ventana. Es la única en la que corre la autoprueba de la CI.
 pub const PRINCIPAL: &str = "principal";
@@ -77,8 +79,10 @@ pub fn crear(app: &AppHandle, etiqueta: &str, destino: Option<Url>) -> tauri::Re
             // mismo que las demás; a cualquier otro sitio, en el navegador.
             if es_propia(&url, &para_ventanas) {
                 crear_aparte(&para_ventanas, Some(url));
-            } else {
+            } else if esquemas::es_enlace_corriente(url.scheme()) {
                 abrir_fuera(&para_ventanas, url);
+            } else {
+                eprintln!("Enlace no abierto, esquema no admitido: {}", url.scheme());
             }
             NewWindowResponse::Deny
         })
@@ -155,7 +159,11 @@ fn es_de_arranque(url: &Url) -> bool {
 fn navegacion_permitida(url: &Url, app: &AppHandle) -> bool {
     let propia = es_propia(url, app);
     if !propia {
-        abrir_fuera(app, url.clone());
+        if esquemas::se_abre_al_navegar(url.scheme()) {
+            abrir_fuera(app, url.clone());
+        } else {
+            eprintln!("Enlace no abierto, esquema no admitido: {}", url.scheme());
+        }
     }
     propia
 }
@@ -164,15 +172,10 @@ fn navegacion_permitida(url: &Url, app: &AppHandle) -> bool {
 ///
 /// Fuera del manejador de WebView2: se encola en el bucle principal, que es
 /// donde Windows quiere el `ShellExecute` y donde no lo pisa la reentrada de
-/// WebView2. Y sólo `http`, `https` y `mailto`: un PDF puede llevar enlaces a
-/// cualquier esquema (`file:`, el de otro programa), y eso no se lanza a ciegas.
+/// WebView2. Qué esquemas llegan hasta aquí lo decide `esquemas.rs`.
 ///
 /// Si falla se dice: antes el error se descartaba y el clic no hacía nada.
 fn abrir_fuera(app: &AppHandle, url: Url) {
-    if !matches!(url.scheme(), "http" | "https" | "mailto") {
-        eprintln!("Enlace no abierto, esquema no admitido: {url}");
-        return;
-    }
     let para_avisar = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Err(error) = tauri_plugin_opener::open_url(url.as_str(), None::<&str>) {

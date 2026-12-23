@@ -4,13 +4,13 @@
     <li class="nav-item">
       <button type="button" class="nav-link" [class.active]="accion === 'proteger'"
         (click)="cambiarAccion('proteger')">
-        <i class="bi bi-lock me-1"></i>Poner contraseña
+        <i class="bi bi-lock me-1" aria-hidden="true"></i>Poner contraseña
       </button>
     </li>
     <li class="nav-item">
       <button type="button" class="nav-link" [class.active]="accion === 'quitar'"
         (click)="cambiarAccion('quitar')">
-        <i class="bi bi-unlock me-1"></i>Quitarla
+        <i class="bi bi-unlock me-1" aria-hidden="true"></i>Quitarla
       </button>
     </li>
   </ul>
@@ -29,9 +29,11 @@
         <label for="password" class="form-label">Contraseña nueva</label>
         <input type="password" class="form-control" id="password" autocomplete="new-password"
           [disabled]="ocupado" [(ngModel)]="password" (input)="alCambiarLista()">
-        <p class="form-text mt-0" [class.text-danger]="password && !suficienteLarga">
-          Al menos {{ 4 }} caracteres. Sin ella no se podrá abrir el documento, y no hay forma de recuperarla.
-        </p>
+        @if (password && errorContrasena; as error) {
+          <p class="form-text mt-0 text-danger">{{ error }}</p>
+        } @else {
+          <p class="form-text mt-0">Entre {{ longitudMinima }} y {{ longitudMaxima }} caracteres. Guarda la contraseña para poder abrir el documento.</p>
+        }
       </div>
     }
 
@@ -51,12 +53,13 @@
         {{ accion === 'quitar' ? 'Contraseña actual' : 'Contraseña actual (si ya la tiene)' }}
       </label>
       <input type="password" class="form-control" id="actual" autocomplete="current-password"
-        [disabled]="ocupado" [(ngModel)]="passwordActual" (input)="alCambiarLista()">
+        aria-describedby="actual-ayuda" [disabled]="ocupado" [(ngModel)]="passwordActual" (input)="alCambiarLista()">
+      <p class="form-text mt-0" id="actual-ayuda">Si el PDF se abre sin contraseña pero restringe permisos, usa la contraseña de propietario.</p>
     </div>
   </div>
 
   <p class="small text-body-secondary mt-3 mb-0">
-    <i class="bi bi-info-circle me-1"></i>
+    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
     @if (local) {
       El PDF se cifra dentro del teléfono. La contraseña sólo se utiliza durante esta operación y no se guarda.
     } @else {

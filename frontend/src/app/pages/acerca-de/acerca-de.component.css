@@ -12,6 +12,11 @@
   gap: 1rem;
 }
 
+/* Que pueda estrecharse: con la letra ampliada empujaba la página. */
+.bloque > div {
+  min-width: 0;
+}
+
 .piezas__titulo {
   letter-spacing: 0.08em;
   font-size: 0.8rem;
@@ -52,7 +57,14 @@
    bloque, a todo el ancho, que es como van las acciones en el móvil. */
 @media (max-width: 575.98px) {
   .pieza {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  /* La letra ampliada del sistema de Android agranda el texto y no los `em` de
+     las consultas: si la licencia no pudiera partirse, se saldría. */
+  .pieza__licencia {
+    text-align: end;
+    white-space: normal;
   }
 
   .pieza__para {
@@ -66,5 +78,21 @@
 
   .bloque .btn {
     width: 100%;
+  }
+}
+
+/* Lo mismo con la letra del navegador ampliada (17em son 272 px a tamaño
+   normal, menos que cualquier móvil): ni nombre y licencia caben juntos. */
+@media (max-width: 16.99em) {
+  .pieza {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pieza__para {
+    grid-row: auto;
+  }
+
+  .pieza__licencia {
+    white-space: normal;
   }
 }

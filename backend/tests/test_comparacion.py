@@ -108,6 +108,14 @@ def test_dos_cambios_separados_salen_por_separado(comparacion):
     assert zonas[0][1] < zonas[1][1]
 
 
+def test_cambio_de_color_sin_cambio_de_luminancia(comparacion):
+    antes, despues = pagina(), pagina()
+    ImageDraw.Draw(antes).rectangle((50, 100, 89, 129), fill=(255, 0, 0))
+    ImageDraw.Draw(despues).rectangle((50, 100, 89, 129), fill=(0, 130, 0))
+    assert antes.convert('L').tobytes() == despues.convert('L').tobytes()
+    assert comparacion.zonas_cambiadas(antes, despues) == [(50, 100, 90, 130)]
+
+
 def test_una_linea_fina_no_se_pierde(comparacion):
     """Promediar la fila daría cero y el subrayado no aparecería."""
     zonas = comparacion.zonas_cambiadas(pagina(), pagina([(40, 250, 260, 252)]))

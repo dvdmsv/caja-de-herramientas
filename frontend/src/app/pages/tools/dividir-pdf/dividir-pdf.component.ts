@@ -40,6 +40,7 @@ export class DividirPdfComponent extends PaginaHerramienta implements OnDestroy 
   demasiadasParaVerlas = false;
 
   private documento: DocumentoPdf | null = null;
+  private generacion = 0;
   private readonly pdf = inject(PdfService);
 
   ngOnDestroy(): void {
@@ -63,24 +64,37 @@ export class DividirPdfComponent extends PaginaHerramienta implements OnDestroy 
   private async abrir(archivo: File): Promise<void> {
     this.cerrar();
     this.cargando = true;
+    const mia = this.generacion;
     try {
-      this.documento = await this.pdf.abrir(archivo);
-      this.paginas = this.documento.paginas;
+      const documento = await this.pdf.abrir(archivo);
+      if (mia !== this.generacion) {
+        documento.cerrar();
+        return;
+      }
+      this.documento = documento;
+      this.paginas = documento.paginas;
       this.marcarTodas();
       this.demasiadasParaVerlas = this.paginas > MAXIMO_MINIATURAS;
       if (!this.demasiadasParaVerlas) {
         // Se van pintando conforme salen, para no dejar la pantalla en blanco.
         this.miniaturas = new Array(this.paginas).fill('');
-        for (let numero = 1; numero <= this.paginas; numero++) {
-          this.miniaturas[numero - 1] = await this.documento.imagen(numero, ANCHO_MINIATURA);
+        for (let numero = 1; numero <= documento.paginas; numero++) {
+          const miniatura = await documento.imagen(numero, ANCHO_MINIATURA);
+          if (mia !== this.generacion) return;
+          this.miniaturas[numero - 1] = miniatura;
         }
       }
     } catch (err) {
+      if (mia !== this.generacion) return;
+      if (this.documento) {
+        console.warn('No se han podido pintar todas las miniaturas:', err);
+        return;
+      }
       console.error('pdf.js no ha podido abrir el documento:', err);
       avisoError('No se ha podido leer el PDF. Puede estar dañado o protegido con contraseña.');
       this.cerrar();
     } finally {
-      this.cargando = false;
+      if (mia === this.generacion) this.cargando = false;
     }
   }
 
@@ -139,6 +153,8 @@ export class DividirPdfComponent extends PaginaHerramienta implements OnDestroy 
   }
 
   private cerrar(): void {
+    this.generacion++;
+    this.cargando = false;
     this.documento?.cerrar();
     this.documento = null;
     this.paginas = 0;

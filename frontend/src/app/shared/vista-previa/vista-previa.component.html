@@ -3,7 +3,7 @@
 
   <div class="ventana">
     <header class="cabecera d-flex align-items-center gap-2">
-      <i class="bi bi-eye text-body-secondary flex-shrink-0"></i>
+      <i class="bi bi-eye text-body-secondary flex-shrink-0" aria-hidden="true"></i>
       <span class="text-truncate flex-grow-1" [title]="actual.name">{{ actual.name }}</span>
       <span class="small text-body-secondary flex-shrink-0 d-none d-sm-inline">
         {{ actual.size | peso }}
@@ -11,11 +11,11 @@
 
       <button type="button" class="btn btn-sm btn-outline-success flex-shrink-0"
               (click)="descargar()">
-        <i class="bi bi-download"></i><span class="visually-hidden">Descargar</span>
+        <i class="bi bi-download" aria-hidden="true"></i><span class="visually-hidden">Descargar</span>
       </button>
       <button #botonCerrar type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0"
               (click)="cerrar()">
-        <i class="bi bi-x-lg"></i><span class="visually-hidden">Cerrar la vista previa</span>
+        <i class="bi bi-x-lg" aria-hidden="true"></i><span class="visually-hidden">Cerrar la vista previa</span>
       </button>
     </header>
 

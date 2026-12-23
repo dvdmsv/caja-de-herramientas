@@ -1,6 +1,6 @@
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 
-import { Component, ChangeDetectorRef, EventEmitter, Input, OnInit, Output, ViewChild, ElementRef, ChangeDetectionStrategy, inject } from '@angular/core';
+import { Component, ChangeDetectorRef, EventEmitter, Input, OnInit, Output, ViewChild, ElementRef, ChangeDetectionStrategy, inject, signal } from '@angular/core';
 
 import { AsyncPipe } from '@angular/common';
 
@@ -8,12 +8,15 @@ import { UsoSesion } from '../../core/api.service';
 import { EntradaArchivo } from '../../core/traspaso.service';
 import { UsoService } from '../../core/uso.service';
 import { EscritorioService } from '../../core/escritorio.service';
+import { CarpetasDeEntradaService } from '../../core/carpetas-de-entrada.service';
+import { SIN_SERVIDOR } from '../../core/plataforma';
 import { PesoPipe } from '../peso.pipe';
 import { nivelDeUso } from '../uso';
-import { avisoInfo } from '../notify';
+import { avisoError, avisoInfo } from '../notify';
 import { destinosPara } from '../../core/tools';
 import { ColaReceptora, MARCO_HERRAMIENTA } from '../marco-herramienta';
 import { encaja, explicarRechazo } from '../tipos-archivo';
+import { admiteEntradaDeCarpetaWeb, archivosDeCarpetaWeb } from '../carpetas-web';
 import { ayudaTactil } from '../tactil';
 
 export type EstadoArchivo = 'local' | 'subiendo' | 'subido' | 'error';
@@ -43,6 +46,7 @@ export function aCola(archivos: File[]): ArchivoEnCola[] {
 })
 export class FileQueueComponent implements OnInit, ColaReceptora {
   @ViewChild('entrada') entrada!: ElementRef<HTMLInputElement>;
+  @ViewChild('entradaCarpeta') entradaCarpeta?: ElementRef<HTMLInputElement>;
 
   /** Lista de archivos. El componente la modifica en sitio y avisa por `itemsChange`. */
   @Input() items: ArchivoEnCola[] = [];
@@ -72,30 +76,55 @@ export class FileQueueComponent implements OnInit, ColaReceptora {
   private readonly marco = inject(MARCO_HERRAMIENTA, { optional: true });
 
   private readonly escritorio = inject(EscritorioService);
+  private readonly carpetas = inject(CarpetasDeEntradaService);
+  readonly carpetaWeb = !SIN_SERVIDOR && !this.escritorio.activo && admiteEntradaDeCarpetaWeb();
+  private readonly guardarJunto = signal(false);
   leyendoCarpeta = false;
 
   /**
-   * «Añadir una carpeta», sólo en la aplicación de Windows: en el navegador no
-   * se puede elegir una carpeta y leer sus archivos sin que la persona los
-   * seleccione uno a uno. Y sólo si la cola admite varios.
+   * «Añadir una carpeta» usa el selector del sistema en las colas que admiten varios archivos.
    */
   get admiteCarpeta(): boolean {
-    return this.escritorio.activo && this.multiple;
+    return (this.multiple || this.guardarJunto()) &&
+      (this.escritorio.activo || this.carpetas.androidNativo || this.carpetaWeb);
   }
 
   async anadirCarpeta(): Promise<void> {
-    if (this.deshabilitado || this.leyendoCarpeta) {
+    if (!this.admiteCarpeta || this.deshabilitado || this.leyendoCarpeta) {
       return;
     }
     this.leyendoCarpeta = true;
     try {
-      const archivos = await this.escritorio.archivosDeCarpeta(this.aceptados);
-      if (archivos.length > 0) {
+      if (this.carpetaWeb && !(await this.carpetas.guardaJuntoAlOriginal().catch(() => false))) {
+        this.entradaCarpeta?.nativeElement.click();
+        return;
+      }
+      const archivos = this.escritorio.activo
+        ? await this.escritorio.archivosDeCarpeta(this.aceptados)
+        : await this.carpetas.leer(this.aceptados, this.multiple);
+      if (!this.deshabilitado && archivos.length > 0) {
         this.incorporar(archivos);
       }
+    } catch (error) {
+      avisoError(error instanceof Error ? error.message : 'No se ha podido leer la carpeta.');
     } finally {
       this.leyendoCarpeta = false;
     }
+  }
+
+  alSeleccionarCarpeta(input: HTMLInputElement): void {
+    const seleccion = Array.from(input.files ?? []);
+    input.value = '';
+    if (this.deshabilitado || !this.multiple) return;
+    const { archivos, sobran } = archivosDeCarpetaWeb(seleccion, this.aceptados);
+    if (archivos.length === 0) {
+      avisoInfo('La carpeta no contiene archivos compatibles.');
+      return;
+    }
+    if (sobran) {
+      avisoInfo(`Quedan ${sobran} archivos fuera del límite de 500 por carpeta.`);
+    }
+    this.incorporar(archivos);
   }
 
   /** Lo que ocupa la sesión; lo actualizan las páginas al subir o al terminar. */
@@ -108,6 +137,9 @@ export class FileQueueComponent implements OnInit, ColaReceptora {
 
   ngOnInit(): void {
     this.marco?.registrarCola(this);
+    if (!this.multiple && (this.carpetas.androidNativo || this.carpetaWeb)) {
+      void this.carpetas.guardaJuntoAlOriginal().then(junto => this.guardarJunto.set(junto)).catch(() => undefined);
+    }
   }
 
   /** Lo que admite de verdad: lo declarado o, si no, lo del catálogo. */

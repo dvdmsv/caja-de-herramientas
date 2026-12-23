@@ -276,9 +276,15 @@ def escribir(documento, leidas: dict) -> None:
         # girar, pero la imagen tiene que verse derecha en la página tal y como
         # se estaba leyendo, con su giro del archivo y el que le dio el usuario
         # (que `set_rotation` aplica después). Como `insert_text` en los textos.
-        pagina.insert_image(_rect_en(pagina, *imagen['rect']), stream=imagen['contenido'],
-                            keep_proportion=False,
-                            rotate=(pagina.rotation + imagen['rotacion']) % 360)
+        rect, giro = _rect_en(pagina, *imagen['rect']), pagina.rotation
+        # Y sin el giro puesto mientras se inserta: con la página recortada y
+        # girada, PyMuPDF la colocaba fuera de su sitio.
+        pagina.set_rotation(0)
+        try:
+            pagina.insert_image(rect, stream=imagen['contenido'], keep_proportion=False,
+                                rotate=(giro + imagen['rotacion']) % 360)
+        finally:
+            pagina.set_rotation(giro)
 
 
 def _forma(pagina, forma: dict) -> None:

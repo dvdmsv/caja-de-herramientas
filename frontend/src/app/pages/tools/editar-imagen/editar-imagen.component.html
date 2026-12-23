@@ -8,6 +8,10 @@
     (itemsChange)="alCambiarLaLista()">
   </app-file-queue>
 
+  @if (errorVista) {
+    <p class="text-danger mt-3" role="alert">{{ errorVista }}</p>
+  }
+
   @if (hayFoto) {
     <h2 class="h6 mb-2 mt-4">Qué parte te quedas</h2>
 
@@ -87,7 +91,7 @@
   }
 
   <div class="alert alert-info d-flex gap-2 mt-4">
-    <i class="bi bi-info-circle-fill flex-shrink-0 mt-1"></i>
+    <i class="bi bi-info-circle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
     <div>
       El formato se conserva: un PNG sale PNG y un JPG sale JPG. Para cambiarlo está
       «Convertir imagen», y para bajar el peso de muchas a la vez, «Comprimir imagen».

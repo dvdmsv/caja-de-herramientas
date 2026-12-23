@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "outDir": "./out-tsc/worker", "lib": ["es2022", "webworker"], "types": [] },
+  "compilerOptions": { "outDir": "./out-tsc/worker", "lib": ["es2022", "webworker", "dom"], "types": [] },
   "include": ["src/**/*.worker.ts"]
 }

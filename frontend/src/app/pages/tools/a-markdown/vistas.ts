@@ -1,5 +1,6 @@
 import { VistaPrevia } from '../../../core/api.service';
 import { PesoPipe } from '../../../shared/peso.pipe';
+import { unirDocumentosMarkdown } from '../../../shared/markdown-unido';
 
 /**
  * «Copiar todos»: los documentos juntos, cada uno bajo su propio título, igual
@@ -13,7 +14,7 @@ export function markdownUnido(vistas: VistaPrevia[]): string | null {
   if (vistas.some(vista => vista.texto === null)) {
     return null;
   }
-  return vistas.map(vista => `# ${vista.nombre}\n\n${vista.texto}`).join('\n\n');
+  return unirDocumentosMarkdown(vistas.map(({ nombre, texto }) => ({ nombre, texto: texto ?? '' })));
 }
 
 /**

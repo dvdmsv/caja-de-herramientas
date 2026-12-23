@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Fondos y bordes de celdas</title>
+  <style>
+    body { font: 10pt/14pt sans-serif; margin: 0; background-color: #355674; }
+    table { border-collapse: separate; border-spacing: 1pt 2pt; table-layout: fixed; width: 400pt; }
+    td { padding: 8pt 10pt; border: 5pt solid transparent; vertical-align: top; }
+    .transparente { background-color: #baded4; }
+    .contenido { background-color: #f0c279; background-clip: content-box; }
+    .guiones { background-color: #e2cbd8; border-color: #101820; border-style: dashed; }
+    .puntos { background-color: #ccdfee; border-color: #233548; border-style: dotted; }
+    .alfa { background-color: rgba(231, 184, 94, .6); border-color: rgba(128, 24, 64, .4); }
+    .relleno { background-color: #bfdee0; background-clip: padding-box; }
+  </style>
+</head>
+<body>
+  <table><tbody>
+    <tr><td class="transparente">Borde transparente</td><td class="contenido">Caja de contenido</td></tr>
+    <tr><td class="guiones">Borde discontinuo</td><td class="puntos">Borde de puntos</td></tr>
+    <tr><td class="alfa">Borde semitransparente</td><td class="relleno">Caja de relleno</td></tr>
+  </tbody></table>
+  <p><a href="https://ejemplo.es/detalle">Detalle del informe</a></p>
+</body>
+</html>

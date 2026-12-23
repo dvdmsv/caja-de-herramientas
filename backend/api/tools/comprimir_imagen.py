@@ -68,34 +68,34 @@ def comprimir_imagen():
 
     resultados, antes, despues, no_alcanzadas = [], 0, 0, []
 
-    for file_id in progreso.contando(file_ids, len(file_ids), 'Comprimiendo imágenes'):
-        record = storage.record_of(session_id, file_id)
-        if record.ext not in extensiones_de_entrada():
-            pista = ' Usa la herramienta de comprimir PDF.' if record.ext == '.pdf' else ''
-            raise ApiError(f'"{record.name}" no es una imagen.{pista}', 400)
-        ruta = storage.path_of(session_id, file_id)
+    with storage.lote_salidas(session_id) as reservar:
+        for file_id in progreso.contando(file_ids, len(file_ids), 'Comprimiendo imágenes'):
+            record = storage.record_of(session_id, file_id)
+            if record.ext not in extensiones_de_entrada():
+                pista = ' Usa la herramienta de comprimir PDF.' if record.ext == '.pdf' else ''
+                raise ApiError(f'"{record.name}" no es una imagen.{pista}', 400)
+            ruta = storage.path_of(session_id, file_id)
 
-        with imaging.abrir(ruta, record.name) as imagen:
-            formato = EQUIVALENCIAS.get(imagen.format or '', 'JPEG')
-            base = os.path.splitext(nombre_seguro(record.name))[0]
-            destino, salida = storage.reserve_output(
-                session_id, f'{base}-comprimida{extension_de(formato)}')
-            if not objetivo:
-                imaging.guardar(imaging.redimensionar(imagen, lado_maximo), destino, formato, calidad)
-            elif record.size <= objetivo and imagen.format == formato:
-                # Ya cabe y no hay que cambiarle el formato: nada que estropear.
-                shutil.copyfile(ruta, destino)
-            else:
-                datos_imagen, logrado = _hasta_tamano(imagen, formato, objetivo)
-                with open(destino, 'wb') as fichero:
-                    fichero.write(datos_imagen)
-                if not logrado:
-                    no_alcanzadas.append(record.name)
+            with imaging.abrir(ruta, record.name) as imagen:
+                formato = EQUIVALENCIAS.get(imagen.format or '', 'JPEG')
+                base = os.path.splitext(nombre_seguro(record.name))[0]
+                destino, salida = reservar(f'{base}-comprimida{extension_de(formato)}')
+                if not objetivo:
+                    imaging.guardar(imaging.redimensionar(imagen, lado_maximo), destino, formato, calidad)
+                elif record.size <= objetivo and imagen.format == formato:
+                    # Ya cabe y no hay que cambiarle el formato: nada que estropear.
+                    shutil.copyfile(ruta, destino)
+                else:
+                    datos_imagen, logrado = _hasta_tamano(imagen, formato, objetivo)
+                    with open(destino, 'wb') as fichero:
+                        fichero.write(datos_imagen)
+                    if not logrado:
+                        no_alcanzadas.append(record.name)
 
-        guardado = storage.commit_output(session_id, salida)
-        resultados.append(guardado.to_json())
-        antes += record.size
-        despues += guardado.size
+            guardado = storage.commit_output(session_id, salida)
+            resultados.append(guardado.to_json())
+            antes += record.size
+            despues += guardado.size
 
     respuesta = {'files': resultados, 'resumen': {'antes': antes, 'despues': despues}}
     if objetivo:

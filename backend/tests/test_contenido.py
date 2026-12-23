@@ -9,6 +9,7 @@ from tests.conftest import SESION, subida
 PDF = b'%PDF-1.7\n%\xe2\xe3\xcf\xd3\n'
 JPEG = b'\xff\xd8\xff\xe0\x00\x10JFIF\x00'
 PNG = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'
+WEBP = b'RIFF\x0c\x00\x00\x00WEBPVP8L\x00\x00\x00\x00'
 
 
 def heif(marca=b'heic'):
@@ -28,6 +29,7 @@ def paquete(*rutas):
     (PDF, 'informe.pdf'),
     (JPEG, 'foto.jpg'),
     (PNG, 'captura.png'),
+    (WEBP, 'imagen.webp'),
     (paquete('word/document.xml'), 'carta.docx'),
     (paquete('xl/workbook.xml'), 'cuentas.xlsx'),
     (paquete('ppt/presentation.xml'), 'charla.pptx'),
@@ -55,6 +57,15 @@ def test_lo_que_no_lo_es_se_rechaza_diciendo_que_parece(almacen, datos, nombre, 
     assert fallo.value.status == 400
     assert parece in fallo.value.message
     assert nombre in fallo.value.message
+
+
+@pytest.mark.parametrize('datos', [b'JUNK' + WEBP[4:], WEBP.replace(b'WEBP', b'WAVE'), b'RIFFWEBP' + WEBP[12:]])
+def test_webp_requiere_riff_y_la_marca_en_su_posicion(almacen, datos):
+    from errors import ApiError
+
+    with pytest.raises(ApiError) as fallo:
+        almacen().save_upload(SESION, subida(datos, 'falso.webp'))
+    assert fallo.value.status == 400
 
 
 def test_un_docx_que_por_dentro_es_una_hoja_de_calculo(almacen):

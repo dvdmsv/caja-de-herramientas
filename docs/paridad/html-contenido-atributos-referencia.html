@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Etiquetas en la factura</title>
+  <style>
+    @media print {
+      .referencia::before { content: "Ref. " attr(data-codigo) " — "; color: #295e86; }
+      .referencia::after { content: " [" attr(data-grupo) "]"; }
+      td[bgcolor]::before { content: "Tono " attr(bgcolor) ": "; }
+      .sin-etiqueta::before { content: none !important; }
+    }
+    @media screen { .referencia::before { content: "Solo pantalla"; } }
+    .nota::before { content: "Nota fija: "; }
+  </style>
+</head>
+<body>
+  <p class="referencia" data-codigo="A&quot;4 &lt;/style&gt;" data-grupo="envío">Preparación</p>
+  <p class="referencia" data-codigo="B-26" data-grupo="recogida">Validación</p>
+  <p class="referencia sin-etiqueta" data-codigo="SUPRIMIDO" data-grupo="control">Sin cabecera</p>
+  <p class="nota">Importe sin impuestos</p>
+  <table><tr><td bgcolor="#d4ead9">Clasificación</td></tr></table>
+</body>
+</html>

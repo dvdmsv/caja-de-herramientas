@@ -1,66 +1,74 @@
 import type * as MuPDF from 'mupdf';
-import MarkdownIt from 'markdown-it';
-import {zipSync,strToU8,type Zippable} from 'fflate';
-import {abrirPdf,base} from './pdf';
-import {estructuraPdf,markdownEstructurado} from './estructura-pdf';
-import type {PeticionMotor,ResultadoMotor} from './tipos';
+import { abrirPdf, base } from './pdf';
+import { markdownEstructurado } from './estructura-pdf';
+import { capitulosEpub, construirEpub } from './epub-paquete';
+import { estructuraParaEpub } from './ilustraciones-epub';
+import { CUOTA_LOCAL, MAXIMO_PIXELES } from './catalogo';
+import { ErrorMotor, type PeticionMotor, type ResultadoMotor } from './tipos';
 
-const xml=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
-const xhtml=(titulo:string,cuerpo:string)=>`<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" lang="es"><head><title>${xml(titulo)}</title><meta charset="utf-8"/><style>body{line-height:1.5}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid;padding:.3em}pre{white-space:pre-wrap}</style></head><body>${cuerpo}</body></html>`;
+const ANCHO_PORTADA = 1200;
+const MAXIMO_METADATO = 300;
+const ESCANEADO = 'Este PDF no tiene texto: es un escaneado, y lo que parecen letras son una imagen. Pásalo antes por «PDF con OCR» y vuelve aquí.';
 
-export async function pdfEpub(m:typeof MuPDF,p:PeticionMotor,avance:(n:number,total:number)=>void):Promise<ResultadoMotor> {
-  if(!p.archivos.length)throw new Error('Selecciona un PDF.');
-  for(const k of ['titulo','autor'])if(p.opciones[k]!==undefined&&(typeof p.opciones[k]!=='string'||String(p.opciones[k]).length>300))throw new Error('El título y el autor deben tener un máximo de 300 caracteres.');
-  if(p.opciones['portada']!==undefined&&typeof p.opciones['portada']!=='boolean')throw new Error('La opción de portada no es válida.');
-  const entrada=p.archivos[0],doc=await abrirPdf(m,entrada);
+function metadato(valor: unknown, campo: string): string {
+  if (valor == null) return '';
+  if (typeof valor !== 'string') throw new ErrorMotor(400, `El campo «${campo}» no es válido.`);
+  return [...valor.trim().replace(/\s+/g, ' ')].slice(0, MAXIMO_METADATO).join('');
+}
+
+function tieneTexto(doc: MuPDF.PDFDocument): boolean {
+  for (let i = 0; i < doc.countPages(); i++) {
+    const pagina = doc.loadPage(i);
+    try {
+      const texto = pagina.toStructuredText('');
+      try { if (texto.asText().trim()) return true; }
+      finally { texto.destroy(); }
+    } finally { pagina.destroy(); }
+  }
+  return false;
+}
+
+function portadaJpeg(m: typeof MuPDF, doc: MuPDF.PDFDocument): Uint8Array<ArrayBuffer> {
+  const pagina = doc.loadPage(0);
   try {
-    const titulo=String(p.opciones['titulo']??'').trim()||doc.getMetaData('info:Title')?.trim()||base(entrada.name);
-    const autor=String(p.opciones['autor']??doc.getMetaData('info:Author')??'').trim();
-    if(p.slug.endsWith('/inspeccionar')) {
-      let conTexto=false;
-      for(let i=0;i<Math.min(doc.countPages(),20)&&!conTexto;i++) {
-        const page=doc.loadPage(i);
-        try {const text=page.toStructuredText('');try{conTexto=Boolean(text.asText().trim());}finally{text.destroy();}}finally{page.destroy();}
-      }
-      return {archivos:[],datos:{titulo,autor,paginas:doc.countPages(),con_texto:conTexto}};
+    const [x0, y0, x1, y1] = pagina.getBounds();
+    const escala = ANCHO_PORTADA / Math.max(x1 - x0, 1);
+    if ((x1 - x0) * (y1 - y0) * escala ** 2 > MAXIMO_PIXELES) {
+      throw new ErrorMotor(413, 'La portada supera 20 megapíxeles.');
     }
-    const paginas=estructuraPdf(m,doc,true,avance);
-    if(!paginas.some(p=>p.lineas.length))throw new Error('Este PDF no tiene texto: pásalo antes por PDF con OCR.');
-    const contenido=markdownEstructurado(paginas);
-    const capitulos:Array<{titulo:string;texto:string}>=[];
-    for(const seccion of contenido.texto.split(/(?=^# )/m)) {
-      if(!seccion.trim())continue;
-      capitulos.push({titulo:/^# (.+)/.exec(seccion)?.[1].replace(/[*`]/g,'')||titulo,texto:seccion});
+    const pix = pagina.toPixmap(m.Matrix.scale(escala, escala), m.ColorSpace.DeviceRGB, false);
+    try { return new Uint8Array(pix.asJPEG(85)); }
+    finally { pix.destroy(); }
+  } finally { pagina.destroy(); }
+}
+
+export async function pdfEpub(m: typeof MuPDF, peticion: PeticionMotor,
+                              avance: (n: number, total: number) => void): Promise<ResultadoMotor> {
+  const { archivos: [entrada], slug, opciones } = peticion;
+  if (!entrada) throw new ErrorMotor(400, 'Selecciona un PDF.');
+  if (!/\.pdf$/i.test(entrada.name)) throw new ErrorMotor(400, `«${entrada.name}» no es un PDF.`);
+  const doc = await abrirPdf(m, entrada);
+  try {
+    const total = doc.countPages();
+    if (!total) throw new ErrorMotor(422, `«${entrada.name}» no tiene páginas.`);
+    const nombre = base(entrada.name);
+    const tituloDetectado = doc.getMetaData('info:Title')?.trim() || nombre.replace(/[_-]/g, ' ').trim().replace(/\s+/g, ' ') || 'Sin título';
+    if (slug.endsWith('/inspeccionar')) {
+      return { archivos: [], datos: { titulo: tituloDetectado, autor: doc.getMetaData('info:Author')?.trim() ?? '',
+        paginas: total, con_texto: tieneTexto(doc) } };
     }
-    const md=new MarkdownIt({html:false,xhtmlOut:true});
-    const archivos:Zippable={mimetype:[strToU8('application/epub+zip'),{level:0}]};
-    archivos['META-INF/container.xml']=strToU8('<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="EPUB/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
-    const manifest:string[]=['<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'],spine:string[]=[],nav:string[]=[];
-    if(p.opciones['portada']!==false) {
-      const page=doc.loadPage(0);
-      try {
-        const caja=page.getBounds(),escala=1200/(caja[2]-caja[0]);
-        if(1200*(caja[3]-caja[1])*escala>20_000_000)throw new Error('La portada supera 20 megapíxeles.');
-        const pix=page.toPixmap(m.Matrix.scale(escala,escala),m.ColorSpace.DeviceRGB,false);
-        try {archivos['EPUB/portada.png']=pix.asPNG().slice();}finally{pix.destroy();}
-        archivos['EPUB/portada.xhtml']=strToU8(xhtml(titulo,'<img src="portada.png" alt="Portada"/>'));
-        manifest.push('<item id="cover-image" href="portada.png" media-type="image/png" properties="cover-image"/>','<item id="cover" href="portada.xhtml" media-type="application/xhtml+xml"/>');
-        spine.push('<itemref idref="cover"/>');
-      }finally{page.destroy();}
-    }
-    for(const [i,c] of capitulos.entries()) {
-      const id='capitulo-'+(i+1),nombre=id+'.xhtml';
-      archivos['EPUB/'+nombre]=strToU8(xhtml(c.titulo,md.render(c.texto)));
-      manifest.push(`<item id="${id}" href="${nombre}" media-type="application/xhtml+xml"/>`);
-      spine.push(`<itemref idref="${id}"/>`);nav.push(`<li><a href="${nombre}">${xml(c.titulo)}</a></li>`);
-    }
-    for(const [i,[nombre,datos]] of Object.entries(contenido.imagenes).entries()) {
-      archivos['EPUB/'+nombre]=datos;manifest.push(`<item id="imagen-${i}" href="${nombre}" media-type="image/png"/>`);
-    }
-    archivos['EPUB/nav.xhtml']=strToU8(xhtml(titulo,`<nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><h1>Índice</h1><ol>${nav.join('')}</ol></nav>`));
-    archivos['EPUB/package.opf']=strToU8(`<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:${crypto.randomUUID()}</dc:identifier><dc:title>${xml(titulo)}</dc:title><dc:creator>${xml(autor)}</dc:creator><dc:language>es</dc:language><meta property="dcterms:modified">${new Date().toISOString().replace(/\.\d+Z$/,'Z')}</meta></metadata><manifest>${manifest.join('')}</manifest><spine>${spine.join('')}</spine></package>`);
-    const bytes=zipSync(archivos,{level:6});
-    if(bytes.length>250*1024*1024)throw new Error('El EPUB supera 250 MB.');
-    return {archivos:[{name:base(entrada.name)+'.epub',blob:new Blob([bytes],{type:'application/epub+zip'})}]};
-  }finally{doc.destroy();}
+
+    const titulo = metadato(opciones['titulo'], 'titulo') || tituloDetectado;
+    const autor = metadato(opciones['autor'], 'autor');
+    const portada = opciones['portada'] === undefined ? true : opciones['portada'];
+    if (typeof portada !== 'boolean') throw new ErrorMotor(400, 'La opción de portada no es válida.');
+    const paginas = estructuraParaEpub(m, doc, avance);
+    if (!paginas.some(pagina => pagina.lineas.length)) throw new ErrorMotor(422, ESCANEADO);
+    const { texto, imagenes } = markdownEstructurado(paginas);
+    const capitulos = capitulosEpub(texto, titulo);
+    if (!capitulos.length) throw new ErrorMotor(422, ESCANEADO);
+    const datos = construirEpub(titulo, autor, capitulos, imagenes, portada ? portadaJpeg(m, doc) : undefined);
+    if (datos.byteLength > CUOTA_LOCAL) throw new ErrorMotor(413, 'El EPUB supera 250 MB.');
+    return { archivos: [{ name: `${nombre}.epub`, blob: new Blob([datos], { type: 'application/epub+zip' }) }] };
+  } finally { doc.destroy(); }
 }

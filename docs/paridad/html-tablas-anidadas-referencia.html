@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Inventario con tablas de detalle</title>
+  <style>
+    body { font: 10pt/14pt sans-serif; margin: 0; }
+    h1 { font: bold 16pt/20pt sans-serif; margin: 0 0 12pt; }
+    table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+    th, td { padding: 5pt 8pt; border: 1pt solid #456; text-align: left; vertical-align: top; }
+    .exterior > thead th { background: #dce5eb; }
+    .exterior > tfoot td { background: #ecd3a0; }
+    .interior { width: 80%; margin: 3pt auto; font: 9pt/13pt sans-serif; }
+    .interior th, .interior td { padding: 3pt 5pt; }
+    .interior caption { padding: 3pt 5pt; caption-side: top; color: #295e86; background: #d9e7ce; text-align: left; }
+    .interior .abajo { caption-side: bottom; color: #672c4c; }
+    .nivel-tres { width: 100%; margin: 0; }
+    .nueva { break-before: page; }
+  </style>
+</head>
+<body>
+  <h1>Inventario de componentes</h1>
+  <table class="exterior">
+    <thead><tr><th>Referencia exterior</th><th><a href="https://ejemplo.es/inventario">Descripción exterior</a></th></tr></thead>
+    <tfoot><tr><td colspan="2">Subtotal exterior</td></tr></tfoot>
+    <tbody>
+      <tr><td>Componente 01</td><td><a href="#pieza-norte">Ir al detalle norte</a></td></tr>
+      <tr><td>Componente 02</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 03</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 04</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 05</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 06</td><td><table id="pieza-norte" class="interior">
+          <caption>Título interior norte</caption>
+          <thead><tr><th>Clave norte</th><th>Unidades norte</th></tr></thead>
+          <tfoot><tr><td colspan="2">Subtotal norte</td></tr></tfoot>
+          <tbody><tr><td><a href="https://ejemplo.es/norte">Tornillo norte</a></td><td>12</td></tr>
+          <tr><td>Tuerca norte</td><td>16</td></tr></tbody>
+        </table></td></tr>
+      <tr><td>Componente 07</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 08</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 09</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 10</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 11</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 12</td><td>Detalle exterior</td></tr>
+      <tr class="nueva"><td>Componente 13</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 14</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 15</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 16</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 17</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 18</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 19</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 20</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 21</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 22</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 23</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 24</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 25</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 26</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 27</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 28</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 29</td><td><table class="interior">
+          <caption class="abajo">Título interior sur</caption>
+          <thead><tr><th>Clave sur</th><th>Unidades sur</th></tr></thead>
+          <tfoot><tr><td colspan="2">Subtotal sur</td></tr></tfoot>
+          <tbody><tr><td>Despiece sur</td><td>12</td></tr><tr><td colspan="2">
+            <table class="interior nivel-tres">
+              <caption>Título de tercer nivel</caption>
+              <tbody><tr><td><a href="https://ejemplo.es/sur">Junta sur</a></td><td>8</td></tr>
+              <tr><td>Pasador sur</td><td>4</td></tr></tbody>
+            </table>
+          </td></tr><tr><td>Pieza sur</td><td>24</td></tr></tbody>
+        </table></td></tr>
+      <tr><td>Componente 30</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 31</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 32</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 33</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 34</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 35</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 36</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 37</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 38</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 39</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 40</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 41</td><td>Detalle exterior</td></tr>
+      <tr><td>Componente 42</td><td>Detalle exterior</td></tr>
+    </tbody>
+  </table>
+  <p>Fin del inventario de componentes</p>
+</body>
+</html>

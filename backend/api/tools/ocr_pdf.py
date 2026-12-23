@@ -18,12 +18,15 @@ dar de comer a los workers. El cgroup lo mata, Docker lo reinicia y se lleva por
 delante lo que estuvieran haciendo los demás.
 """
 import os
+import tempfile
 
 import fitz  # PyMuPDF
+import pikepdf
 from flask import Blueprint, jsonify
 
 import config
 from api import current_session, ocrmypdf, params, progreso
+from api.ocr_formas import separar_formas_invisibles
 from errors import ApiError
 from storage import storage, nombre_seguro
 
@@ -112,10 +115,24 @@ def ocr_pdf():
 
 
 def _reconocer(origen: str, destino: str, idioma: str, rehacer: bool) -> None:
+    if not rehacer:
+        _ejecutar_ocr(origen, destino, idioma, rehacer)
+        return
+    with tempfile.TemporaryDirectory() as temporal:
+        preparado = os.path.join(temporal, 'formularios-independientes.pdf')
+        try:
+            separar = separar_formas_invisibles(origen, preparado)
+        except pikepdf.PdfError as err:
+            raise ApiError('No se han podido leer los formularios del PDF para rehacer el OCR.', 422) from err
+        _ejecutar_ocr(preparado if separar else origen, destino, idioma, rehacer)
+
+
+def _ejecutar_ocr(origen: str, destino: str, idioma: str, rehacer: bool) -> None:
     ocrmypdf.ejecutar(
         [
             '--jobs', str(TRABAJOS),
             '--optimize', str(OPTIMIZACION),
+            '--output-type', 'pdf',
             '--language', idioma,
             '--quiet',
             # `redo-ocr` rehace el texto conservando los gráficos; `skip-text`

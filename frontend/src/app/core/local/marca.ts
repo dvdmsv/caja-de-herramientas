@@ -1,23 +1,60 @@
 import type * as MuPDF from 'mupdf';
-import type { OpcionesMotor } from './tipos';
+import { corregirUnicode } from './pdf';
+import { TAMANO_MAXIMO, TAMANO_MINIMO } from '../../pages/visor/tipografia';
+import { ErrorMotor, type OpcionesMotor } from './tipos';
+
+/** La sintaxis PDF admite decimales, sin exponentes en los flujos de contenido. */
+export function numerosPdf(valores: readonly number[]): string {
+  return valores.map(valor => valor.toFixed(7)).join(' ');
+}
+
+export function proyectarPunto([x, y]: MuPDF.Point, [a, b, c, d, e, f]: MuPDF.Matrix): MuPDF.Point {
+  return [x * a + y * c + e, x * b + y * d + f];
+}
+
+export function proyectarCuadro(
+  [x0, y0, x1, y1, x2, y2, x3, y3]: MuPDF.Quad, matriz: MuPDF.Matrix,
+): MuPDF.Quad {
+  return [...proyectarPunto([x0, y0], matriz), ...proyectarPunto([x1, y1], matriz),
+    ...proyectarPunto([x2, y2], matriz), ...proyectarPunto([x3, y3], matriz)];
+}
+
+export function rectDeCuadro([x0, y0, x1, y1, x2, y2, x3, y3]: MuPDF.Quad): MuPDF.Rect {
+  return [Math.min(x0, x1, x2, x3), Math.min(y0, y1, y2, y3),
+    Math.max(x0, x1, x2, x3), Math.max(y0, y1, y2, y3)];
+}
 
 export function estampar(m: typeof MuPDF, doc: MuPDF.PDFDocument, n: number, comandos: string,
                          recursos: Record<string, unknown>, encima = true): void {
   const page = doc.loadPage(n), obj = doc.findPage(n);
   try {
     const form = doc.addStream(comandos, { Type:'XObject', Subtype:'Form', BBox:page.getBounds(), Resources:recursos });
-    let resources = obj.getInheritable('Resources');
-    if (resources.isNull()) { resources = doc.newDictionary(); obj.put('Resources',resources); }
-    let xobjects = resources.get('XObject');
-    if (xobjects.isNull()) { xobjects = doc.newDictionary(); resources.put('XObject',xobjects); }
-    let name = 'CajaEstampa'; while(!xobjects.get(name).isNull()) name += '_';
-    xobjects.put(name,form);
-    const stream = doc.addStream(`q ${m.Matrix.invert(page.getTransform()).join(' ')} cm /${name} Do Q\n`,{});
+    const heredados = obj.getInheritable('Resources');
+    const resources = copiarDiccionario(doc, heredados);
+    heredados.destroy();
+    const anteriores = resources.get('XObject');
+    const xobjects = copiarDiccionario(doc, anteriores);
+    anteriores.destroy();
+    let name = 'CajaEstampa';
+    for (;;) {
+      const anterior = xobjects.get(name);
+      const libre = anterior.isNull();
+      anterior.destroy();
+      if (libre) break;
+      name += '_';
+    }
+    xobjects.put(name, form);
+    resources.put('XObject', xobjects);
+    obj.put('Resources', resources);
+    const stream = doc.addStream(`q ${numerosPdf(m.Matrix.invert(page.getTransform()))} cm /${name} Do Q\n`,{});
     const old = obj.get('Contents'), contents = doc.newArray();
     const save = doc.addStream('q\n',{}), restore = doc.addStream('\nQ\n',{});
     if(!encima) contents.push(stream);
     contents.push(save);
-    if(old.isArray()) for(let i=0;i<old.length;i++) contents.push(old.get(i));
+    if (old.isArray()) old.forEach(flujo => {
+      try { contents.push(flujo); }
+      finally { flujo.destroy(); }
+    });
     else if(!old.isNull()) contents.push(old);
     contents.push(restore);
     if(encima) contents.push(stream);
@@ -26,53 +63,165 @@ export function estampar(m: typeof MuPDF, doc: MuPDF.PDFDocument, n: number, com
   } finally { page.destroy();obj.destroy(); }
 }
 
+function copiarDiccionario(doc: MuPDF.PDFDocument, origen: MuPDF.PDFObject): MuPDF.PDFObject {
+  const copia = doc.newDictionary();
+  if (origen.isDictionary()) origen.forEach((valor, clave) => {
+    try { copia.put(clave, valor); }
+    finally { valor.destroy(); }
+  });
+  return copia;
+}
+
+const FUENTES: Record<string, readonly string[]> = {
+  sans: ['Helvetica', 'Helvetica-Bold'],
+  serif: ['Times-Roman', 'Times-Bold'],
+  mono: ['Courier', 'Courier-Bold'],
+};
+const COLORES: Record<string, readonly number[]> = {
+  negro: [0, 0, 0], azul: [26 / 255, 63 / 255, 208 / 255], rojo: [200 / 255, 30 / 255, 30 / 255],
+};
+const CUERPO_MODELO = 32;
+const ALTURA_MAYUSCULAS = 0.7;
+const ALTO_TEXTO_EN_CELDA = 1.2;
+const COLUMNAS = 3, FILAS = 4;
+const APROVECHAMIENTO = 0.9;
+
+function numero(o: OpcionesMotor, clave: string, defecto: number, min: number, max: number, entero = false): number {
+  const valor = o[clave] === undefined ? defecto : o[clave];
+  const cadenaValida = typeof valor === 'string' && valor.trim() && (!entero || /^[+-]?\d+$/.test(valor.trim()));
+  const v = Number(valor);
+  if (!Number.isFinite(v) || (typeof valor !== 'number' && typeof valor !== 'boolean' && !cadenaValida)) {
+    throw new ErrorMotor(400, `El valor de ${clave} no es válido.`);
+  }
+  return Math.max(min, Math.min(max, entero ? Math.trunc(v) : v));
+}
+
+function booleano(o: OpcionesMotor, clave: string, defecto: boolean): boolean {
+  const valor = o[clave] === undefined ? defecto : o[clave];
+  if (typeof valor !== 'boolean') throw new ErrorMotor(400, `El valor de ${clave} debe ser verdadero o falso.`);
+  return valor;
+}
+
+export function paginaParaMarca(o: OpcionesMotor, total: number): number {
+  return numero(o, 'pagina', 1, 1, total, true);
+}
+
+function modeloTexto(m: typeof MuPDF, doc: MuPDF.PDFDocument, texto: string, fuente: string, color: readonly number[]) {
+  const principal = new m.Font(fuente);
+  let alterna: MuPDF.Font | undefined;
+  const modelo = new m.PDFDocument();
+  const fuentes: Record<string, MuPDF.PDFObject> = {};
+  try {
+    let avance = 0;
+    const grupos: { tipografia: MuPDF.Font; glifos: string[] }[] = [];
+    for (const caracter of texto) {
+      const unicode = caracter.codePointAt(0)!;
+      let tipografia = principal;
+      let glifo = principal.encodeCharacter(unicode);
+      if (!glifo) {
+        alterna ??= new m.Font('zh-Hans');
+        tipografia = alterna;
+        glifo = alterna.encodeCharacter(unicode);
+      }
+      if (!glifo) {
+        const codigo = unicode.toString(16).toUpperCase().padStart(4, '0');
+        throw new ErrorMotor(400, `La marca de agua contiene un carácter sin glifo disponible (U+${codigo}).`);
+      }
+      if (grupos.at(-1)?.tipografia !== tipografia) grupos.push({ tipografia, glifos: [] });
+      grupos.at(-1)!.glifos.push(glifo.toString(16).padStart(4, '0'));
+      avance += tipografia.advanceGlyph(glifo);
+    }
+    if (avance <= 0) throw new ErrorMotor(400, 'Escribe al menos un carácter con ancho visible para la marca de agua.');
+
+    const ancho = (avance + 2) * CUERPO_MODELO;
+    const alto = 3 * CUERPO_MODELO;
+    const base = alto / 2 - CUERPO_MODELO * ALTURA_MAYUSCULAS / 2;
+    const operaciones = grupos.map(({ tipografia, glifos }) => {
+      const nombre = tipografia === principal ? 'F0' : 'F1';
+      fuentes[nombre] ??= modelo.addFont(tipografia);
+      return `/${nombre} ${CUERPO_MODELO} Tf <${glifos.join('')}> Tj\n`;
+    });
+    const contenido = `BT ${numerosPdf(color)} rg 1 0 0 1 ${numerosPdf([CUERPO_MODELO, base])} Tm\n`
+      + operaciones.join('') + 'ET\n';
+    const hoja = modelo.addPage([0, 0, ancho, alto], 0, { Font: fuentes }, contenido);
+    try {
+      modelo.insertPage(0, hoja);
+      // Subconjunta sólo la marca. Las fuentes del PDF pueden servir para editar formularios.
+      corregirUnicode(modelo);
+      modelo.subsetFonts();
+      const flujo = hoja.get('Contents'), diccionario = hoja.get('Resources', 'Font');
+      const datos = flujo.readStream(), copia = doc.graftObject(diccionario);
+      try {
+        return { ref: doc.addObject(copia), comandos: datos.asString(), ancho, alto, unidad: avance };
+      } finally { datos.destroy(); copia.destroy(); flujo.destroy(); diccionario.destroy(); }
+    } finally { hoja.destroy(); }
+  } finally {
+    for (const ref of Object.values(fuentes)) ref.destroy();
+    modelo.destroy(); principal.destroy(); alterna?.destroy();
+  }
+}
+
 export function marcaDeAgua(m: typeof MuPDF, doc: MuPDF.PDFDocument, o: OpcionesMotor,
                             imagen?: MuPDF.Image, solo?: number): void {
-  const numero = (k:string,d:number,min:number,max:number,entero=false) => {
-    const v=Number(o[k]??d);
-    if(!Number.isFinite(v)||v<min||v>max||(entero&&!Number.isInteger(v))) throw new Error(`El valor de ${k} no es válido.`);
-    return v;
-  };
-  const modo=String(o['modo']??'texto');
-  if(!['texto','imagen'].includes(modo)) throw new Error('El modo de marca no es válido.');
-  const opacidad=numero('opacidad',25,5,100,true)/100, giro=numero('giro',45,-180,180)*Math.PI/180;
-  const c=Math.cos(giro),s=Math.sin(giro), mosaico=o['mosaico']===true, encima=o['encima']!==false;
-  const texto=String(o['texto']??'').replace(/[\x00-\x1f\x7f]/g,' ').trim();
-  if(modo==='texto'&&(!texto||texto.length>120)) throw new Error('Escribe una marca de entre 1 y 120 caracteres.');
-  if(modo==='imagen'&&!imagen) throw new Error('Sube la imagen de la marca.');
-  const familia=String(o['fuente']??'sans'), color=String(o['color']??'negro');
-  const fonts:Record<string,string[]>={sans:['Helvetica','Helvetica-Bold'],serif:['Times-Roman','Times-Bold'],mono:['Courier','Courier-Bold']};
-  const colores:Record<string,number[]>={negro:[0,0,0],azul:[26/255,63/255,208/255],rojo:[200/255,30/255,30/255]};
-  if(!fonts[familia]||!colores[color]) throw new Error('La fuente o el color no son válidos.');
-  const tamano=numero('tamano',48,6,96,true), fraccion=numero('ancho',0.4,0.05,1);
-  const font=new m.Font(fonts[familia][o['negrita']===false?0:1]);
-  const ref=modo==='texto'?doc.addFont(font):doc.addImage(imagen!);
+  const modo = o['modo'] === undefined ? 'texto' : o['modo'];
+  if (modo !== 'texto' && modo !== 'imagen') throw new ErrorMotor(400, 'El modo de marca no es válido.');
+  const esTexto = modo === 'texto';
+  const opacidad = numero(o, 'opacidad', 25, 5, 100, true) / 100;
+  const giro = numero(o, 'giro', 45, -180, 180) * Math.PI / 180;
+  const angulo = esTexto ? -giro : giro;
+  const c = Math.cos(angulo), s = Math.sin(angulo);
+  const mosaico = booleano(o, 'mosaico', false), encima = booleano(o, 'encima', true);
+  const texto = String(o['texto'] || '').replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0b-\x1f\x7f]/g, '')
+    .replaceAll('\n', ' ').trim().normalize('NFC');
+  if (esTexto && (!texto || [...texto].length > 120)) throw new ErrorMotor(400, 'Escribe una marca de entre 1 y 120 caracteres.');
+  if (!esTexto && !imagen) throw new ErrorMotor(400, 'Sube la imagen de la marca.');
+  const familia = o['fuente'] === undefined ? 'sans' : o['fuente'];
+  const color = o['color'] === undefined ? 'negro' : o['color'];
+  if (esTexto && (typeof familia !== 'string' || typeof color !== 'string'
+      || !Object.hasOwn(FUENTES, familia) || !Object.hasOwn(COLORES, color))) {
+    throw new ErrorMotor(400, 'La fuente o el color no son válidos.');
+  }
+  const tamano = esTexto ? numero(o, 'tamano', 48, TAMANO_MINIMO, TAMANO_MAXIMO, true) : 0;
+  const fraccion = esTexto ? 0 : numero(o, 'ancho', 0.4, 0.05, 1);
+  const marca = esTexto ? modeloTexto(m, doc, texto, FUENTES[familia as string][booleano(o, 'negrita', true) ? 1 : 0],
+      COLORES[color as string])
+    : { ref: doc.addImage(imagen!), comandos: '/Marca Do\n', ancho: imagen!.getWidth(), alto: imagen!.getHeight(), unidad: 1 };
+
   try {
-    const unidad=[...texto].reduce((sum,v)=>sum+font.advanceGlyph(font.encodeCharacter(v)),0);
-    const hex=[...texto].map(v=>font.encodeCharacter(v).toString(16).padStart(4,'0')).join('');
-    const posiciones=mosaico?Array.from({length:12},(_,k)=>[(k%3+0.5)/3,(Math.floor(k/3)+0.5)/4]):[[0.5,0.5]];
-    for(let n=0;n<doc.countPages();n++) {
-      if(solo!==undefined&&n!==solo-1) continue;
-      const page=doc.loadPage(n),bounds=page.getBounds();page.destroy();
-      const [x0,y0,x1,y1]=bounds,w=x1-x0,h=y1-y0;
-      let contenido='';
-      for(const [px,py] of posiciones) {
-        const cx=x0+px*w,cy=y0+py*h;
-        contenido+=`q /GS gs ${c} ${s} ${-s} ${c} ${cx} ${cy} cm `;
-        if(modo==='texto') {
-          let size=tamano;
-          if(mosaico) size=Math.max(6,Math.min(size,w/3*0.9/(unidad*Math.abs(c)+0.7*Math.abs(s)),h/4*0.9/(unidad*Math.abs(s)+0.7*Math.abs(c))));
-          contenido+=`BT /F ${size} Tf ${colores[color].join(' ')} rg 1 0 0 -1 ${-unidad*size/2} ${size*0.35} Tm <${hex}> Tj ET `;
-        } else {
-          const proporcion=imagen!.getHeight()/imagen!.getWidth();
-          let iw=w*fraccion;
-          if(mosaico) iw=Math.min(iw,w/3*0.9/(Math.abs(c)+proporcion*Math.abs(s)),h/4*0.9/(Math.abs(s)+proporcion*Math.abs(c)));
-          const ih=iw*proporcion;
-          contenido+=`${iw} 0 0 ${-ih} ${-iw/2} ${ih/2} cm /Im Do `;
+    const proporcion = esTexto ? ALTO_TEXTO_EN_CELDA : marca.alto / marca.ancho;
+    const creceX = marca.unidad * Math.abs(c) + proporcion * Math.abs(s);
+    const creceY = marca.unidad * Math.abs(s) + proporcion * Math.abs(c);
+    const posiciones = mosaico ? Array.from({ length: COLUMNAS * FILAS }, (_, k) =>
+      [(k % COLUMNAS + 0.5) / COLUMNAS, (Math.floor(k / COLUMNAS) + 0.5) / FILAS]) : [[0.5, 0.5]];
+    const columnas = mosaico ? COLUMNAS : 1, filas = mosaico ? FILAS : 1;
+    const recursos = { ExtGState: { GS: { Type: 'ExtGState', ca: opacidad, CA: opacidad } },
+      ...(esTexto ? { Font: marca.ref } : { XObject: { Marca: marca.ref } }) };
+    const primera = solo === undefined ? 0 : solo - 1;
+    const ultima = solo === undefined ? doc.countPages() : solo;
+    for (let n = primera; n < ultima; n++) {
+      const pagina = doc.loadPage(n);
+      const [x0, y0, x1, y1] = pagina.getBounds();
+      pagina.destroy();
+      const w = x1 - x0, h = y1 - y0;
+      let medida = esTexto ? tamano : w * fraccion;
+      if (mosaico || esTexto) {
+        medida = Math.min(medida, w * APROVECHAMIENTO / (columnas * creceX), h * APROVECHAMIENTO / (filas * creceY));
+        if (esTexto && medida < TAMANO_MINIMO) {
+          const accion = mosaico ? 'Acorta el texto o desactiva el mosaico.' : 'Acorta el texto.';
+          throw new ErrorMotor(400, `La marca de texto no cabe en la página ${n + 1}. ${accion}`);
         }
-        contenido+='Q\n';
       }
-      estampar(m,doc,n,contenido,{ExtGState:{GS:{Type:'ExtGState',ca:opacidad,CA:opacidad}},...(modo==='texto'?{Font:{F:ref}}:{XObject:{Im:ref}})},encima);
+      const escala = medida / (esTexto ? CUERPO_MODELO : 1);
+      const ancho = esTexto ? marca.ancho * escala : medida;
+      const alto = esTexto ? marca.alto * escala : medida * proporcion;
+      const escalaX = esTexto ? escala : ancho;
+      const escalaY = esTexto ? escala : alto;
+      const transformacion = numerosPdf([escalaX, 0, 0, -escalaY, -ancho / 2, alto / 2]);
+      const contenido = posiciones.map(([px, py]) => {
+        const centro = numerosPdf([c, s, -s, c, x0 + px * w, y0 + py * h]);
+        return `q /GS gs ${centro} cm ${transformacion} cm\n${marca.comandos}Q\n`;
+      }).join('');
+      estampar(m, doc, n, contenido, recursos, encima);
     }
-  } finally {ref.destroy();font.destroy();}
+  } finally { marca.ref.destroy(); }
 }

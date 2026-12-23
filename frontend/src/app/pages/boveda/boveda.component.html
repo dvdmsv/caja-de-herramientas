@@ -13,7 +13,7 @@
 
   <header class="mb-4">
     <h1 class="h3 d-flex align-items-center gap-3">
-      <span class="pastilla pastilla--lg" aria-hidden="true"><i class="bi bi-safe2"></i></span>
+      <span class="pastilla pastilla--lg" aria-hidden="true"><i class="bi bi-safe2" aria-hidden="true"></i></span>
       {{ tituloDeSeccion || 'Bóveda' }}
     </h1>
     @if (!seccion) {
@@ -27,7 +27,7 @@
   @switch (boveda.estado) {
     @case ('no-disponible') {
       <div class="alert alert-info">
-        La bóveda sólo existe en la aplicación de Windows: guarda las cosas cifradas en el propio equipo.
+        Para abrir la bóveda, usa la aplicación instalada o una conexión HTTPS con almacenamiento permitido.
       </div>
     }
 
@@ -44,8 +44,7 @@
             <strong>Si la olvidas, no hay forma de recuperarla.</strong> Sólo se podrá borrar la bóveda y empezar otra.
           </p>
           <p>
-            Al desinstalar la aplicación también se borra, así que haz una copia de seguridad de vez
-            en cuando: te lo ofrece al abrirla.
+            La copia de seguridad permite recuperar la bóveda si borras los datos de la aplicación o cambias de equipo.
           </p>
           <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-primary" (click)="crear()">
@@ -104,7 +103,7 @@
           <div class="opciones mb-5">
             <a class="opcion card text-decoration-none" routerLink="/boveda" fragment="firmas">
               <div class="card-body">
-                <span class="pastilla" aria-hidden="true"><i class="bi bi-pen"></i></span>
+                <span class="pastilla" aria-hidden="true"><i class="bi bi-pen" aria-hidden="true"></i></span>
                 <h2 class="h5 mt-3 mb-1">Firmas</h2>
                 <p class="text-body-secondary mb-3">Certificados y firmas a mano</p>
                 <p class="small text-body-secondary mb-0">{{ recuentoDeFirmas }}</p>
@@ -112,7 +111,7 @@
             </a>
             <a class="opcion card text-decoration-none" routerLink="/boveda" fragment="secretos">
               <div class="card-body">
-                <span class="pastilla" aria-hidden="true"><i class="bi bi-key"></i></span>
+                <span class="pastilla" aria-hidden="true"><i class="bi bi-key" aria-hidden="true"></i></span>
                 <h2 class="h5 mt-3 mb-1">Secretos</h2>
                 <p class="text-body-secondary mb-3">Contraseñas, claves y notas</p>
                 <p class="small text-body-secondary mb-0">{{ recuentoDeSecretos }}</p>

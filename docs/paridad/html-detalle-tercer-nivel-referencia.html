@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Inventario con detalle de tercer nivel</title>
+  <style>
+    body { margin: 0; font: 10pt/14pt sans-serif; }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+    th, td { padding: 5pt 8pt; border: 1pt solid #456; text-align: left; vertical-align: top; }
+    caption { caption-side: top; text-align: left; margin: 0; padding: 0; color: #295e86; }
+    .pagina-nueva { break-before: page; }
+    .detalle caption { caption-side: bottom; }
+    .resumen > thead th { background: #dce5eb; }
+    .resumen > tfoot td { background: #ecd3a0; }
+  </style>
+</head>
+<body>
+  <table class="resumen">
+    <thead><tr><th>Cabecera general</th><th><a href="https://ejemplo.es/inventario">Importe general</a></th></tr></thead>
+    <tfoot><tr><td colspan="2">Subtotal general</td></tr></tfoot>
+    <tbody>
+      <tr><td>Entrada previa</td><td><a href="#mov-56">Ir al movimiento 56</a></td></tr>
+      <tr>
+        <td><a href="https://ejemplo.es/grupo">Grupo del inventario</a></td>
+        <td>
+          <table class="intermedia">
+            <caption>Título intermedio</caption>
+            <thead><tr><th><a href="https://ejemplo.es/intermedia">Cabecera intermedia</a></th></tr></thead>
+            <tfoot><tr><td>Subtotal intermedio</td></tr></tfoot>
+            <tbody>
+              <tr><td>Antes del detalle</td></tr>
+              <tr><td>
+                <table class="detalle">
+                  <caption>Título del detalle</caption>
+                  <thead><tr><th><a href="https://ejemplo.es/detalle">Registros</a></th><th>Importe</th></tr></thead>
+                  <tfoot><tr><td colspan="2">Subtotal del detalle</td></tr></tfoot>
+                  <tbody>
+                  <tr><td>Registro 01</td><td>2</td></tr>
+                  <tr><td>Registro 02</td><td>4</td></tr>
+                  <tr><td>Registro 03</td><td>6</td></tr>
+                  <tr><td>Registro 04</td><td>8</td></tr>
+                  <tr><td>Registro 05</td><td>10</td></tr>
+                  <tr><td>Registro 06</td><td>12</td></tr>
+                  <tr><td>Registro 07</td><td>14</td></tr>
+                  <tr><td>Registro 08</td><td>16</td></tr>
+                  <tr><td>Registro 09</td><td>18</td></tr>
+                  <tr><td>Registro 10</td><td>20</td></tr>
+                  <tr><td>Registro 11</td><td>22</td></tr>
+                  <tr class="pagina-nueva"><td>Registro 12</td><td>24</td></tr>
+                  <tr><td>Registro 13</td><td>26</td></tr>
+                  <tr><td>Registro 14</td><td>28</td></tr>
+                  <tr><td>Registro 15</td><td>30</td></tr>
+                  <tr><td>Registro 16</td><td>32</td></tr>
+                  <tr><td>Registro 17</td><td>34</td></tr>
+                  <tr><td>Registro 18</td><td>36</td></tr>
+                  <tr><td>Registro 19</td><td>38</td></tr>
+                  <tr><td>Registro 20</td><td>40</td></tr>
+                  <tr><td>Registro 21</td><td>42</td></tr>
+                  <tr><td>Registro 22</td><td>44</td></tr>
+                  <tr><td>Registro 23</td><td>46</td></tr>
+                  <tr><td>Registro 24</td><td>48</td></tr>
+                  <tr><td>Registro 25</td><td>50</td></tr>
+                  <tr><td>Registro 26</td><td>52</td></tr>
+                  <tr><td>Registro 27</td><td>54</td></tr>
+                  <tr><td>Registro 28</td><td>56</td></tr>
+                  <tr><td>Registro 29</td><td>58</td></tr>
+                  <tr><td>Registro 30</td><td>60</td></tr>
+                  <tr><td>Registro 31</td><td>62</td></tr>
+                  <tr><td>Registro 32</td><td>64</td></tr>
+                  <tr><td>Registro 33</td><td>66</td></tr>
+                  <tr><td>Registro 34</td><td>68</td></tr>
+                  <tr><td>Registro 35</td><td>70</td></tr>
+                  <tr><td>Registro 36</td><td>72</td></tr>
+                  <tr><td>Registro 37</td><td>74</td></tr>
+                  <tr><td>Registro 38</td><td>76</td></tr>
+                  <tr><td>Registro 39</td><td>78</td></tr>
+                  <tr><td>Registro 40</td><td>80</td></tr>
+                  <tr><td>Registro 41</td><td>82</td></tr>
+                  <tr><td>Registro 42</td><td>84</td></tr>
+                  <tr><td>Registro 43</td><td>86</td></tr>
+                  <tr><td>Registro 44</td><td>88</td></tr>
+                  <tr><td>Registro 45</td><td>90</td></tr>
+                  <tr><td>Registro 46</td><td>92</td></tr>
+                  <tr><td>Registro 47</td><td>94</td></tr>
+                  <tr><td>Registro 48</td><td>96</td></tr>
+                  <tr><td>Registro 49</td><td>98</td></tr>
+                  <tr><td>Registro 50</td><td>100</td></tr>
+                  <tr><td>Registro 51</td><td>102</td></tr>
+                  <tr><td>Registro 52</td><td>104</td></tr>
+                  <tr><td>Registro 53</td><td>106</td></tr>
+                  <tr><td>Registro 54</td><td>108</td></tr>
+                  <tr><td>Registro 55</td><td>110</td></tr>
+                  <tr id="mov-56"><td>Registro 56</td><td>112</td></tr>
+                  <tr><td>Registro 57</td><td>114</td></tr>
+                  <tr><td>Registro 58</td><td>116</td></tr>
+                  <tr><td>Registro 59</td><td>118</td></tr>
+                  <tr><td>Registro 60</td><td>120</td></tr>
+                  </tbody>
+                </table>
+              </td></tr>
+              <tr><td>Después del detalle</td></tr>
+            </tbody>
+          </table>
+        </td>
+      </tr>
+      <tr><td>Entrada posterior</td><td>Cierre del inventario</td></tr>
+    </tbody>
+  </table>
+</body>
+</html>

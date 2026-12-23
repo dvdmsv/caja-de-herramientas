@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dos notas al mismo margen</title>
+<style>
+  body { margin: 0; font: 10pt/14pt sans-serif }
+  section + section { break-before: page }
+  p, aside { margin: 0 }
+  aside { float: left; height: 27pt; margin-right: 10pt; background: #e4f0fa }
+  .exterior { width: 70pt }
+  .interior { width: 100pt; margin-right: 12pt; background: #f5e9d8 }
+  .larga { height: 55pt }
+  .derecha { text-align: right }
+  .derecha aside { float: right; margin-right: 0; margin-left: 10pt }
+  .derecha .interior { margin-left: 12pt }
+</style>
+</head>
+<body>
+<section>
+  <aside class="exterior larga"><a href="https://ejemplo.es/exterior">Nota exterior</a></aside>
+  <aside class="interior"><a href="https://ejemplo.es/interior">Nota interior</a></aside>
+  <p>Movimiento 1</p><p>Movimiento 2</p><p>Movimiento 3</p>
+  <p>Movimiento 4</p><p>Movimiento 5</p><p>Movimiento 6</p>
+</section>
+<section>
+  <aside class="exterior"><a href="https://ejemplo.es/exterior">Nota exterior</a></aside>
+  <aside class="interior larga"><a href="https://ejemplo.es/interior">Nota interior</a></aside>
+  <p>Movimiento 1</p><p>Movimiento 2</p><p>Movimiento 3</p>
+  <p>Movimiento 4</p><p>Movimiento 5</p><p>Movimiento 6</p>
+</section>
+<section class="derecha">
+  <aside class="exterior larga"><a href="https://ejemplo.es/exterior">Nota exterior</a></aside>
+  <aside class="interior"><a href="https://ejemplo.es/interior">Nota interior</a></aside>
+  <p>Movimiento 1</p><p>Movimiento 2</p><p>Movimiento 3</p>
+  <p>Movimiento 4</p><p>Movimiento 5</p><p>Movimiento 6</p>
+</section>
+<section class="derecha">
+  <aside class="exterior"><a href="https://ejemplo.es/exterior">Nota exterior</a></aside>
+  <aside class="interior larga"><a href="https://ejemplo.es/interior">Nota interior</a></aside>
+  <p>Movimiento 1</p><p>Movimiento 2</p><p>Movimiento 3</p>
+  <p>Movimiento 4</p><p>Movimiento 5</p><p>Movimiento 6</p>
+</section>
+</body>
+</html>

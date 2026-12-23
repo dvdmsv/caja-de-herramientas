@@ -196,7 +196,7 @@ DONDE = 'este equipo' if ESCRITORIO_TOKEN else 'este servidor'
 UPLOAD_ROOT = os.environ.get('UPLOAD_ROOT', 'uploads')
 
 # Tamaño máximo de una petición completa (suma de todos los archivos).
-# Ojo: nginx tiene su propio `client_max_body_size` y manda el más bajo de los dos.
+# El nginx incluido en Compose lee la misma variable para su límite de petición.
 MAX_CONTENT_LENGTH = entorno_entero('MAX_CONTENT_LENGTH_MB', 200) * 1024 * 1024
 
 # Tiempo que sobreviven los archivos de una sesión sin actividad.

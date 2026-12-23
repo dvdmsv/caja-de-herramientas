@@ -36,7 +36,7 @@
   <div class="con-estrella h-100">
     <a class="tarjeta card h-100 text-decoration-none" [routerLink]="rutaDe(h)">
       <div class="card-body tarjeta__cuerpo">
-        <span class="pastilla pastilla--{{ clave }}" aria-hidden="true"><i class="bi {{ h.icono }}"></i></span>
+        <span class="pastilla pastilla--{{ clave }}" aria-hidden="true"><i class="bi {{ h.icono }}" aria-hidden="true"></i></span>
         <div>
           <h3 class="h6 mb-1">{{ h.nombre }}</h3>
           <p class="small text-body-secondary mb-0">{{ h.descripcion }}</p>
@@ -68,7 +68,7 @@
           @for (h of destinos; track h.slug) {
             <div class="col-12 col-sm-6 col-lg-4">
               <button type="button" class="destino" (click)="usarCon(h)">
-                <span class="pastilla pastilla--sm pastilla--{{ claveDe(h) }}" aria-hidden="true"><i class="bi {{ h.icono }}"></i></span>
+                <span class="pastilla pastilla--sm pastilla--{{ claveDe(h) }}" aria-hidden="true"><i class="bi {{ h.icono }}" aria-hidden="true"></i></span>
                 {{ h.nombre }}
               </button>
             </div>
@@ -147,7 +147,7 @@
               <!-- Aún no disponible: misma tarjeta, atenuada y sin enlace -->
               <div class="tarjeta card h-100 tarjeta--pendiente">
                 <div class="card-body tarjeta__cuerpo">
-                  <span class="pastilla" aria-hidden="true"><i class="bi {{ herramienta.icono }}"></i></span>
+                  <span class="pastilla" aria-hidden="true"><i class="bi {{ herramienta.icono }}" aria-hidden="true"></i></span>
                   <div>
                     <h3 class="h6 mb-1">
                       {{ herramienta.nombre }}
@@ -168,7 +168,7 @@
 @if (arrastrando) {
   <div class="capa-soltar" aria-hidden="true">
     <div class="capa-soltar__caja">
-      <i class="bi bi-cloud-arrow-up"></i>
+      <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
       <p class="mb-0">Suelta tu archivo y te digo qué puedes hacer con él</p>
     </div>
   </div>

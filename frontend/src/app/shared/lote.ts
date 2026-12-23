@@ -30,6 +30,27 @@ export const REINTENTOS_POR_ESPERA = 3;
 /** Cuánto se espera antes de cada reintento. */
 export const ESPERA_ENTRE_REINTENTOS_MS = 5000;
 
+/** Espera también una entrada iniciada por una pestaña que ya se cerró. */
+export async function conEsperaDeLote<T>(intento: () => Promise<T>, cancelando: () => boolean,
+  esperandoServidor?: () => void): Promise<T> {
+  const limite = Date.now() + 300_000;
+  let reintentos = 0;
+  for (;;) {
+    try { return await intento(); }
+    catch (error) {
+      const codigo = (error as { status?: number })?.status;
+      if (cancelando()) throw error;
+      if (codigo === 423 && Date.now() < limite) {
+        esperandoServidor?.();
+      } else if ((codigo !== 429 && codigo !== 503) || reintentos++ >= REINTENTOS_POR_ESPERA) {
+        throw error;
+      }
+      await new Promise(resolve => setTimeout(resolve, ESPERA_ENTRE_REINTENTOS_MS));
+      if (cancelando()) throw error;
+    }
+  }
+}
+
 /** Lo ahorrado en todo el lote: la suma de antes y de después de cada archivo. */
 export function sumarResumen(
   acumulado: ResumenTamano | null, nuevo: ResumenTamano | null | undefined,

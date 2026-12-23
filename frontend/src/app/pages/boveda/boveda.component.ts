@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { BovedaService, CIERRE_TRAS_MS } from '../../core/boveda.service';
+import { COPIA_MAXIMA } from '../../core/boveda/almacen-local';
 import { leerBovedaCifrada } from '../../core/boveda/cifrado';
 import {
   abrirConDialogo, cambiarContrasenaConDialogo, crearConDialogo, restaurarConDialogo,
@@ -13,9 +14,6 @@ import { SecretosBovedaComponent } from './secretos-boveda.component';
 
 type Seccion = 'firmas' | 'secretos';
 
-/** Lo mismo que admite `boveda_disco::TOPE`: lo que no cabe allí no merece leerse. */
-const COPIA_MAXIMA = 32 * 1024 * 1024;
-
 const TITULOS: Record<Seccion, string> = { firmas: 'Firmas', secretos: 'Secretos' };
 
 /** «1 secreto», «2 secretos». */
@@ -24,9 +22,7 @@ function recuento(cuantos: number, uno: string, varios: string): string {
 }
 
 /**
- * La bóveda de la aplicación de Windows: el marco. Crearla, abrirla y, abierta, dos
- * opciones: «Firmas» y «Secretos». Sólo se enlaza en la aplicación; en la web la
- * ruta existe, pero dice que aquí no está.
+ * La bóveda: crearla, abrirla y consultar las secciones «Firmas» y «Secretos».
  *
  * La sección va en el fragmento (`/boveda#secretos`), como en Ajustes: si se cierra
  * sola, al reabrirla se sigue donde se estaba. Lo de dentro sólo existe mientras
@@ -56,7 +52,7 @@ export class BovedaComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    void this.boveda.comprobar();
+    void this.boveda.comprobar().catch(() => avisoError('No se ha podido leer la bóveda.'));
   }
 
   get tituloDeSeccion(): string | null {

@@ -63,14 +63,14 @@ export async function ejecutar(pagina, maximoSeg = 300) {
 }
 
 export const idsActuales = pagina => pagina.evaluate(async () => {
-  const db = await new Promise(ok => { const r = indexedDB.open('caja-android', 1); r.onsuccess = () => ok(r.result); });
+  const db = await new Promise(ok => { const r = indexedDB.open('caja-android'); r.onsuccess = () => ok(r.result); });
   return new Promise(ok => { const r = db.transaction('archivos').objectStore('archivos').getAllKeys(); r.onsuccess = () => ok(r.result); });
 });
 
 /** Copia a SALIDAS/<carpeta> los archivos generados que no estaban en `vistos`. */
 export async function extraer(pagina, carpeta, vistos) {
   const datos = await pagina.evaluate(async vistos => {
-    const db = await new Promise(ok => { const r = indexedDB.open('caja-android', 1); r.onsuccess = () => ok(r.result); });
+    const db = await new Promise(ok => { const r = indexedDB.open('caja-android'); r.onsuccess = () => ok(r.result); });
     const todos = await new Promise(ok => { const r = db.transaction('archivos').objectStore('archivos').getAll(); r.onsuccess = () => ok(r.result); });
     return Promise.all(todos.filter(a => a.generated && !vistos.includes(a.id)).map(async a => {
       const b = new Uint8Array(await a.blob.arrayBuffer()); let s = '';

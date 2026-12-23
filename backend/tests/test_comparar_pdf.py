@@ -3,6 +3,8 @@
 Se lee el texto del informe con PyMuPDF, que es la única forma honrada de
 comprobar que lo que cuenta es lo que ha pasado.
 """
+from pathlib import Path
+
 import fitz
 import pytest
 
@@ -84,6 +86,30 @@ def test_una_pagina_de_menos_sale_como_quitada(cliente, tmp_path):
     assert 'quitada' in informe(respuesta)
 
 
+@pytest.mark.parametrize('tono,insertada,cambiadas', [(None, 2, 0), (.7, 1, 0), (.5, 1, 1)])
+def test_una_insercion_entre_paginas_sin_texto_no_desplaza_las_repetidas(cliente, tmp_path, tono, insertada, cambiadas):
+    azul, rojo, verde = (0, 0, .8), (1, 0, 0), (0, 1, 0)
+    primeras = [rojo, (0, 0, tono)] if tono is not None else [azul, rojo]
+    rutas = []
+    for nombre, colores in [('antes.pdf', [azul, verde, azul, None]),
+                            ('despues.pdf', [*primeras, verde, azul, None])]:
+        ruta = tmp_path / nombre
+        with fitz.open() as pdf:
+            for color in colores:
+                pagina = pdf.new_page(width=240, height=160)
+                if color:
+                    pagina.draw_rect((25, 30, 180, 125), fill=color, color=color)
+            pdf.save(ruta)
+        rutas.append(str(ruta))
+
+    respuesta = comparar(cliente, *rutas, imagenes=False)
+    assert f'Página {insertada} · añadida' in informe(respuesta)
+    assert respuesta.get_json()['comparacion'] == {
+        'identicos': False, 'iguales': 4 - cambiadas, 'cambiadas': cambiadas,
+        'anadidas': 1, 'quitadas': 0, 'diferencias': 0,
+    }
+
+
 def test_dos_documentos_identicos_lo_dicen_y_no_enseñan_paginas(cliente, tmp_path):
     antes = documento(tmp_path / 'antes.pdf', ['Uno', 'Dos'])
     despues = documento(tmp_path / 'despues.pdf', ['Uno', 'Dos'])
@@ -112,6 +138,85 @@ def test_un_cambio_que_no_toca_ninguna_letra_se_ve_igual(cliente, tmp_path):
     assert cuentas['cambiadas'] == 1, 'el texto es el mismo, pero la página no'
     assert cuentas['diferencias'] == 0
     assert 'Lo que cambia se ve, pero no se lee' in informe(respuesta)
+
+
+def test_comparacion_distingue_las_cuatro_clases_de_cambios_del_corpus(cliente):
+    muestras = Path(__file__).resolve().parents[2] / 'docs/paridad'
+    respuesta = comparar(cliente, str(muestras / 'comparar-antes.pdf'), str(muestras / 'comparar-despues.pdf'), imagenes=False)
+    texto = informe(respuesta)
+    assert respuesta.json['comparacion'] == {
+        'identicos': False, 'iguales': 1, 'cambiadas': 4, 'anadidas': 1, 'quitadas': 0, 'diferencias': 2,
+    }
+    assert 'Añadido: Apéndice añadido al informe.' in texto
+    assert 'Cambiado: Se revisa el borrador final. → Se aprueba el borrador final.' in texto
+    assert 'Página 4 · añadida' in texto and 'Página 5 · cambiada' in texto
+    assert 'El plazo de entrega' not in texto
+
+
+def test_empareja_un_escaneo_reencuadrado_junto_a_una_insercion(cliente):
+    from storage import storage
+
+    muestras = Path(__file__).resolve().parents[2] / 'docs/paridad'
+    antes = str(muestras / 'comparar-encuadre-antes.pdf')
+    despues = str(muestras / 'comparar-encuadre-despues.pdf')
+    respuesta = comparar(cliente, antes, despues)
+    texto = informe(respuesta)
+    assert 'Página 1 · añadida' in texto and 'Página 2 · cambiada' in texto
+    assert respuesta.json['comparacion'] == {
+        'identicos': False, 'iguales': 1, 'cambiadas': 1, 'anadidas': 1, 'quitadas': 0, 'diferencias': 0,
+    }
+    [archivo] = respuesta.json['files']
+    with fitz.open(storage.path_of(SESION, archivo['id'])) as pdf:
+        assert pdf.page_count == 3
+        assert 'Esta página no estaba en el documento de antes.' in pdf[1].get_text()
+        assert 'respecto a la página 1 del documento de antes.' in ' '.join(pdf[2].get_text().split())
+        assert len(pdf[1].get_image_info()) == len(pdf[2].get_image_info()) == 1
+
+    inversa = comparar(cliente, despues, antes, imagenes=False)
+    texto = informe(inversa)
+    assert 'Página 1 · quitada' in texto and 'Página 1 · cambiada' in texto
+    assert inversa.json['comparacion'] == {
+        'identicos': False, 'iguales': 1, 'cambiadas': 1, 'anadidas': 0, 'quitadas': 1, 'diferencias': 0,
+    }
+
+
+def test_una_cabecera_igual_no_confunde_el_orden_de_los_escaneos(cliente):
+    muestras = Path(__file__).resolve().parents[2] / 'docs/paridad'
+    antes, despues = (str(muestras / f'comparar-cabecera-{variante}.pdf') for variante in ('antes', 'despues'))
+
+    directa = comparar(cliente, antes, despues, imagenes=False)
+    texto = informe(directa)
+    assert 'Página 1 · añadida' in texto and 'Página 2 · cambiada' in texto
+    cuentas = directa.json['comparacion']
+    assert (cuentas['iguales'], cuentas['cambiadas'], cuentas['anadidas'], cuentas['quitadas']) == (2, 1, 1, 0)
+
+    inversa = comparar(cliente, despues, antes, imagenes=False)
+    texto = informe(inversa)
+    assert 'Página 1 · quitada' in texto and 'Página 1 · cambiada' in texto
+    cuentas = inversa.json['comparacion']
+    assert (cuentas['iguales'], cuentas['cambiadas'], cuentas['anadidas'], cuentas['quitadas']) == (2, 1, 0, 1)
+
+
+def test_comparacion_de_40_mp_con_un_cambio_fino_entre_franjas(cliente, tmp_path):
+    puntos = 72 / 110
+
+    def cartel(nombre, alto, trazo=False):
+        ruta = tmp_path / nombre
+        with fitz.open() as pdf:
+            pagina = pdf.new_page(width=8000 * puntos, height=alto * puntos)
+            if trazo:
+                pagina.draw_rect(fitz.Rect(1000 * puntos, 124 * puntos, 1050 * puntos, 127 * puntos),
+                                 fill=(0, 0, 0), width=0)
+            pdf.save(ruta)
+        return str(ruta)
+
+    antes = cartel('antes.pdf', 5000)
+    respuesta = comparar(cliente, antes, cartel('despues.pdf', 5000, trazo=True))
+    assert 'Página 1 · cambiada' in informe(respuesta)
+    assert respuesta.json['comparacion'] == {
+        'identicos': False, 'iguales': 0, 'cambiadas': 1, 'anadidas': 0, 'quitadas': 0, 'diferencias': 0,
+    }
+    assert comparar(cliente, antes, cartel('excede.pdf', 5001), imagenes=False).status_code == 413
 
 
 def test_hacen_falta_dos_documentos(cliente, tmp_path):

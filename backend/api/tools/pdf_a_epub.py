@@ -25,10 +25,6 @@ bp = Blueprint('pdf_a_epub', __name__, url_prefix='/api/tools')
 
 PLAZO_EN_PROCESO = config.entorno_entero('MARKDOWN_TIMEOUT_SECONDS', 120)
 
-# Hasta dónde se mira si tiene texto al inspeccionar: con las primeras páginas
-# basta para saber si es un escaneado, y así no se lee un libro entero para eso.
-PAGINAS_A_MIRAR = 20
-
 MAXIMO_METADATO = 300
 
 # La portada: la primera página a este ancho, que es lo que suelen pedir las
@@ -48,8 +44,7 @@ def inspeccionar():
     record, ruta = _pdf(session_id, file_ids[0])
     with _abrir(ruta, record.name) as documento:
         metadatos = documento.metadata or {}
-        con_texto = any(pagina.get_text('text').strip()
-                        for pagina in documento.pages(0, min(documento.page_count, PAGINAS_A_MIRAR)))
+        con_texto = any(pagina.get_text('text').strip() for pagina in documento)
         return jsonify({
             'titulo': (metadatos.get('title') or '').strip() or _titulo_del_nombre(record.name),
             'autor': (metadatos.get('author') or '').strip(),
@@ -75,7 +70,7 @@ def pdf_a_epub():
 
     imagenes: dict[str, bytes] = {}
     with progreso.estimando('Leyendo la estructura del PDF', 10):
-        texto = pdf_estructura.pdf_a_markdown(ruta, imagenes=imagenes)
+        texto = pdf_estructura.pdf_a_markdown(ruta, imagenes=imagenes, conservar_enlaces=True)
     if not texto.strip():
         raise ApiError(ESCANEADO, 422)
 

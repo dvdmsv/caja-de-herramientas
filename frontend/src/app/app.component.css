@@ -1,5 +1,35 @@
+.vista-completa {
+  display: contents;
+}
+
 .navbar {
   backdrop-filter: blur(6px);
+}
+
+/*
+ * Con la letra del navegador ampliada. Bootstrap no deja partir la barra a lo
+ * ancho, y al doble se salía 500 px y arrastraba a toda la página. La consulta
+ * va en `em` a propósito: cuenta con la letra elegida, así que a tamaño normal
+ * son los 992 px a los que ya se partía y no cambia nada.
+ */
+@media (max-width: 61.99em) {
+  .navbar > .container,
+  .barra-iconos {
+    flex-wrap: wrap;
+  }
+}
+
+/*
+ * Muy poca altura para la letra que hay (25em son 400 px a tamaño normal): una
+ * ventana ampliada al 400 % (320 × 256), un móvil apaisado, el teclado abierto
+ * o la letra al doble. Entre esta barra y la de acción quedaba a la vista un
+ * tercio de la pantalla, así que ninguna se queda fija (tool-controls hace lo
+ * mismo). `relative` y no `static`: el panel de uso se cuelga de ella.
+ */
+@media (max-height: 24.99em) {
+  .navbar {
+    position: relative;
+  }
 }
 
 /* La marca: un punto por categoría, con sus colores. */
@@ -115,6 +145,33 @@
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+
+/*
+ * Con la bóveda, Ajustes y Trabajos, hasta los 480 px no cabe el nombre ni en
+ * dos renglones, y la barra volvía a ir en dos líneas en todos los móviles. Se
+ * queda en los tres puntos, como en la aplicación de Windows, y a 320 px caben
+ * los cinco iconos si van juntos.
+ */
+@media (max-width: 479.98px) {
+  .marca__texto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .barra-iconos {
+    gap: 0 !important;
+  }
+}
+
+/* A 320 px faltaban 3 px para los cinco iconos y el menú. */
+@media (max-width: 359.98px) {
+  .navbar > .container {
+    padding-inline: 0.5rem;
   }
 }
 

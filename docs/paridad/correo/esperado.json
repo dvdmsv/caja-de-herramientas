@@ -1,0 +1,950 @@
+{
+ "adjuntos.msg": {
+  "texto": [
+   "# Adjuntos",
+   "",
+   "- **De:** Ana",
+   "- **Fecha:** 21/12/2026 08:17 (+0000)",
+   "",
+   "---",
+   "",
+   "Van tres",
+   "",
+   "## Adjuntos",
+   "",
+   "- Informe técnico 17.pdf (6 B)",
+   "- corto.bin (3 B)",
+   "- adjunto-3.png (4 B)",
+   "- informe TÉCNICO 17-2.pdf (6 B)"
+  ],
+  "adjuntos": [
+   [
+    "Informe técnico 17.pdf",
+    "application/pdf",
+    "21af8e71c8703196df7fe1ff901869a88fe64c07bbaa83d838efb45a52b4f303"
+   ],
+   [
+    "corto.bin",
+    "application/octet-stream",
+    "c1299854f2b209632ab22aeb848c24c2b02da4b37ecf93a830ee9c7f6f809924"
+   ],
+   [
+    "adjunto-3.png",
+    "image/png",
+    "3d5f1d095f03cbeab065f280e5c42801aa0122b683af43b458dfa65fa438b5e8"
+   ],
+   [
+    "informe TÉCNICO 17-2.pdf",
+    "application/pdf",
+    "0b701c8a16939e2de83ebd55cb55edda407e2dac6fae7c0c627f822effef004f"
+   ]
+  ]
+ },
+ "ansi-1251.msg": {
+  "texto": [
+   "# Привет 17",
+   "",
+   "- **De:** Иван",
+   "- **Fecha:** 21/12/2026 08:17 (+0000)",
+   "",
+   "---",
+   "",
+   "Текст письма"
+  ],
+  "adjuntos": []
+ },
+ "ansi-1252.msg": {
+  "texto": [
+   "# Año “nuevo” 26",
+   "",
+   "- **De:** José \\<jose@ejemplo.es\\>",
+   "- **Para:** Muñoz",
+   "- **Fecha:** 21/12/2026 08:17 (+0000)",
+   "",
+   "---",
+   "",
+   "Cuesta 39 €",
+   "",
+   "## Adjuntos",
+   "",
+   "- Peña.txt (4 B)"
+  ],
+  "adjuntos": [
+   [
+    "Peña.txt",
+    "text/plain",
+    "b221d9dbb083a7f33428d7c2a3c3198ae925614d70210e28716ccaa7cd4ddb79"
+   ]
+  ]
+ },
+ "ansi-internet-1251.msg": {
+  "texto": [
+   "# Привет 17",
+   "",
+   "- **De:** Иван",
+   "- **Fecha:** 21/12/2026 08:17 (+0000)",
+   "",
+   "---",
+   "",
+   "Текст письма"
+  ],
+  "adjuntos": []
+ },
+ "asunto-partido.eml": {
+  "texto": [
+   "# Revisión 17",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Texto"
+  ],
+  "adjuntos": []
+ },
+ "aviso.eml": {
+  "texto": [
+   "# No entregado",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "No se ha podido entregar.",
+   "",
+   "## Adjuntos",
+   "",
+   "- adjunto-1.txt (87 B)",
+   "- Original del día 26.eml (147 B)"
+  ],
+  "adjuntos": [
+   [
+    "adjunto-1.txt",
+    "message/delivery-status",
+    "0726c615796879931a774d69fd94f04706d2ec8547bc636bf0f5c10e94c06ceb"
+   ],
+   [
+    "Original del día 26.eml",
+    "message/rfc822",
+    "b82a71d9b13124d4db487cba77df8db978510faf385cff28bc14a3d11c1f2de7"
+   ]
+  ]
+ },
+ "bom.eml": {
+  "texto": [
+   "# Con BOM",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Texto 17"
+  ],
+  "adjuntos": []
+ },
+ "cabecera-larga.eml": {
+  "texto": [
+   "# Un asunto con \\*asteriscos\\* y \\<etiquetas\\> \\[17\\]",
+   "",
+   "- **De:** ana@ejemplo.es",
+   "- **Para:** Persona 0 \\<p0@ejemplo.es\\>, Persona 1 \\<p1@ejemplo.es\\>, Persona 2 \\<p2@ejemplo.es\\>, Persona 3 \\<p3@ejemplo.es\\>, Persona 4 \\<p4@ejemplo.es\\>, Persona 5 \\<p5@ejemplo.es\\>, Persona 6 \\<p6@ejemplo.es\\>, Persona 7 \\<p7@ejemplo.es\\>, Persona 8 \\<p8@ejemplo.es\\>, Persona 9 \\<p9@ejemplo.es\\>, Persona 10 \\<p10@ejemplo.es\\>, Persona 11 \\<p11@ejemplo.es\\>",
+   "- **Fecha:** 21/12/2026 23:59 (-0530)",
+   "",
+   "---",
+   "",
+   "Texto"
+  ],
+  "adjuntos": []
+ },
+ "cabeceras-latin1.eml": {
+  "texto": [
+   "# Revisión del muelle",
+   "",
+   "- **De:** José Núñez \\<jose@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Cuerpo con eñes 39."
+  ],
+  "adjuntos": []
+ },
+ "cabeceras-utf8.eml": {
+  "texto": [
+   "# Revisión del muelle",
+   "",
+   "- **De:** José Núñez \\<jose@ejemplo.es\\>",
+   "- **Para:** \"Ñandú S.A.\" \\<n@ejemplo.es\\>",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Cuerpo con eñes 39."
+  ],
+  "adjuntos": []
+ },
+ "calendario.eml": {
+  "texto": [
+   "# Cita",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Reunión a las 9.",
+   "",
+   "## Adjuntos",
+   "",
+   "- adjunto-1.ics (30 B)"
+  ],
+  "adjuntos": [
+   [
+    "adjunto-1.ics",
+    "text/calendar",
+    "be46d5a463390b4537813cac084ae608c121650f383bc72707d32a37241905d1"
+   ]
+  ]
+ },
+ "charset-raro.eml": {
+  "texto": [
+   "# Raro",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Señal 26"
+  ],
+  "adjuntos": []
+ },
+ "crlf.eml": {
+  "texto": [
+   "# Con imagen",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Versión **rica** con plano",
+   "",
+   "- Punto 17",
+   "",
+   "## Adjuntos",
+   "",
+   "- plano.png (18 B)",
+   "- Informe técnico 26.pdf (18 B)"
+  ],
+  "adjuntos": [
+   [
+    "plano.png",
+    "image/png",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ],
+   [
+    "Informe técnico 26.pdf",
+    "application/pdf",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ]
+  ]
+ },
+ "direcciones.eml": {
+  "texto": [
+   "# Varios",
+   "",
+   "- **De:** ana@ejemplo.es",
+   "- **Para:** \"Gómez, Luis\" \\<luis@ejemplo.es\\>, Marta Gil \\<marta@ejemplo.es\\>, pepe@ejemplo.es",
+   "- **CC:** Equipo de guardia: uno@ejemplo.es, Dos \\<dos@ejemplo.es\\>;",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Texto"
+  ],
+  "adjuntos": []
+ },
+ "dos-textos.eml": {
+  "texto": [
+   "# Lista",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Mensaje principal 17.",
+   "Pie de la lista de correo 26."
+  ],
+  "adjuntos": []
+ },
+ "entrega.msg": {
+  "texto": [
+   "# Fecha de entrega",
+   "",
+   "- **De:** Ana",
+   "- **Fecha:** 01/07/2026 22:30 (+0000)",
+   "",
+   "---",
+   "",
+   "x"
+  ],
+  "adjuntos": []
+ },
+ "firmado.eml": {
+  "texto": [
+   "# Firmado",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Texto firmado 17",
+   "",
+   "## Adjuntos",
+   "",
+   "- smime.p7s (18 B)"
+  ],
+  "adjuntos": [
+   [
+    "smime.p7s",
+    "application/pkcs7-signature",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ]
+  ]
+ },
+ "flowed.eml": {
+  "texto": [
+   "# Corrido",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Este párrafo se parte en dos renglones y sigue en un tercero.",
+   "",
+   "> Cita de dos renglones.",
+   "Fin 39."
+  ],
+  "adjuntos": []
+ },
+ "html-ansi.msg": {
+  "texto": [
+   "# HTML ansi",
+   "",
+   "- **De:** Ana",
+   "- **Fecha:** 21/12/2026 08:17 (+0000)",
+   "",
+   "---",
+   "",
+   "Señal *cursiva* 26 €"
+  ],
+  "adjuntos": []
+ },
+ "html-binario.msg": {
+  "texto": [
+   "# Con HTML",
+   "",
+   "- **De:** Ana",
+   "- **Fecha:** 21/12/2026 08:17 (+0000)",
+   "",
+   "---",
+   "",
+   "Señal **cañón** 26",
+   "",
+   "1. Uno",
+   "2. Dos"
+  ],
+  "adjuntos": []
+ },
+ "html-cirilico.msg": {
+  "texto": [
+   "# KOI8",
+   "",
+   "- **De:** Ana",
+   "- **Fecha:** 21/12/2026 08:17 (+0000)",
+   "",
+   "---",
+   "",
+   "Текст"
+  ],
+  "adjuntos": []
+ },
+ "html-latin-meta.eml": {
+  "texto": [
+   "# Meta",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Señal cañón 17"
+  ],
+  "adjuntos": []
+ },
+ "html-sin-charset.eml": {
+  "texto": [
+   "# Sin juego",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "## Título ágil",
+   "",
+   "Señal 17"
+  ],
+  "adjuntos": []
+ },
+ "html-solo-imagen.eml": {
+  "texto": [
+   "# Imagen",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "![Imagen](https://ejemplo.es/a.png)"
+  ],
+  "adjuntos": []
+ },
+ "html-texto.msg": {
+  "texto": [
+   "# HTML en texto",
+   "",
+   "- **De:** Ana",
+   "- **Fecha:** 21/12/2026 08:17 (+0000)",
+   "",
+   "---",
+   "",
+   "Señal *cursiva* 26"
+  ],
+  "adjuntos": []
+ },
+ "html-y-pie.eml": {
+  "texto": [
+   "# Lista rica",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Mensaje *principal* 17.",
+   "",
+   "Segunda parte tras la foto 26.",
+   "",
+   "## Adjuntos",
+   "",
+   "- foto.png (18 B)"
+  ],
+  "adjuntos": [
+   [
+    "foto.png",
+    "image/png",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ]
+  ]
+ },
+ "html-y-plano.eml": {
+  "texto": [
+   "# Mezcla",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Versión **rica** 26.",
+   "",
+   "\\_\\_\\_\\_\\_\\_\\_  ",
+   "Lista turno@ejemplo.es"
+  ],
+  "adjuntos": []
+ },
+ "incrustado.msg": {
+  "texto": [
+   "# RV: Original",
+   "",
+   "- **De:** Ana",
+   "- **Fecha:** 21/12/2026 08:17 (+0000)",
+   "",
+   "---",
+   "",
+   "Te lo reenvío",
+   "",
+   "## Adjuntos",
+   "",
+   "- Original del día 26.eml (550 B)"
+  ],
+  "adjuntos": [
+   [
+    "Original del día 26.eml",
+    "message/rfc822",
+    "7cac9f3e37e4aa491d31f94cfcfb9ef62cd57e05cccee36cf8a877036b2f8d14"
+   ]
+  ]
+ },
+ "mbox.eml": {
+  "texto": [
+   "# De un mbox",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Texto 17"
+  ],
+  "adjuntos": []
+ },
+ "nombre-partido.eml": {
+  "texto": [
+   "# Adjuntos",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Hola",
+   "",
+   "## Adjuntos",
+   "",
+   "- Acta de la reunión anual 39.bin (18 B)",
+   "- Año nuevo.pdf (18 B)",
+   "- adjunto-3.jpg (18 B)"
+  ],
+  "adjuntos": [
+   [
+    "Acta de la reunión anual 39.bin",
+    "application/octet-stream",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ],
+   [
+    "Año nuevo.pdf",
+    "application/pdf",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ],
+   [
+    "adjunto-3.jpg",
+    "image/jpeg",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ]
+  ]
+ },
+ "nombres-iguales.eml": {
+  "texto": [
+   "# Iguales",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "x",
+   "",
+   "## Adjuntos",
+   "",
+   "- Acta.pdf (18 B)",
+   "- acta-2.PDF (18 B)",
+   "- acta-3.pdf (18 B)",
+   "- acta-4.pdf (18 B)"
+  ],
+  "adjuntos": [
+   [
+    "Acta.pdf",
+    "application/pdf",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ],
+   [
+    "acta-2.PDF",
+    "application/pdf",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ],
+   [
+    "acta-3.pdf",
+    "application/pdf",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ],
+   [
+    "acta-4.pdf",
+    "application/pdf",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ]
+  ]
+ },
+ "ocho-bits-sin-juego.eml": {
+  "texto": [
+   "# Sin juego",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Señal cañón 39"
+  ],
+  "adjuntos": []
+ },
+ "ocho-bits-utf8.eml": {
+  "texto": [
+   "# Sin juego",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Señal cañón 39"
+  ],
+  "adjuntos": []
+ },
+ "ocultos.eml": {
+  "texto": [
+   "# Ocultos",
+   "",
+   "- **De:** ana@ejemplo.es",
+   "- **Para:** undisclosed-recipients:;",
+   "- **Fecha:** el lunes pasado",
+   "",
+   "---",
+   "",
+   "Texto"
+  ],
+  "adjuntos": []
+ },
+ "plano-y-html.eml": {
+  "texto": [
+   "# Mezcla",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Primero \\<plano\\> \\* 17.  ",
+   "Segundo renglón.  ",
+   "  ",
+   "Otro párrafo.",
+   "",
+   "Luego **rico** 26."
+  ],
+  "adjuntos": []
+ },
+ "qp-1252.eml": {
+  "texto": [
+   "# Revisión de la válvula 17",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "El coste es de 26 € y la dirección es “norte”. Sigue la línea."
+  ],
+  "adjuntos": []
+ },
+ "reenviado.eml": {
+  "texto": [
+   "# RV: original",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Te lo reenvío.",
+   "",
+   "## Adjuntos",
+   "",
+   "- Original del día 26.eml (147 B)",
+   "- guardado.eml (147 B)"
+  ],
+  "adjuntos": [
+   [
+    "Original del día 26.eml",
+    "message/rfc822",
+    "b82a71d9b13124d4db487cba77df8db978510faf385cff28bc14a3d11c1f2de7"
+   ],
+   [
+    "guardado.eml",
+    "message/rfc822",
+    "b82a71d9b13124d4db487cba77df8db978510faf385cff28bc14a3d11c1f2de7"
+   ]
+  ]
+ },
+ "relacionado-sin-nombre.eml": {
+  "texto": [
+   "# Logo",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Hola",
+   "",
+   "## Adjuntos",
+   "",
+   "- adjunto-1.gif (18 B)"
+  ],
+  "adjuntos": [
+   [
+    "adjunto-1.gif",
+    "image/gif",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ]
+  ]
+ },
+ "relacionado.eml": {
+  "texto": [
+   "# Con imagen",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Versión **rica** con plano",
+   "",
+   "- Punto 17",
+   "",
+   "## Adjuntos",
+   "",
+   "- plano.png (18 B)",
+   "- Informe técnico 26.pdf (18 B)"
+  ],
+  "adjuntos": [
+   [
+    "plano.png",
+    "image/png",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ],
+   [
+    "Informe técnico 26.pdf",
+    "application/pdf",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ]
+  ]
+ },
+ "ruso.eml": {
+  "texto": [
+   "# Привет 17",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Текст письма"
+  ],
+  "adjuntos": []
+ },
+ "sin-asunto.eml": {
+  "texto": [
+   "# (Sin asunto)",
+   "",
+   "- **De:** ana@ejemplo.es",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0000)",
+   "",
+   "---",
+   "",
+   "*(El correo no tiene texto.)*"
+  ],
+  "adjuntos": []
+ },
+ "sin-cierre.eml": {
+  "texto": [
+   "# Cortado",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Texto que llega 17.",
+   "",
+   "## Adjuntos",
+   "",
+   "- corto.pdf (17 B)"
+  ],
+  "adjuntos": [
+   [
+    "corto.pdf",
+    "application/pdf",
+    "27026f7bcddb20c54d978e8957d6a5b79acc59b5a95ff7bb806f3c6223830040"
+   ]
+  ]
+ },
+ "sin-fecha.msg": {
+  "texto": [
+   "# Sin fecha",
+   "",
+   "- **De:** ana@ejemplo.es",
+   "",
+   "---",
+   "",
+   "*(El correo no tiene texto.)*"
+  ],
+  "adjuntos": []
+ },
+ "solo-destinatarios.msg": {
+  "texto": [
+   "# Sin PARA",
+   "",
+   "- **De:** Ana",
+   "- **Para:** Turno \\<turno@ejemplo.es\\>, marta@ejemplo.es",
+   "- **CC:** Luis \\<luis@ejemplo.es\\>",
+   "- **Fecha:** 21/12/2026 08:17 (+0000)",
+   "",
+   "---",
+   "",
+   "x"
+  ],
+  "adjuntos": []
+ },
+ "tabla.eml": {
+  "texto": [
+   "# Tabla",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Hola,  ",
+   "va la tabla:",
+   "",
+   "| Ref | Uds |",
+   "| --- | --- |",
+   "| A-17 | 26 |",
+   "",
+   "> Cita",
+   "",
+   "[Enlace](https://ejemplo.es/a?b=1&c=2)"
+  ],
+  "adjuntos": []
+ },
+ "texto-adjunto.eml": {
+  "texto": [
+   "# Notas",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "Ver notas.",
+   "",
+   "## Adjuntos",
+   "",
+   "- notas.txt (8 B)",
+   "- datos.csv (7 B)"
+  ],
+  "adjuntos": [
+   [
+    "notas.txt",
+    "text/plain",
+    "632e661e2d2cd9dc8e7e3b285ec8c7e1ed254929e54e0cfd9357d6e31e78dddf"
+   ],
+   [
+    "datos.csv",
+    "text/csv",
+    "c240dd6e09e4e9e9a4f0e41061881734c9e704c8aa4f38c30bdd2b3d0d6cbfe6"
+   ]
+  ]
+ },
+ "unicode.msg": {
+  "texto": [
+   "# Revisión 17",
+   "",
+   "- **De:** Ana Pérez \\<ana@ejemplo.es\\>",
+   "- **Para:** Turno; Luis",
+   "- **Fecha:** 21/12/2026 08:17 (+0000)",
+   "",
+   "---",
+   "",
+   "Hola 😀\r",
+   "Segunda línea"
+  ],
+  "adjuntos": []
+ },
+ "utf7-gb.eml": {
+  "texto": [
+   "# 会议 17",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "你好 26"
+  ],
+  "adjuntos": []
+ },
+ "vacio.eml": {
+  "texto": [
+   "# Sin cuerpo",
+   "",
+   "- **De:** \"Pérez, Ana\" \\<ana@ejemplo.es\\>",
+   "- **Para:** turno@ejemplo.es",
+   "- **Fecha:** 21/12/2026 09:17 (+0100)",
+   "",
+   "---",
+   "",
+   "*(El correo no tiene texto.)*",
+   "",
+   "## Adjuntos",
+   "",
+   "- solo.pdf (18 B)"
+  ],
+  "adjuntos": [
+   [
+    "solo.pdf",
+    "application/pdf",
+    "08496db67134c79c6c781fd6ee76d4263dec60abb019e8d2e31cdf0182def729"
+   ]
+  ]
+ }
+}

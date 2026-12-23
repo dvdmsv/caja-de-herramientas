@@ -3,6 +3,8 @@ import { inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { SIN_SERVIDOR } from '../plataforma';
 import { LocalService } from './local.service';
+import { sinEspacio } from './almacen';
+import { ErrorMotor } from './tipos';
 
 /** En Android ninguna petición de documentos llega al transporte HTTP. */
 export const localInterceptor: HttpInterceptorFn = (req, next) => {
@@ -13,9 +15,16 @@ export const localInterceptor: HttpInterceptorFn = (req, next) => {
     local.atender(req, controller.signal).then(body => {
       subscriber.next(new HttpResponse({ body, status: 200, url: req.url }));
       subscriber.complete();
-    }, error => subscriber.error(error instanceof HttpErrorResponse ? error : new HttpErrorResponse({
-      status: 422, url: req.url, error: { error: error instanceof Error ? error.message : 'No se ha podido completar la operación.' },
-    })));
+    }, causa => {
+      // Con el teléfono lleno falla cualquier transacción, también la que anota la
+      // actividad, y su DOMException llega sin mensaje: se avisaba sin decir el motivo.
+      const error = causa instanceof DOMException && causa.name === 'QuotaExceededError' ? sinEspacio() : causa;
+      subscriber.error(error instanceof HttpErrorResponse ? error : new HttpErrorResponse({
+        status: error instanceof ErrorMotor ? error.estado : 422,
+        url: req.url,
+        error: { error: error instanceof Error && error.message || 'No se ha podido completar la operación.' },
+      }));
+    });
     return () => controller.abort();
   });
 };

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Inventarios paralelos</title>
+  <style>
+    body { margin: 0; font: 10pt/14pt sans-serif; }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+    th, td { padding: 5pt 8pt; border: 1pt solid #456; text-align: left; vertical-align: top; }
+    caption { caption-side: top; text-align: left; padding: 0; color: #295e86; }
+    .lote-b td, .lote-b th { padding-top: 7pt; padding-bottom: 7pt; }
+    .nueva { break-before: page; }
+  </style>
+</head>
+<body>
+  <table>
+    <thead><tr><th>Cabecera general</th><th><a href="https://ejemplo.es/inventario">Columnas en paralelo</a></th></tr></thead>
+    <tfoot><tr><td colspan="2">Subtotal general</td></tr></tfoot>
+    <tbody>
+      <tr><td>Entrada anterior</td><td><a href="#final-b">Ir al cierre de B</a></td></tr>
+      <tr>
+        <td><table class="lote-a">
+          <caption>Título A</caption>
+          <thead><tr><th><a href="https://ejemplo.es/lote-a">Cabecera A</a></th><th>Importe A</th></tr></thead>
+          <tfoot><tr><td colspan="2">Subtotal A</td></tr></tfoot>
+          <tbody>
+            <tr><td>A-01</td><td>2</td></tr>
+            <tr><td>A-02</td><td>4</td></tr>
+            <tr><td>A-03</td><td>6</td></tr>
+            <tr><td>A-04</td><td>8</td></tr>
+            <tr><td>A-05</td><td>10</td></tr>
+            <tr><td>A-06</td><td>12</td></tr>
+            <tr><td>A-07</td><td>14</td></tr>
+            <tr><td>A-08</td><td>16</td></tr>
+            <tr><td>A-09</td><td>18</td></tr>
+            <tr><td>A-10</td><td>20</td></tr>
+            <tr><td>A-11</td><td>22</td></tr>
+            <tr class="nueva"><td>A-12</td><td>24</td></tr>
+            <tr><td>A-13</td><td>26</td></tr>
+            <tr><td>A-14</td><td>28</td></tr>
+            <tr><td>A-15</td><td>30</td></tr>
+            <tr><td>A-16</td><td>32</td></tr>
+            <tr><td>A-17</td><td>34</td></tr>
+            <tr><td>A-18</td><td>36</td></tr>
+            <tr><td>A-19</td><td>38</td></tr>
+            <tr><td>A-20</td><td>40</td></tr>
+            <tr><td>A-21</td><td>42</td></tr>
+            <tr><td>A-22</td><td>44</td></tr>
+            <tr><td>A-23</td><td>46</td></tr>
+            <tr><td>A-24</td><td>48</td></tr>
+            <tr><td>A-25</td><td>50</td></tr>
+            <tr><td>A-26</td><td>52</td></tr>
+            <tr><td>A-27</td><td>54</td></tr>
+            <tr><td>A-28</td><td>56</td></tr>
+            <tr><td>A-29</td><td>58</td></tr>
+            <tr><td>A-30</td><td>60</td></tr>
+            <tr><td>A-31</td><td>62</td></tr>
+            <tr><td>A-32</td><td>64</td></tr>
+            <tr><td>A-33</td><td>66</td></tr>
+            <tr><td>A-34</td><td>68</td></tr>
+            <tr><td>A-35</td><td>70</td></tr>
+            <tr><td>A-36</td><td>72</td></tr>
+            <tr><td>A-37</td><td>74</td></tr>
+            <tr><td>A-38</td><td>76</td></tr>
+            <tr><td>A-39</td><td>78</td></tr>
+            <tr><td>A-40</td><td>80</td></tr>
+            <tr><td>A-41</td><td>82</td></tr>
+            <tr><td>A-42</td><td>84</td></tr>
+            <tr><td>A-43</td><td>86</td></tr>
+            <tr><td>A-44</td><td>88</td></tr>
+            <tr><td>A-45</td><td>90</td></tr>
+            <tr><td>A-46</td><td>92</td></tr>
+            <tr><td>A-47</td><td>94</td></tr>
+            <tr><td>A-48</td><td>96</td></tr>
+            <tr><td>A-49</td><td>98</td></tr>
+            <tr><td>A-50</td><td>100</td></tr>
+            <tr><td>A-51</td><td>102</td></tr>
+            <tr><td>A-52</td><td>104</td></tr>
+            <tr><td>A-53</td><td>106</td></tr>
+            <tr><td>A-54</td><td>108</td></tr>
+            <tr><td>A-55</td><td>110</td></tr>
+            <tr><td>A-56</td><td>112</td></tr>
+            <tr><td>A-57</td><td>114</td></tr>
+            <tr><td>A-58</td><td>116</td></tr>
+            <tr><td>A-59</td><td>118</td></tr>
+            <tr><td>A-60</td><td>120</td></tr>
+          </tbody>
+        </table></td>
+        <td><table class="lote-b">
+          <caption>Título B</caption>
+          <thead><tr><th><a href="https://ejemplo.es/lote-b">Cabecera B</a></th><th>Importe B</th></tr></thead>
+          <tfoot><tr><td colspan="2">Subtotal B</td></tr></tfoot>
+          <tbody>
+            <tr><td>B-01</td><td>2</td></tr>
+            <tr><td>B-02</td><td>4</td></tr>
+            <tr><td>B-03</td><td>6</td></tr>
+            <tr><td>B-04</td><td>8</td></tr>
+            <tr><td>B-05</td><td>10</td></tr>
+            <tr><td>B-06</td><td>12</td></tr>
+            <tr><td>B-07</td><td>14</td></tr>
+            <tr><td>B-08</td><td>16</td></tr>
+            <tr><td>B-09</td><td>18</td></tr>
+            <tr><td>B-10</td><td>20</td></tr>
+            <tr><td>B-11</td><td>22</td></tr>
+            <tr><td>B-12</td><td>24</td></tr>
+            <tr><td>B-13</td><td>26</td></tr>
+            <tr><td>B-14</td><td>28</td></tr>
+            <tr><td>B-15</td><td>30</td></tr>
+            <tr><td>B-16</td><td>32</td></tr>
+            <tr><td>B-17</td><td>34</td></tr>
+            <tr><td>B-18</td><td>36</td></tr>
+            <tr><td>B-19</td><td>38</td></tr>
+            <tr><td>B-20</td><td>40</td></tr>
+            <tr><td>B-21</td><td>42</td></tr>
+            <tr><td>B-22</td><td>44</td></tr>
+            <tr><td>B-23</td><td>46</td></tr>
+            <tr><td>B-24</td><td>48</td></tr>
+            <tr><td>B-25</td><td>50</td></tr>
+            <tr><td>B-26</td><td>52</td></tr>
+            <tr id="final-b"><td>B-27</td><td>54</td></tr>
+          </tbody>
+        </table></td>
+      </tr>
+      <tr><td>Entrada posterior</td><td>Cierre del inventario</td></tr>
+    </tbody>
+  </table>
+</body>
+</html>

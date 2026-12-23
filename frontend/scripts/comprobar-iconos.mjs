@@ -9,7 +9,7 @@
 //   node scripts/comprobar-iconos.mjs
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, extname, dirname } from 'node:path';
+import { join, extname, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,11 +22,19 @@ function ficheros(carpeta) {
 }
 
 const usados = new Set();
+const sinOcultar = [];
 for (const f of ficheros(join(raiz, 'src'))) {
   if (!['.html', '.ts', '.css'].includes(extname(f))) continue;
   if (f.includes('estilos/iconos')) continue;   // el propio CSS generado
-  for (const [, nombre] of readFileSync(f, 'utf8').matchAll(/\bbi-([a-z0-9-]+)/g)) {
+  const texto = readFileSync(f, 'utf8');
+  for (const [, nombre] of texto.matchAll(/\bbi-([a-z0-9-]+)/g)) {
     usados.add(nombre);
+  }
+  // El glifo cuenta como texto: sin esto, el lector de pantalla llama «\uf62d» al botón «Alejar».
+  for (const m of texto.matchAll(/<i\b[^>]*?class="[^"]*\bbi\b[^>]*>/g)) {
+    if (!/aria-hidden="true"|role="img"/.test(m[0])) {
+      sinOcultar.push(`${relative(raiz, f)}:${texto.slice(0, m.index).split('\n').length}`);
+    }
   }
 }
 
@@ -39,6 +47,10 @@ const sobran = [...disponibles].filter((n) => !usados.has(n)).sort();
 if (faltan.length) {
   console.error(`\nEstos iconos se usan pero no están en la fuente recortada:\n  ${faltan.join('\n  ')}`);
   console.error('\nRegenérala:  python3 scripts/generar-iconos.py\n');
+  process.exit(1);
+}
+if (sinOcultar.length) {
+  console.error(`\nA estos iconos les falta aria-hidden="true" (o role="img" con su aria-label):\n  ${sinOcultar.join('\n  ')}\n`);
   process.exit(1);
 }
 if (sobran.length) {

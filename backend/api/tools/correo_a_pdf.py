@@ -48,11 +48,12 @@ def correo_a_pdf():
         correos.append(mensaje)
 
     resultados = []
-    for (record, pdf), mensaje in zip(pdfs, correos):
-        destino, salida = storage.reserve_output(session_id, cambiar_extension(record.name, '.pdf'))
-        with open(destino, 'wb') as fichero:
-            fichero.write(pdf)
-        resultados.append(storage.commit_output(session_id, salida))
-        resultados += correo.guardar_adjuntos(session_id, mensaje)
+    with storage.lote_salidas(session_id) as reservar:
+        for (record, pdf), mensaje in zip(pdfs, correos):
+            destino, salida = reservar(cambiar_extension(record.name, '.pdf'))
+            with open(destino, 'wb') as fichero:
+                fichero.write(pdf)
+            resultados.append(storage.commit_output(session_id, salida))
+            resultados += correo.guardar_adjuntos(session_id, mensaje, reservar=reservar)
 
     return jsonify({'files': [resultado.to_json() for resultado in resultados]}), 201

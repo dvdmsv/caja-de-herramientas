@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Gráficos con estilos de impresión</title>
+  <link rel="stylesheet" href="data:text/css,.plano%20.contorno%20%7Bfill%3Anone%3Bstroke%3A%235522aa%3Bstroke-width%3A2%7D">
+  <style>
+    body { font-family: sans-serif; }
+    .lamina { color: #295e86; }
+    .plano { width: 96px; height: 48px; display: block; }
+    .plano .superficie { fill: #287849; }
+    .plano .letra { fill: currentColor; font-size: 10px; font-family: sans-serif; font-weight: bold; }
+    .fin { background: linear-gradient(to right, #f8eaca, #2470bc); }
+    @media print { .plano .superficie { fill: #eaac30; } }
+    @media screen { .plano .superficie { fill: #d82925; } }
+  </style>
+</head>
+<body>
+  <h1>Plano del informe</h1>
+  <section class="lamina">
+    <svg class="plano" width="48" height="24" viewBox="0 0 96 48" aria-label="Plano principal">
+      <defs>
+        <linearGradient id="trayecto"><stop offset="0" stop-color="#f8eaca"/><stop offset="1" stop-color="#2470bc"/></linearGradient>
+      </defs>
+      <rect class="superficie" width="96" height="48"/>
+      <rect x="4" y="4" width="88" height="14" fill="url(#trayecto)"/>
+      <path class="contorno" d="M4 23 H92 V43 H4 Z"/>
+      <text class="letra" x="9" y="38">PLANO NORTE</text>
+    </svg>
+  </section>
+  <p class="fin">Fin del plano</p>
+</body>
+</html>

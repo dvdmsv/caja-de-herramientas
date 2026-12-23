@@ -135,7 +135,7 @@ function escapar(texto: string): string {
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[caracter]!);
 }
 
-function fechaLegible(fecha: string | null): string {
+export function fechaLegible(fecha: string | null): string {
   if (!fecha) {
     return '';
   }

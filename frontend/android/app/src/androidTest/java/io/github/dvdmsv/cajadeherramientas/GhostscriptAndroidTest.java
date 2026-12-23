@@ -10,6 +10,8 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import static org.junit.Assert.*;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -40,5 +42,53 @@ public class GhostscriptAndroidTest {
                 }
             }
         }finally{MotorGhostscript.borrar(work);}
+    }
+
+    @Test public void qpdfEmpaquetadoReconstruyeSinCambiarLaPagina() throws Exception {
+        comprobarQpdf("reconstruir", false);
+    }
+
+    @Test public void qpdfEmpaquetadoLinearizaSinCambiarLaPagina() throws Exception {
+        comprobarQpdf("web", true);
+    }
+
+    private void comprobarQpdf(String modo, boolean linearizado) throws Exception {
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        var context = instrumentation.getTargetContext();
+        File trabajo = new File(context.getCacheDir(), "test-qpdf-" + UUID.randomUUID());
+        assertTrue(trabajo.mkdirs());
+        try {
+            File entrada = new File(trabajo, "entrada.pdf");
+            try (InputStream datos = instrumentation.getContext().getAssets().open("grises.pdf")) {
+                Files.copy(datos, entrada.toPath());
+            }
+            MotorGhostscript.convertir(new File(context.getApplicationInfo().nativeLibraryDir), trabajo,
+                new AtomicBoolean(), modo);
+            File salida = new File(trabajo, "salida.pdf");
+            try (InputStream datos = new FileInputStream(salida)) {
+                byte[] bytes = new byte[1024];
+                int leidos = datos.read(bytes);
+                assertTrue(leidos > 0);
+                String cabecera = new String(bytes, 0, leidos, StandardCharsets.US_ASCII);
+                assertEquals(linearizado, cabecera.contains("/Linearized"));
+            }
+            Bitmap original = renderizar(entrada);
+            Bitmap reconstruido = renderizar(salida);
+            try { assertTrue(original.sameAs(reconstruido)); }
+            finally { original.recycle(); reconstruido.recycle(); }
+        } finally { MotorGhostscript.borrar(trabajo); }
+    }
+
+    private Bitmap renderizar(File archivo) throws IOException {
+        try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(archivo, ParcelFileDescriptor.MODE_READ_ONLY);
+             PdfRenderer renderer = new PdfRenderer(descriptor)) {
+            assertEquals(1, renderer.getPageCount());
+            try (PdfRenderer.Page pagina = renderer.openPage(0)) {
+                Bitmap mapa = Bitmap.createBitmap(pagina.getWidth(), pagina.getHeight(), Bitmap.Config.ARGB_8888);
+                mapa.eraseColor(Color.WHITE);
+                pagina.render(mapa, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                return mapa;
+            }
+        }
     }
 }

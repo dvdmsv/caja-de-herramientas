@@ -6,17 +6,9 @@
  * traducción y deja el resultado **editable a mano**: es un punto de partida,
  * no una jaula. La interfaz está en `shared/constructor-regex/`.
  *
- * **Lo que esto no hace es comprobar la expresión**, y es a propósito. Quien
- * busca de verdad es Python (`backend/api/patrones.py`), y sus reglas no son las
- * de JavaScript: una expresión que aquí pareciera correcta podría comportarse de
- * otra manera allí. Por eso la prueba del constructor la hace el servidor
- * (`/anonimizar-pdf/probar`), con el mismo motor que luego tacha.
- *
- * Y por eso mismo lo que se genera se queda en el subconjunto que las dos
- * entienden igual: clases de caracteres, `(?:…)`, `?`, `+`, `{n}`, `{n,m}` y las
- * miradas alrededor de ancho fijo, que es lo único que admite el `re` de Python.
- * Nada de miradas de ancho variable, modo no codicioso ni anclas: además de lo
- * anterior, en un documento no le dicen nada a quien usa esto.
+ * La ruta `/anonimizar-pdf/probar` valida la expresión con el mismo motor `re`
+ * de Python que realiza el tachado. El ayudante genera las construcciones de
+ * sus piezas, incluidas las miradas alrededor de ancho fijo.
  */
 
 export type TipoPieza =

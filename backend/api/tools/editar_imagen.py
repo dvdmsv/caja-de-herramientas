@@ -17,13 +17,15 @@ de conversión que acaba desviándose entre los dos lados.
 El formato se conserva: esto es un editor, no un conversor. Para cambiar de
 formato está «Convertir imagen».
 """
+import base64
+import io
 import os
 
 from PIL import Image
 from flask import Blueprint, jsonify
 
 import config
-from api import current_session, imaging, limites, params, progreso
+from api import current_session, imaging, limites, params, progreso, vista_previa
 from api.formatos import extension_de, extensiones_de_entrada
 from errors import ApiError
 from storage import storage, nombre_seguro
@@ -53,6 +55,30 @@ LADO_MAXIMO_MINIMO, LADO_MAXIMO_MAXIMO = 320, 8000
 LADO_MINIMO_PX = 8
 
 
+def _registro_imagen_editable(session_id, file_id):
+    record = storage.record_of(session_id, file_id)
+    if record.ext not in extensiones_de_entrada():
+        pista = ' Para un PDF, usa "Organizar PDF".' if record.ext == '.pdf' else ''
+        raise ApiError(f'"{record.name}" no es una imagen.{pista}', 400)
+    return record
+
+
+@bp.post('/editar-imagen/previsualizar')
+@limites.con_plazo(PLAZO_EN_PROCESO, 'La vista previa')
+def previsualizar():
+    session_id = current_session()
+    file_ids = params.ids(params.cuerpo(), minimo=1, mensaje='Selecciona una imagen.')
+    record = _registro_imagen_editable(session_id, file_ids[0])
+    ruta = storage.path_of(session_id, file_ids[0])
+    with imaging.abrir(ruta, record.name) as imagen:
+        ancho, alto = imagen.size
+        vista = imaging.adaptar_modo(imagen, 'PNG')
+        vista.thumbnail((vista_previa.ANCHO_VISTA, vista_previa.ANCHO_VISTA), Image.LANCZOS)
+        with io.BytesIO() as salida:
+            vista.save(salida, 'PNG', compress_level=3)
+            return jsonify(ancho=ancho, alto=alto, imagen=base64.b64encode(salida.getvalue()).decode('ascii'))
+
+
 @bp.post('/editar-imagen')
 @limites.con_plazo(PLAZO_EN_PROCESO, 'La edición')
 def editar_imagen():
@@ -63,10 +89,7 @@ def editar_imagen():
 
     resultados = []
     for file_id in progreso.contando(file_ids, len(file_ids), 'Editando imágenes'):
-        record = storage.record_of(session_id, file_id)
-        if record.ext not in extensiones_de_entrada():
-            pista = ' Para un PDF, usa "Organizar PDF".' if record.ext == '.pdf' else ''
-            raise ApiError(f'"{record.name}" no es una imagen.{pista}', 400)
+        record = _registro_imagen_editable(session_id, file_id)
         ruta = storage.path_of(session_id, file_id)
 
         with imaging.abrir(ruta, record.name) as imagen:

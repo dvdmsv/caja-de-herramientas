@@ -9,6 +9,7 @@ nadie se entere: qué opciones se le pasan al programa, cómo se traduce cada
 código de salida, y que el archivo que sale declare el perfil que dice.
 """
 import subprocess
+from pathlib import Path
 
 import fitz
 import pytest
@@ -236,3 +237,64 @@ def test_lo_que_no_es_un_pdf_se_rechaza(cliente):
 
     assert respuesta.status_code == 400
     assert 'no es un PDF' in respuesta.get_json()['error']
+
+
+def test_archivado_conserva_enlaces_y_texto_en_pagina_girada(cliente, monkeypatch):
+    import pikepdf as p
+    from api.tools import pdf_a_pdfa
+    from storage import storage
+
+    muestra = Path(__file__).parents[2] / 'docs/paridad/pdfa-referencia.pdf'
+    entrada = storage.save_upload(SESION, subida(muestra.read_bytes(), 'referencia.pdf'))
+
+    def convertido(opciones, origen, destino, *args, **kwargs):
+        ruta = Path(destino)
+        plano = ruta.with_suffix('.plano')
+        with fitz.open() as documento:
+            documento.new_page(width=450, height=270)
+            documento.new_page(width=450, height=220)
+            ultima = documento.new_page(width=260, height=350)
+            ultima.set_cropbox(fitz.Rect(20, 15, 240, 330))
+            documento.save(plano)
+        with p.open(plano) as documento:
+            with documento.open_metadata(update_docinfo=False) as meta:
+                meta['pdfaid:part'] = '1'
+                meta['pdfaid:conformance'] = 'B'
+            documento.save(ruta)
+        plano.unlink()
+
+    monkeypatch.setattr(pdf_a_pdfa.ocrmypdf, 'ejecutar', convertido)
+    respuesta = cliente.post('/api/tools/pdf-a-pdfa', headers={'X-Session-Id': SESION},
+                             json={'file_ids': [entrada.id], 'perfil': '1b'})
+    assert respuesta.status_code == 201
+    ruta = storage.path_of(SESION, respuesta.json['files'][0]['id'])
+    with p.open(ruta) as documento:
+        enlaces = documento.pages[0].Annots
+        assert len(enlaces) == 4
+        assert str(enlaces[1].A.URI) == 'https://example.org/archivo'
+        assert list(enlaces[2].Dest) == [documento.pages[2].obj, p.Name.FitR, 52, 150, 190, 340]
+        assert list(enlaces[3].Dest) == [documento.pages[2].obj, p.Name.XYZ, 145, 267, 1.25]
+        assert all(enlace.F == 4 for enlace in enlaces)
+    with fitz.open(ruta) as documento:
+        assert documento[2].get_text().strip() == 'Índice y número de página'
+        assert not documento[1].get_text().strip()
+
+
+def test_fallo_del_lote_no_registra_ni_deja_resultados(cliente, monkeypatch):
+    from api.tools import pdf_a_pdfa
+    from storage import storage
+
+    primera, segunda = subir('uno.pdf'), subir('dos.pdf')
+    carpeta = Path(storage.session_dir(SESION))
+    anteriores = set(carpeta.iterdir())
+    llamadas = []
+
+    def convertido(opciones, origen, destino, *args, **kwargs):
+        llamadas.append(destino)
+        pdf(destino, parte=2 if len(llamadas) == 1 else None)
+
+    monkeypatch.setattr(pdf_a_pdfa.ocrmypdf, 'ejecutar', convertido)
+    respuesta = cliente.post('/api/tools/pdf-a-pdfa', headers={'X-Session-Id': SESION},
+                             json={'file_ids': [primera, segunda], 'perfil': '2b'})
+    assert respuesta.status_code == 422 and len(llamadas) == 2
+    assert set(carpeta.iterdir()) == anteriores

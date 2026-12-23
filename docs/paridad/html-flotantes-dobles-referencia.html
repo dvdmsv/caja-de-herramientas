@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Flujo entre flotantes de alturas distintas</title>
+  <style>
+    @page {
+      font: 9pt sans-serif;
+      @top-left { content: "Primero " string(seccion, first); }
+      @top-center { content: "Inicio " string(seccion, start); }
+      @top-right { content: "Último " string(seccion, last); }
+    }
+    body { margin: 0; font: 10pt/14pt sans-serif; }
+    h1, p, aside { margin: 0; font: inherit; }
+    section { break-before: page; }
+    .asignacion { string-set: seccion attr(data-seccion); }
+    .derecha { float: right; width: 110pt; margin-left: 12pt; background-color: #efdbbe; }
+    .izquierda { float: left; width: 100pt; margin-right: 14pt; background-color: #d7eddf; }
+    .corto { height: 25pt; }
+    .largo { height: 81pt; }
+    .limpio { clear: both; }
+    section > p > strong { color: #295e86; }
+  </style>
+</head>
+<body>
+  <h1 class="asignacion" data-seccion="Base" id="cubierta">Cubierta</h1>
+  <section>
+    <aside class="derecha corto asignacion" data-seccion="Corto primero"><a href="https://ejemplo.es/derecha">Nota derecha</a></aside>
+    <aside class="izquierda largo asignacion" data-seccion="Largo segundo"><a href="https://ejemplo.es/izquierda">Nota izquierda</a></aside>
+    <p><strong>ALFA</strong> Primer movimiento de entrada indicado en la columna central, junto al recuadro de la derecha y el recuadro de la izquierda.
+      Segundo movimiento de salida que conserva el número de referencia, el origen de la anotación y el detalle del expediente.
+      Tercer movimiento sobre el control de inventario y los acuerdos del equipo que figuran en las notas de la revisión.
+      Cuarto movimiento para el cotejo, con un plazo de entrega compartido y un documento de apoyo en la carpeta de la sección.
+      Quinto movimiento relacionado con el registro del lote y con las observaciones que se incorporaron al cerrar el informe.
+      Sexto movimiento de seguimiento, que recoge los ajustes pendientes y las firmas de los responsables de las dos unidades.
+      Séptimo movimiento con las comprobaciones realizadas después de recibir las últimas entradas y comparar sus justificantes.
+      Octavo movimiento de archivo, con las tareas que quedan al día y un enlace para <a href="#cubierta">volver a la cubierta</a>.
+      Noveno movimiento con las explicaciones remitidas por la dirección y el resumen posterior de la reunión administrativa.
+      Décimo movimiento que documenta el acuerdo de cierre, el alcance revisado y el plazo para remitir el inventario final. OMEGA</p>
+    <p class="limpio">Línea después de ambos flotantes.</p>
+  </section>
+  <section>
+    <aside class="izquierda corto"><a href="https://ejemplo.es/izquierda">Nota izquierda</a></aside>
+    <aside class="derecha largo asignacion" data-seccion="Derecho segundo"><a href="https://ejemplo.es/derecha">Nota derecha</a></aside>
+    <p><strong>ALFA</strong> Primer movimiento de entrada indicado en la columna central, junto al recuadro de la derecha y el recuadro de la izquierda.
+      Segundo movimiento de salida que conserva el número de referencia, el origen de la anotación y el detalle del expediente.
+      Tercer movimiento sobre el control de inventario y los acuerdos del equipo que figuran en las notas de la revisión.
+      Cuarto movimiento para el cotejo, con un plazo de entrega compartido y un documento de apoyo en la carpeta de la sección.
+      Quinto movimiento relacionado con el registro del lote y con las observaciones que se incorporaron al cerrar el informe.
+      Sexto movimiento de seguimiento, que recoge los ajustes pendientes y las firmas de los responsables de las dos unidades.
+      Séptimo movimiento con las comprobaciones realizadas después de recibir las últimas entradas y comparar sus justificantes.
+      Octavo movimiento de archivo, con las tareas que quedan al día y un enlace para <a href="#cubierta">volver a la cubierta</a>.
+      Noveno movimiento con las explicaciones remitidas por la dirección y el resumen posterior de la reunión administrativa.
+      Décimo movimiento que documenta el acuerdo de cierre, el alcance revisado y el plazo para remitir el inventario final. OMEGA</p>
+    <p class="limpio">Línea después de ambos flotantes.</p>
+  </section>
+  <section>
+    <aside class="izquierda corto">Nota izquierda</aside>
+    <aside class="derecha corto">Nota derecha</aside>
+    <p>Línea central inicial.</p>
+    <p>Línea central siguiente.</p>
+    <p class="limpio">Línea después de ambos flotantes.</p>
+  </section>
+</body>
+</html>

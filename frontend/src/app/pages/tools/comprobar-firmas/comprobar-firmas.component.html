@@ -17,7 +17,7 @@
 
   @if (sinFirmas && !comprobando) {
     <div class="alert alert-secondary mt-3">
-      <i class="bi bi-info-circle me-1"></i>
+      <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
       Este documento <strong>no lleva ninguna firma digital ni sello de tiempo</strong>. Puede llevar la imagen de una
       firma dibujada encima, que se parece pero no demuestra nada.
     </div>
@@ -37,7 +37,7 @@
                 [class.bi-shield-check]="estado(firma) === 'bien'"
                 [class.bi-shield-exclamation]="estado(firma) === 'aviso'"
                 [class.bi-shield-x]="estado(firma) === 'mal'"
-              [class.bi-question-circle]="estado(firma) === 'desconocido'"></i>
+              [class.bi-question-circle]="estado(firma) === 'desconocido'" aria-hidden="true"></i>
               {{ titular(firma) }}
             </h3>
             <dl class="row mb-0 small">
@@ -103,7 +103,7 @@
 
   @if (informes.length > 0 && !sinFirmas) {
     <div class="alert alert-secondary mt-4">
-      <i class="bi bi-info-circle me-1"></i>
+      <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
       <strong>Qué se comprueba y qué no.</strong>
       Se comprueba que el documento no ha cambiado, hasta dónde alcanza cada firma o sello y si el
       certificado estaba vigente. <strong>No se comprueba que el firmante sea quien dice ser</strong>.

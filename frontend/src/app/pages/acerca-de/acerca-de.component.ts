@@ -1,7 +1,7 @@
 import { SIN_SERVIDOR } from '../../core/plataforma';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 
-import { EscritorioService } from '../../core/escritorio.service';
+import { InformacionAplicacionService, versionVisible } from '../../core/informacion-aplicacion.service';
 
 /** Una pieza de fuera que hace parte del trabajo, con su licencia. */
 interface Pieza {
@@ -33,8 +33,7 @@ export class AcercaDeComponent {
       this.licencias = await respuesta.text();
     } catch { this.licencias = 'No se han podido abrir los avisos incluidos en la aplicación.'; }
   }
-  /** Sólo en la aplicación de Windows, que sabe qué versión es; la web no la tiene. */
-  version: string | null = null;
+  readonly version = signal<string | null>(null);
 
   readonly autor = 'dvdmsv';
   readonly perfil = 'https://github.com/dvdmsv';
@@ -62,6 +61,6 @@ export class AcercaDeComponent {
   ];
 
   constructor() {
-    inject(EscritorioService).version().then(version => (this.version = version));
+    void inject(InformacionAplicacionService).identidad().then(identidad => this.version.set(versionVisible(identidad)));
   }
 }

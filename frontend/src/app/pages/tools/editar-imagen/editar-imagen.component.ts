@@ -1,5 +1,6 @@
 import { Component, ChangeDetectionStrategy, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import type { Subscription } from 'rxjs';
 
 import { ArchivoEnCola, FileQueueComponent } from '../../../shared/file-queue/file-queue.component';
 import { PaginaHerramienta } from '../../../shared/pagina-herramienta';
@@ -9,6 +10,7 @@ import { Recorte, RECORTE_COMPLETO, centradoCon, enFracciones,
 import { ResultListComponent } from '../../../shared/result-list/result-list.component';
 import { ToolControlsComponent } from '../../../shared/tool-controls/tool-controls.component';
 import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component';
+import { mensajeDeError } from '../../../shared/notify';
 
 interface Proporcion {
   id: string;
@@ -47,14 +49,10 @@ export class EditarImagenComponent extends PaginaHerramienta implements OnDestro
 
   readonly proporciones = PROPORCIONES;
 
-  /**
-   * La foto tal cual, leída del navegador y no del servidor.
-   *
-   * Aquí no hay nada que el servidor tenga que dibujar —se enseña la imagen y un
-   * rectángulo encima—, y pedirle una vista previa por cada píxel de arrastre no
-   * tendría sentido. Quien la crea la revoca: ver `ngOnDestroy`.
-   */
+  /** Vista reducida con la misma orientación que el motor usa al recortar. */
   vista = '';
+  cargandoVista = false;
+  errorVista = '';
   /** Medidas de la foto ya con la orientación de la cámara aplicada. */
   anchoReal = 0;
   altoReal = 0;
@@ -131,6 +129,14 @@ export class EditarImagenComponent extends PaginaHerramienta implements OnDestro
     return this.vista !== '';
   }
 
+  override get listo(): boolean {
+    return super.listo && !this.cargandoVista;
+  }
+
+  override get motivoBloqueo(): string | null {
+    return this.cargandoVista ? 'Preparando la vista previa.' : super.motivoBloqueo;
+  }
+
   override alAgregar(nuevos: ArchivoEnCola[]): void {
     super.alAgregar(nuevos);
     this.cargarVista();
@@ -138,11 +144,11 @@ export class EditarImagenComponent extends PaginaHerramienta implements OnDestro
 
   alCambiarLaLista(): void {
     this.alCambiarLista();
-    if (this.archivos.length === 0) {
-      this.olvidarVista();
-    } else {
-      this.cargarVista();
-    }
+    this.cargarVista();
+  }
+
+  protected override alTerminarSubida(): void {
+    this.cargarVista();
   }
 
   protected override alReiniciar(): void {
@@ -194,44 +200,38 @@ export class EditarImagenComponent extends PaginaHerramienta implements OnDestro
     };
   }
 
-  /** De qué archivo es la vista que se enseña. */
-  private vistaDe?: File;
+  private idVista?: string;
+  private peticionVista?: Subscription;
 
-  /** Lee la foto del navegador para poder marcar el recorte encima. */
   private cargarVista(): void {
-    const archivo = this.archivos[0]?.file;
-    // La lista cambia también cuando el mismo archivo termina de subirse.
-    // Rehacer la vista revocaba la URL mientras la imagen aún la cargaba
-    // (ERR_FILE_NOT_FOUND en la consola) y devolvía el recorte a la foto entera.
-    if (archivo && archivo === this.vistaDe) {
-      return;
-    }
-    if (!archivo) {
-      this.olvidarVista();
-      return;
-    }
+    const id = this.archivos[0]?.id;
+    if (id === this.idVista) return;
     this.olvidarVista();
-    this.vistaDe = archivo;
-    this.vista = URL.createObjectURL(archivo);
     this.recorte = { ...RECORTE_COMPLETO };
-
-    // Las medidas se leen del propio navegador, que aplica la orientación EXIF
-    // igual que `imaging.abrir` en el servidor: así las dos partes están
-    // midiendo sobre la misma imagen.
-    const medidor = new Image();
-    medidor.onload = () => {
-      this.anchoReal = medidor.naturalWidth;
-      this.altoReal = medidor.naturalHeight;
-    };
-    medidor.src = this.vista;
+    if (!id) return;
+    this.idVista = id;
+    this.cargandoVista = true;
+    this.peticionVista = this.api.vistaParaRecortar(id).subscribe({
+      next: ({ ancho, alto, imagen }) => {
+        this.anchoReal = ancho;
+        this.altoReal = alto;
+        this.vista = 'data:image/png;base64,' + imagen;
+        this.cargandoVista = false;
+      },
+      error: error => {
+        this.cargandoVista = false;
+        this.errorVista = mensajeDeError(error, 'No se ha podido preparar la vista previa.');
+      },
+    });
   }
 
   private olvidarVista(): void {
-    if (this.vista.startsWith('blob:')) {
-      URL.revokeObjectURL(this.vista);
-    }
-    this.vistaDe = undefined;
+    this.peticionVista?.unsubscribe();
+    this.peticionVista = undefined;
+    this.idVista = undefined;
     this.vista = '';
+    this.cargandoVista = false;
+    this.errorVista = '';
     this.anchoReal = 0;
     this.altoReal = 0;
   }

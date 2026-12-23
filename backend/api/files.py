@@ -3,13 +3,14 @@
 Son transversales: todas las herramientas trabajan sobre archivos subidos aquí
 y devuelven resultados que se descargan por aquí.
 """
+import mimetypes
 import os
 import zipfile
 
 from flask import Blueprint, current_app, jsonify, request, send_file
 
 import config
-from api import current_session, params, progreso
+from api import current_session, limites, params, progreso
 from api.formatos import EXTENSIONES_DOCUMENTO, EXTENSIONES_OFIMATICA, extensiones_de_entrada
 from errors import ApiError
 from storage import storage
@@ -27,6 +28,13 @@ DESCRIPCION_ADMITIDOS = ('PDF, imágenes (JPG, PNG, HEIC, WebP, TIFF…) y docum
                          '(Word, ODT, RTF, Excel, PowerPoint, CSV, HTML, EPub)')
 
 NOMBRE_ZIP_POR_DEFECTO = 'archivos.zip'
+
+# `send_file` deduce el tipo por la extensión, y en Windows lo saca del registro,
+# que cambia de un equipo a otro: un ZIP salía como `application/x-zip-compressed`.
+for _tipo, _extension in (('application/zip', '.zip'), ('text/markdown', '.md'), ('text/csv', '.csv'),
+                          ('application/epub+zip', '.epub'), ('text/calendar', '.ics'),
+                          ('image/webp', '.webp'), ('image/avif', '.avif'), ('image/heic', '.heic')):
+    mimetypes.add_type(_tipo, _extension)
 
 
 @bp.post('/files')
@@ -77,13 +85,14 @@ def zip_files():
     entradas = [(storage.record_of(session_id, fid), storage.path_of(session_id, fid))
                 for fid in file_ids]
 
-    destino, record = storage.reserve_output(session_id, nombre)
-    with zipfile.ZipFile(destino, 'w', zipfile.ZIP_DEFLATED) as paquete:
-        usados: set[str] = set()
-        for origen, ruta in entradas:
-            paquete.write(ruta, arcname=_nombre_unico(origen.name, usados))
+    with storage.lote_salidas(session_id) as reservar:
+        destino, record = reservar(nombre)
+        with zipfile.ZipFile(destino, 'w', zipfile.ZIP_DEFLATED) as paquete:
+            usados: set[str] = set()
+            for origen, ruta in entradas:
+                paquete.write(ruta, arcname=_nombre_unico(origen.name, usados))
 
-    return jsonify({'files': [storage.commit_output(session_id, record).to_json()]}), 201
+        return jsonify({'files': [storage.commit_output(session_id, record).to_json()]}), 201
 
 
 @bp.get('/files/<file_id>/download')
@@ -159,7 +168,9 @@ def uso_de_la_sesion():
     session_id = current_session()
     tope = config.SESSION_QUOTA_MB * 1024 * 1024
     usado = storage.tamano_sesion(session_id)
-    return jsonify({'usado': usado, 'tope': tope, 'caduca': storage.caducidad(session_id),
+    return jsonify({'usado': usado, 'tope': tope, 'peticion_maxima': current_app.config['MAX_CONTENT_LENGTH'],
+                    'imagen_maxima': limites.MEGAPIXELES_MAXIMOS * 1_000_000,
+                    'caduca': storage.caducidad(session_id),
                     'plazo': storage.ttl_seconds,
                     'al_cerrar': bool(current_app.config.get('PLAZO_AL_CERRAR'))})
 
@@ -193,7 +204,8 @@ def cancelar_el_trabajo(trabajo: str):
 @bp.post('/session/keepalive')
 def keepalive():
     """Evita que la sesión caduque mientras el visor sigue abierto."""
-    storage.touch_session(current_session())
+    if not storage.renovar_sesion_vigente(current_session()):
+        raise ApiError('El espacio de trabajo ya no está disponible.', 410)
     return '', 204
 
 
@@ -209,8 +221,8 @@ def _nombre_unico(nombre: str, usados: set[str]) -> str:
     raiz, ext = os.path.splitext(nombre)
     candidato = nombre
     n = 2
-    while candidato in usados:
+    while candidato.lower() in usados:
         candidato = f'{raiz}-{n}{ext}'
         n += 1
-    usados.add(candidato)
+    usados.add(candidato.lower())
     return candidato

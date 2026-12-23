@@ -1,8 +1,9 @@
 import type * as MuPDF from 'mupdf';
-import { unzipSync, strFromU8 } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { PeticionMotor, ResultadoMotor } from './tipos';
-import { base, escribirIndice, guardarPdf } from './pdf';
+import { base, escribirIndice, corregirUnicode, guardarPdf } from './pdf';
 import { CUOTA_LOCAL } from './catalogo';
+import { estiloParaImpresion, fondosParaMuPdf } from './html-impresion';
 
 export function comprobarEpub(bytes: Uint8Array): void {
   let total = 0, cantidad = 0;
@@ -21,6 +22,45 @@ export function comprobarEpub(bytes: Uint8Array): void {
   }
 }
 
+const FONDO_VACIO = /\bbackground(?:-color)?\s*:[^;}"']*\b(?:none|initial|unset|revert)\b/i;
+
+/** MuPDF.WASM pinta de negro un fondo `none`, y con él la página entera de un libro. */
+function sinFondosNegros(bytes: Uint8Array): Uint8Array {
+  const afectados = unzipSync(bytes, { filter: ({ name }) => /\.(?:css|x?html?)$/i.test(name) });
+  const corregidos: Record<string, Uint8Array> = {};
+  for (const [nombre, datos] of Object.entries(afectados)) {
+    const texto = strFromU8(datos);
+    if (!FONDO_VACIO.test(texto)) continue;
+    corregidos[nombre] = strToU8(/\.css$/i.test(nombre) ? fondosParaMuPdf(texto)
+      : texto.replace(/(<style\b[^>]*>)([^]*?)(<\/style>)/gi, (_todo, abre, css, cierra) => abre + fondosParaMuPdf(css) + cierra)
+        .replace(/(\sstyle\s*=\s*")([^"]*)(")/gi, (_todo, abre, estilo, cierra) => abre + estiloParaImpresion(estilo) + cierra));
+  }
+  if (!Object.keys(corregidos).length) return bytes;
+  return zipSync({ ...unzipSync(bytes), ...corregidos }, { level: 1 });
+}
+
+type EntradaDelLibro = Omit<NonNullable<ReturnType<MuPDF.Document['loadOutline']>>[number], 'down'> & { down?: EntradaDelLibro[] };
+
+function escribirEnlaces(libro: MuPDF.Document, doc: MuPDF.PDFDocument): void {
+  for (let n = 0; n < doc.countPages(); n++) {
+    const origen = libro.loadPage(n), destino = doc.loadPage(n);
+    try {
+      for (const enlace of origen.getLinks()) {
+        try {
+          const uri = enlace.getURI();
+          let objetivo = uri;
+          if (!enlace.isExternal()) {
+            const page = libro.resolveLink(enlace);
+            if (page < 0 || page >= doc.countPages()) continue;
+            objetivo = doc.formatLinkURI({ ...libro.resolveLinkDestination(enlace), chapter: 0, page });
+          } else if (!/^(?:https?|mailto|tel):/i.test(uri)) continue;
+          destino.createLink(enlace.getBounds(), objetivo).destroy();
+        } finally { enlace.destroy(); }
+      }
+    } finally { origen.destroy(); destino.destroy(); }
+  }
+}
+
 export async function convertirEpub(m: typeof MuPDF, p: PeticionMotor,
                                     avance: (hechos: number, total: number) => void): Promise<ResultadoMotor> {
   const entrada = p.archivos[0];
@@ -31,7 +71,7 @@ export async function convertirEpub(m: typeof MuPDF, p: PeticionMotor,
   if (!medidas || !factor) throw new Error('El tamaño de página o letra no es válido.');
   const bytes = new Uint8Array(await entrada.blob.arrayBuffer());
   comprobarEpub(bytes);
-  const libro = m.Document.openDocument(bytes, 'application/epub+zip');
+  const libro = m.Document.openDocument(sinFondosNegros(bytes), 'application/epub+zip');
   const buffer = new m.Buffer();
   try {
     libro.layout(medidas[0], medidas[1], medidas[2]*factor);
@@ -54,7 +94,12 @@ export async function convertirEpub(m: typeof MuPDF, p: PeticionMotor,
     } finally { escritor.destroy(); }
     const doc = new m.PDFDocument(buffer);
     try {
-      escribirIndice(doc, libro.loadOutline() ?? []);
+      const situar = (entradas: EntradaDelLibro[]): EntradaDelLibro[] => entradas.map(entrada => ({ ...entrada,
+        page: entrada.page ?? (entrada.uri ? libro.resolveLink(entrada.uri) : undefined), down: entrada.down && situar(entrada.down) }));
+      escribirIndice(doc, situar(libro.loadOutline() ?? []));
+      escribirEnlaces(libro, doc);
+      corregirUnicode(doc);
+      doc.subsetFonts();
       for(const clave of ['Title','Author','Subject']) {
         const valor = libro.getMetaData('info:'+clave);
         if(valor) doc.setMetaData('info:'+clave,valor);

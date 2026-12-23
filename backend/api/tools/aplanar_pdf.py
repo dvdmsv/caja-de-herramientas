@@ -8,10 +8,9 @@ que se ve pasa a ser lo que hay.
 No tiene vuelta atrás, y es justo para lo que sirve: mandar un formulario
 relleno sabiendo que nadie va a reescribirlo por el camino.
 
-Si MuPDF no puede aplanar o guardar el archivo, se reconstruye con qpdf y se
-intenta otra vez, una sola (`api/reconstruccion.py` cuenta el caso que lo
-trajo). Lo reparado sólo se entrega si conserva los mismos campos, con sus
-valores, y las mismas anotaciones que el original.
+Si MuPDF encuentra daños al leer o aplanar el archivo, se reconstruye con
+qpdf y se intenta otra vez. Lo reparado sólo se entrega si conserva los
+campos, sus valores y las anotaciones del original cuando se pudieron leer.
 """
 import os
 
@@ -21,6 +20,7 @@ from flask import Blueprint, current_app, jsonify
 import config
 from api import current_session, params, progreso, reconstruccion
 from api import limites
+from api.paginas_pdf import corregir_recuento
 from errors import ApiError
 from storage import storage, nombre_seguro
 
@@ -81,25 +81,18 @@ def _aplanar(origen: str, destino: str, nombre: str, campos: bool, anotaciones: 
     """Aplana `origen` en `destino`. Devuelve si hubo que repararlo antes."""
     huella = None
     try:
-        documento = fitz.open(origen)
+        with fitz.open(origen) as documento:
+            corregido, huella = _examinar(documento, nombre, firmados)
+            if not corregido:
+                _fijar(documento, destino, campos, anotaciones)
+                return False
     except Exception as err:
         if _no_se_repara(err):
             raise
-        current_app.logger.warning('MuPDF no abre "%s": %s', nombre, err)
-    else:
-        with documento:
-            _comprobar(documento, nombre, firmados)
-            huella = _huella(documento)
-            try:
-                _fijar(documento, destino, campos, anotaciones)
-                return False
-            except Exception as err:
-                if _no_se_repara(err):
-                    raise
-                current_app.logger.warning('MuPDF no aplana "%s": %s; se reconstruye.',
-                                           nombre, err)
-        # Lo que dejara escrito el intento fallido no puede llegar a entregarse.
-        _borrar(destino)
+        current_app.logger.warning('MuPDF no completa el aplanado de "%s": %s; se reconstruye.',
+                                   nombre, err)
+    # Lo que dejara escrito el intento fallido no puede llegar a entregarse.
+    _borrar(destino)
 
     progreso.comprobar_cancelacion()
     try:
@@ -115,25 +108,21 @@ def _aplanar(origen: str, destino: str, nombre: str, campos: bool, anotaciones: 
 
     try:
         try:
-            reparado = fitz.open(temporal)
+            with fitz.open(temporal) as reparado:
+                _, inventario = _examinar(reparado, nombre, firmados)
+                if huella is not None and inventario != huella:
+                    raise ApiError(f'No se ha podido aplanar "{nombre}" sin perder contenido: '
+                                   'su estructura interna está dañada y, al repararla, cambian '
+                                   'sus campos o sus anotaciones.', 422)
+                _fijar(reparado, destino, campos, anotaciones)
         except Exception as err:
             if _no_se_repara(err):
                 raise
-            raise ApiError(f'"{nombre}" no se ha podido abrir: el archivo está dañado '
-                           'o no es un PDF.', 422) from err
-        with reparado:
-            _comprobar(reparado, nombre, firmados)
-            if huella is not None and _huella(reparado) != huella:
-                raise ApiError(f'No se ha podido aplanar "{nombre}" sin perder contenido: '
-                               'su estructura interna está dañada y, al repararla, cambian '
-                               'sus campos o sus anotaciones.', 422)
-            try:
-                _fijar(reparado, destino, campos, anotaciones)
-            except Exception as err:
-                if _no_se_repara(err):
-                    raise
-                current_app.logger.warning('MuPDF tampoco aplana "%s" reparado: %s', nombre, err)
-                raise _irreparable(nombre) from err
+            current_app.logger.warning('MuPDF tampoco aplana "%s" reparado: %s', nombre, err)
+            if huella is None:
+                raise ApiError(f'"{nombre}" no se ha podido abrir: el archivo está dañado '
+                               'o no es un PDF.', 422) from err
+            raise _irreparable(nombre) from err
     except BaseException:
         _borrar(destino)
         raise
@@ -149,26 +138,31 @@ def _fijar(documento, destino: str, campos: bool, anotaciones: bool) -> None:
     documento.save(destino, garbage=3, deflate=True, clean=True)
 
 
-def _comprobar(documento, nombre: str, firmados: bool) -> None:
+def _examinar(documento, nombre: str, firmados: bool) -> tuple[bool, list]:
     if documento.needs_pass:
         raise ApiError(f'"{nombre}" está protegido con contraseña.', 422)
+    # qpdf reescribe las referencias cruzadas y puede mantener el /Count incorrecto.
+    corregido = corregir_recuento(documento)
+    if not documento.page_count:
+        raise ApiError(f'"{nombre}" no tiene páginas.', 422)
     # Cualquier reescritura invalida una firma, aplanes lo que aplanes. Antes
     # sólo lo decía un aviso genérico de la página; ahora hay que pedirlo.
     if not firmados and _firmado(documento):
         raise ApiError(f'"{nombre}" está firmado digitalmente y aplanarlo invalidaría la '
                        'firma. Si es lo que quieres, marca "Aplanar también los PDF '
                        'firmados".', 422)
+    return corregido, _huella(documento)
 
 
 def _firmado(documento) -> bool:
     """Si algún campo de firma lleva una firma dentro. Uno vacío no cuenta."""
+    mupdf = fitz.mupdf
+    pdf = mupdf.pdf_document_from_fz_document(documento.this)
     for pagina in documento:
         for widget in pagina.widgets(types=[fitz.PDF_WIDGET_TYPE_SIGNATURE]):
-            if documento.xref_get_key(widget.xref, 'V')[0] != 'null':
-                return True
-            # El valor puede ir en el campo padre y no en el widget.
-            tipo, padre = documento.xref_get_key(widget.xref, 'Parent')
-            if tipo == 'xref' and documento.xref_get_key(int(padre.split()[0]), 'V')[0] != 'null':
+            campo = mupdf.pdf_load_object(pdf, widget.xref)
+            valor = mupdf.pdf_dict_get_inheritable(campo, mupdf.PDF_ENUM_NAME_V)
+            if not mupdf.pdf_is_null(valor):
                 return True
     return False
 

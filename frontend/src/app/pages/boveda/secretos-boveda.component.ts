@@ -77,7 +77,9 @@ export class SecretosBovedaComponent implements OnDestroy {
   async copiar(secreto: SecretoGuardado): Promise<void> {
     try {
       await this.boveda.copiar(secreto);
-      avisoExito('Copiada; se borrará en 30 s');
+      avisoExito(this.boveda.copiaTemporal
+        ? 'Se copió temporalmente al portapapeles'
+        : 'Se copió al portapapeles del navegador');
     } catch (error) {
       avisoError(String((error as Error)?.message ?? error));
     }

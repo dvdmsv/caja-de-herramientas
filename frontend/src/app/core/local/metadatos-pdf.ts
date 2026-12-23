@@ -1,7 +1,9 @@
 import type * as MuPDF from 'mupdf';
 import {abrirPdf,guardarPdf,base} from './pdf';
 import type {PeticionMotor,ResultadoMotor} from './tipos';
-import {quitarTextoInvisible} from './ocr-pdf';
+import { filtrarTextoInvisible } from './ocr-contenido';
+import {estampar, numerosPdf} from './marca';
+import { darRecursosALasFormas } from './tachados-pdf';
 
 const campos = [
   ['title','Title','Título'], ['author','Author','Autor'], ['subject','Subject','Asunto'],
@@ -28,6 +30,173 @@ function legible(valor:string):string {
   return r?`${r[3]}/${r[2]}/${r[1]}${r[4]?` ${r[4]}:${r[5]}`:''}`:valor;
 }
 
+function sanearObjetos(trailer: MuPDF.PDFObject): void {
+  const pendientes = [trailer];
+  const vistos = new Set<number>();
+  const vaciarAdjunto = (flujo: MuPDF.PDFObject) => {
+    if (flujo.isStream()) {
+      flujo.writeStream(' ');
+      flujo.delete('Params');
+    }
+  };
+  try {
+    while (pendientes.length) {
+      const objeto = pendientes.pop()!;
+      try {
+        if (objeto.isIndirect()) {
+          const referencia = objeto.asIndirect();
+          if (vistos.has(referencia)) continue;
+          vistos.add(referencia);
+        }
+        if (objeto.isDictionary() || objeto.isStream()) {
+          const accion = objeto.get('S');
+          const tipo = objeto.get('Type');
+          const archivos = objeto.get('EF');
+          try {
+            if (accion.asName() === 'JavaScript') {
+              objeto.delete('S');
+              objeto.delete('JS');
+            }
+            for (const clave of ['Metadata', 'AF', 'EmbeddedFiles']) objeto.delete(clave);
+            if (objeto.isStream() && tipo.asName() === 'Metadata') objeto.writeStream('deleted');
+            if (archivos.isDictionary()) archivos.forEach(flujo => {
+              try { vaciarAdjunto(flujo); } finally { flujo.destroy(); }
+            });
+          } finally { accion.destroy(); tipo.destroy(); archivos.destroy(); }
+        }
+        if (objeto.isDictionary() || objeto.isStream() || objeto.isArray()) {
+          objeto.forEach(hijo => pendientes.push(hijo));
+        }
+      } finally { objeto.destroy(); }
+    }
+  } finally { pendientes.forEach(objeto => objeto.destroy()); }
+}
+
+function fondoTachado(anotacion: MuPDF.PDFAnnotation, objeto: MuPDF.PDFObject): string {
+  const valor = objeto.get('IC');
+  try {
+    const operador = valor.isArray() ? ({ 1: 'g', 3: 'rg', 4: 'k' } as Record<number, string>)[valor.length] : '';
+    if (!operador) return '';
+    const color: number[] = [];
+    valor.forEach(item => {
+      try { if (item.isNumber()) color.push(item.asNumber()); } finally { item.destroy(); }
+    });
+    if (color.length !== valor.length || color.some(canal => canal < 0 || canal > 1)) return '';
+    const [x0, y0, x1, y1] = anotacion.getRect();
+    return `${numerosPdf(color)} ${operador} ${numerosPdf([x0, y0, x1 - x0, y1 - y0])} re f\n`;
+  } finally { valor.destroy(); }
+}
+
+/** Lo que quien preparó el tachado quiso que se leyera en su lugar. */
+function textoTachado(fuente: MuPDF.Font, pagina: MuPDF.PDFPage, objeto: MuPDF.PDFObject): string {
+  const leer = (clave: string) => {
+    const valor = objeto.get(clave);
+    try { return valor.isString() ? valor.asString() : ''; } finally { valor.destroy(); }
+  };
+  const texto = leer('OverlayText').trim();
+  if (!texto) return '';
+  const alineacion = objeto.get('Q'), ajuste = alineacion.isNumber() ? alineacion.asNumber() : 0;
+  alineacion.destroy();
+  const estilo = leer('DA');
+  const color = /(?:^|\s)((?:[\d.]+\s+){1,4}(?:g|rg|k))(?=\s|$)/.exec(estilo)?.[1] ?? '0 g';
+  const glifos = (palabra: string) => [...palabra].map(c => fuente.encodeCharacter(c) || fuente.encodeCharacter('?'));
+  const medir = (palabra: string, cuerpo: number) =>
+    glifos(palabra).reduce((ancho, glifo) => ancho + fuente.advanceGlyph(glifo), 0) * cuerpo;
+  // Se maqueta en el espacio del PDF: en una página girada, el texto gira con ella.
+  const rect = objeto.get('Rect'), esquinas: number[] = [];
+  rect.forEach(valor => { esquinas.push(valor.asNumber()); valor.destroy(); });
+  rect.destroy();
+  const x0 = Math.min(esquinas[0], esquinas[2]), y1 = Math.max(esquinas[1], esquinas[3]);
+  const ancho = Math.abs(esquinas[2] - esquinas[0]), alto = Math.abs(esquinas[3] - esquinas[1]);
+  // Como en Flask, encoge hasta que quepa. Por debajo de 4 puntos no se leería.
+  for (let cuerpo = Number(/([\d.]+)\s+Tf/.exec(estilo)?.[1]) || 11; cuerpo >= 4; cuerpo -= 0.5) {
+    const lineas: string[] = [''];
+    for (const palabra of texto.split(/\s+/)) {
+      const junta = [lineas.at(-1), palabra].filter(Boolean).join(' ');
+      if (lineas.at(-1) && medir(junta, cuerpo) > ancho) lineas.push(palabra);
+      else lineas[lineas.length - 1] = junta;
+    }
+    const interlineado = cuerpo * 1.2;
+    if (lineas.length * interlineado > alto || lineas.some(linea => medir(linea, cuerpo) > ancho)) continue;
+    const arriba = y1 - (alto - lineas.length * interlineado) / 2;
+    return `q ${numerosPdf(pagina.getTransform())} cm BT /F ${cuerpo} Tf ${color}\n` + lineas.map((linea, i) => {
+      const x = x0 + (ancho - medir(linea, cuerpo)) * (ajuste === 1 ? 0.5 : ajuste === 2 ? 1 : 0);
+      const codigos = glifos(linea).map(glifo => glifo.toString(16).padStart(4, '0')).join('');
+      return `1 0 0 1 ${numerosPdf([x, arriba - i * interlineado - cuerpo * 0.95])} Tm <${codigos}> Tj\n`;
+    }).join('') + 'ET Q\n';
+  }
+  return '';
+}
+
+function limpiezaProfunda(m: typeof MuPDF, doc: MuPDF.PDFDocument): void {
+  for (let n = 0; n < doc.countPages(); n++) {
+    const pagina = doc.loadPage(n);
+    const objeto = doc.findPage(n);
+    let tachados = false;
+    let rellenos = '';
+    let fuente: MuPDF.Font | undefined;
+    try {
+      objeto.delete('Thumb');
+      const anotaciones = pagina.getAnnotations();
+      try {
+        for (const anotacion of anotaciones) {
+          const anotada = anotacion.getObject();
+          const respuesta = anotada.get('IRT');
+          try {
+            if (!respuesta.isNull()) pagina.deleteAnnotation(anotacion);
+            else {
+              anotada.delete('Popup');
+              if (anotacion.getType() === 'Redact') {
+                tachados = true;
+                rellenos += fondoTachado(anotacion, anotada)
+                  + textoTachado(fuente ??= new m.Font('Helvetica'), pagina, anotada);
+              }
+            }
+          } finally { respuesta.destroy(); anotada.destroy(); }
+        }
+      } finally { anotaciones.forEach(anotacion => anotacion.destroy()); }
+      if (tachados) darRecursosALasFormas(doc, n);
+      if (tachados) pagina.applyRedactions(false, m.PDFPage.REDACT_IMAGE_NONE,
+        m.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, m.PDFPage.REDACT_TEXT_REMOVE);
+      pagina.update();
+      const lista = objeto.get('Annots');
+      try {
+        if (lista.isArray()) {
+          for (let i = lista.length - 1; i >= 0; i--) {
+            const anotada = lista.get(i);
+            const tipo = anotada.get('Subtype');
+            try { if (tipo.asName() === 'Popup') lista.delete(i); }
+            finally { anotada.destroy(); tipo.destroy(); }
+          }
+        }
+      } finally { lista.destroy(); }
+    } finally { pagina.destroy(); objeto.destroy(); }
+    if (rellenos && fuente) {
+      const referencia = doc.addFont(fuente);
+      try { estampar(m, doc, n, rellenos, { Font: { F: referencia } }); }
+      finally { referencia.destroy(); }
+    }
+    fuente?.destroy();
+    filtrarTextoInvisible(doc, n, { conservarRecortes: true });
+  }
+  const trailer = doc.getTrailer();
+  trailer.delete('Info');
+  sanearObjetos(trailer);
+}
+
+/**
+ * Con la xref en un flujo, MuPDF 1.28.1 pierde en silencio lo que se cambie en el
+ * trailer si es lo primero que se toca: quitar `Info` no lo quitaba. Un cambio
+ * previo en otro objeto crea el trailer que se guardará: hay que pedirlo después.
+ */
+function prepararCabecera(doc: MuPDF.PDFDocument): void {
+  const trailer = doc.getTrailer(), root = trailer.get('Root');
+  try {
+    root.put('CajaTemporal', 1);
+    root.delete('CajaTemporal');
+  } finally { root.destroy(); trailer.destroy(); }
+}
+
 /** Adaptador PDF. Las imágenes se procesan en su adaptador sin rasterizar JPEG. */
 export async function metadatosPdf(m:typeof MuPDF,p:PeticionMotor,avance:(n:number,total:number)=>void):Promise<ResultadoMotor> {
   if(!p.archivos.length)throw new Error('Selecciona al menos un archivo.');
@@ -42,6 +211,7 @@ export async function metadatosPdf(m:typeof MuPDF,p:PeticionMotor,avance:(n:numb
     const id=p.opciones.file_ids?.[i]??String(i);
     const doc=await abrirPdf(m,entrada);
     try {
+      prepararCabecera(doc);
       const trailer=doc.getTrailer(),root=trailer.get('Root');
       try {
         if(inspeccionar) {
@@ -62,40 +232,7 @@ export async function metadatosPdf(m:typeof MuPDF,p:PeticionMotor,avance:(n:numb
           if(Array.isArray(borrar)&&borrar.includes(clave))throw new Error('No se puede borrar y cambiar el mismo dato.');
           fecha(clave,valor.trim());
         }
-        if(fondo) {
-          trailer.delete('Info');root.delete('Metadata');
-          const fields=doc.newNull();try{doc.resetForm(fields,false);}finally{fields.destroy();}
-          for(const [name,ref] of Object.entries(doc.getEmbeddedFiles())) {ref.destroy();doc.deleteEmbeddedFile(name);}
-          for(let n=0;n<doc.countPages();n++) {
-            const page=doc.loadPage(n),obj=doc.findPage(n);
-            try {
-              obj.delete('Thumb');
-              let redactions=false;
-              for(const annotation of page.getAnnotations()) {
-                const annot=annotation.getObject(),reply=annot.get('IRT');
-                try {
-                  if(!reply.isNull()){page.deleteAnnotation(annotation);continue;}
-                  annot.delete('Popup');
-                  if(annotation.getType()==='FileAttachment') {
-                    const stream=annot.get('FS','EF','F');try{if(stream.isStream())stream.writeStream(' ');}finally{stream.destroy();}
-                  }
-                  if(annotation.getType()==='Redact')redactions=true;
-                }finally{reply.destroy();annot.destroy();}
-              }
-              if(redactions)page.applyRedactions(true,m.PDFPage.REDACT_IMAGE_NONE,m.PDFPage.REDACT_LINE_ART_REMOVE_IF_TOUCHED,m.PDFPage.REDACT_TEXT_REMOVE);
-              page.update();
-            }finally{page.destroy();obj.destroy();}
-            quitarTextoInvisible(m,doc,n);
-          }
-          for(let xref=1;xref<doc.countObjects();xref++) {
-            const obj=doc.newIndirect(xref),type=obj.get('Type'),action=obj.get('S');
-            try {
-              if(action.asName()==='JavaScript'){obj.delete('JS');obj.delete('S');}
-              if(obj.isDictionary()||obj.isStream())obj.delete('Metadata');
-              if(type.asName()==='Metadata'&&obj.isStream())obj.writeStream('deleted');
-            }finally{obj.destroy();type.destroy();action.destroy();}
-          }
-        }
+        if(fondo) limpiezaProfunda(m, doc);
         if(borrar===null) {trailer.delete('Info');root.delete('Metadata');}
         else {
           // Tras la limpieza a fondo ya no hay Info: no queda nada que borrar.
@@ -108,7 +245,7 @@ export async function metadatosPdf(m:typeof MuPDF,p:PeticionMotor,avance:(n:numb
           doc.setMetaData('info:'+campo[1],fecha(clave,(valor as string).trim()));
         }
         const sinCambios=!fondo&&Array.isArray(borrar)&&borrar.length===0&&Object.keys(nuevos).length===0;
-        resultado.archivos.push({name:base(entrada.name)+(fondo||borrar===null||(Array.isArray(borrar)&&borrar.length)?'-sin-metadatos.pdf':'-metadatos.pdf'),blob:sinCambios?entrada.blob:guardarPdf(doc,{clean:true,...(fondo?{garbage:2}:{})})});
+        resultado.archivos.push({name:base(entrada.name)+(fondo||borrar===null||(Array.isArray(borrar)&&borrar.length)?'-sin-metadatos.pdf':'-metadatos.pdf'),blob:sinCambios?entrada.blob:guardarPdf(doc,fondo?{clean:true,garbage:2}:{})});
       }finally{root.destroy();trailer.destroy();}
     }finally{doc.destroy();avance(i+1,p.archivos.length);}
   }

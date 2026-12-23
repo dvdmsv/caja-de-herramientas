@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Ilustraciones incrustadas</title></head>
+<body>
+  <h1>Ilustraciones del informe</h1>
+  <p>Diagrama interno</p>
+  <svg width="40" height="30" viewBox="0 0 40 30" aria-label="Rectángulo magenta">
+    <defs><rect id="cuadro" width="40" height="30" fill="#d020a0"/></defs>
+    <use xlink:href="#cuadro" xmlns:xlink="http://www.w3.org/1999/xlink"/>
+  </svg>
+  <p>Diagrama en data</p>
+  <img alt="Rectángulo verde" src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='48'%20height='32'%3E%3Crect%20width='48'%20height='32'%20fill='%2300b060'/%3E%3C/svg%3E">
+  <p>Diagrama en Base64</p>
+  <img alt="Rectángulo azul" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1NiIgaGVpZ2h0PSIzNiI+PHJlY3Qgd2lkdGg9IjU2IiBoZWlnaHQ9IjM2IiBmaWxsPSIjMzA2MGMwIi8+PC9zdmc+">
+  <p><img alt="Diagrama no disponible" src="data:image/svg+xml,archivo%20ilegible"></p>
+</body>
+</html>

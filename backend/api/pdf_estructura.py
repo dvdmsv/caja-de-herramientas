@@ -34,28 +34,45 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from math import floor, isfinite
+from urllib.parse import quote
 
 import fitz  # PyMuPDF
+from markdown_it import MarkdownIt
+
+from api.imagenes_pdf import clave_aparicion, rasterizar_colocacion, rasterizar_enmascarada, recortes_de_imagenes
+from api.pdf_geometria import matriz_pagina
+from api.pdf_notas import enlazar_notas
 
 # Banderas de PyMuPDF para cada tramo de texto.
 _CURSIVA, _MONO, _NEGRITA = 2, 8, 16
+_RECORTADO = 64  # char_flags de un carácter usado como recorte en PyMuPDF.
+_ENLACE_EXTERNO = re.compile(r'^(https?|mailto|tel|ftp):', re.IGNORECASE)
+_LECTOR_EN_LINEA = MarkdownIt('commonmark', {'html': False, 'xhtmlOut': True})
 
 # Sin TEXT_PRESERVE_LIGATURES: así «ﬁ» sale como «fi» y el texto se puede buscar.
 _FLAGS_TEXTO = fitz.TEXT_PRESERVE_WHITESPACE | fitz.TEXT_MEDIABOX_CLIP | fitz.TEXT_DEHYPHENATE
 
-VINETA = re.compile(r'^\s*([•◦▪‣○●■□–—\-*·])\s+(.*)$')
+VINETA = re.compile(r'^\s*([•◦▪‣○●■□–—+\-*·])\s+(.*)$')
 NUMERADA = re.compile(r'^\s*(\d{1,3}|[a-zA-Z])([.)])\s+(.*)$')
 NUMERO_PAGINA = re.compile(
     r'^\s*(p[aá]g(ina|\.)?\s*)?\d{1,4}(\s*(de|/|of)\s*\d{1,4})?\s*$', re.IGNORECASE)
-NUMERICO = re.compile(r'^[−\-+]?\s*[\d.,\s]*\d\s*(€|%|\$|£)?$')
+VALOR_NUMERICO = re.compile(r'^[-+−]?\s*[€$£]?\s*[0-9]+(?:[.,\s][0-9]+)*\s*[€$£%]?$')
 
-MARCA_SUELTA = re.compile(r'^([•◦▪‣○●■□–—\-*·]|\d{1,3}[.)]|\[[ xX]\])$')
+MARCA_SUELTA = re.compile(r'^([•◦▪‣○●■□–—\-*·]|(?:\d{1,3}|[a-zA-Z])[.)]|\[[ xX]\])$')
+# Word y LibreOffice dibujan las viñetas con Symbol y Wingdings, cuyos signos
+# llegan como caracteres privados: sin traducir no se reconoce la lista.
+VINETA_SIMBOLO = re.compile(r'^(\s*)[\uf020-\uf0ff](?=\s|$)')
 TAREA = re.compile(r'^\s*\[([ xX])\]\s+(.*)$')
 
 # Lado de una casilla dibujada, en puntos: de un 6 pt de formulario apretado a
 # la de 14 pt de un impreso generoso.
 CASILLA_MINIMA, CASILLA_MAXIMA = 5, 16
+
+# Hueco que separa dos celdas del mismo renglón, en proporción a la letra. MuPDF
+# ya deja en la misma línea lo que está a un espacio normal.
+HUECO_ENTRE_CELDAS = 0.7
 
 # Franja de la página, por arriba y por abajo, donde viven cabeceras y pies.
 FRANJA = 0.08
@@ -71,6 +88,8 @@ class Tramo:
     x0: float
     x1: float
     crudo: bool = False  # Markdown ya escrito (la casilla «[x]»): no se escapa
+    enlace: str | None = None
+    base_y: float | None = None
 
 
 @dataclass
@@ -81,6 +100,9 @@ class Linea:
     y0: float
     x1: float
     y1: float
+    nota_al_pie: bool = False
+    # Los demás renglones de la nota, aunque estén en el folio siguiente.
+    seguidas: list[Linea] = field(default_factory=list)
 
     @property
     def texto(self) -> str:
@@ -110,6 +132,7 @@ class Renglon:
     y0: float
     y1: float
     pagina: int
+    continuacion: bool = False
 
     @property
     def lineas(self) -> list[Linea]:
@@ -138,12 +161,13 @@ class Tabla:
     y0: float
     pagina: int
     alineada_derecha: list[bool] = field(default_factory=list)
+    caja: Caja | None = None
 
 
 # ─── Lectura ────────────────────────────────────────────────────────────────
 
 
-def pdf_a_markdown(ruta: str, imagenes: dict | None = None) -> str:
+def pdf_a_markdown(ruta: str, imagenes: dict | None = None, *, conservar_enlaces: bool = False) -> str:
     """El PDF en Markdown.
 
     Con `imagenes` (un diccionario vacío), además coloca cada imagen del PDF en
@@ -152,12 +176,21 @@ def pdf_a_markdown(ruta: str, imagenes: dict | None = None) -> str:
     ilustraciones está incompleto. **Va apagado de serie**: «Documento a
     Markdown» y «Comparar PDF» no lo piden, y para ellos una imagen sería ruido.
     """
+    destinos = {}
     with fitz.open(ruta) as documento:
-        paginas = [_leer_pagina(pagina, numero) for numero, pagina in enumerate(documento)]
-        alto = [pagina.rect.height for pagina in documento]
+        for pagina in documento:
+            enderezar(pagina)
+        paginas = [_leer_pagina(pagina, numero, para_epub=imagenes is not None,
+                                enlaces=enlaces_de_pagina(documento, pagina, destinos) if conservar_enlaces else ())
+                   for numero, pagina in enumerate(documento)]
+        cajas = [pagina.rect for pagina in documento]
         colocadas = _imagenes(documento, imagenes) if imagenes is not None else {}
 
-    cuerpo, pies = _quitar_cabeceras_y_pies(paginas, alto, len(alto))
+    altos = [caja.height for caja in cajas]
+    if conservar_enlaces:
+        enlazar_notas([(numero, lineas, altos[numero]) for numero, lineas, _ in paginas],
+                      lambda numero, punto: _registrar_destino(destinos, numero, punto))
+    cuerpo, pies = _quitar_cabeceras_y_pies(paginas, altos, len(cajas))
     lineas = [linea for _, lineas_pagina, _ in cuerpo for linea in lineas_pagina]
     if not any(linea.texto.strip() for linea in lineas) and not any(t for _, _, t in cuerpo):
         return ''
@@ -165,47 +198,127 @@ def pdf_a_markdown(ruta: str, imagenes: dict | None = None) -> str:
     tamano_cuerpo = _tamano_dominante(lineas)
     bloques = []
     for numero, lineas_pagina, tablas in cuerpo:
-        renglones = _renglones(lineas_pagina, numero)
-        de_la_pagina = _componer_pagina(renglones, tablas, tamano_cuerpo, colocadas.get(numero, []))
+        de_la_pagina = _componer_pagina(
+            lineas_pagina, tablas, tamano_cuerpo, colocadas.get(numero, []), cajas[numero], numero)
+        portada = numero == 0 and len(cuerpo) > 1 and _es_portada(de_la_pagina, tamano_cuerpo)
+        if numero in destinos:
+            _asignar_anclas(de_la_pagina, destinos[numero])
         bloques.extend(de_la_pagina)
-        if numero == 0 and len(cuerpo) > 1 and _es_portada(de_la_pagina, tamano_cuerpo):
+        if portada:
             bloques.append(Bloque('salto'))
 
-    bloques = _unir_tablas_partidas(bloques)
+    bloques = _unir_tablas_partidas(bloques, cajas)
     niveles = _niveles_de_titulo(bloques, tamano_cuerpo)
-    partes = [_escribir(bloque, niveles) for bloque in bloques]
-    partes.extend(_parrafo_simple(pie) for pie in pies)
+    partes = []
+    for bloque in bloques:
+        partes.extend(f'<a id="{ancla}"></a>' for ancla in bloque.anclas)
+        if bloque.tipo != 'ancla':
+            partes.append(_escribir(bloque, niveles))
+    partes.extend(pies)
     return '\n\n'.join(parte for parte in partes if parte.strip()).strip() + '\n'
 
 
-def _leer_pagina(pagina: fitz.Page, numero: int):
-    tablas = _tablas_con_rejilla(pagina, numero)
+def enlaces_de_pagina(documento: fitz.Document, pagina: fitz.Page, destinos: dict) -> list[tuple[fitz.Rect, str]]:
+    try:
+        enlaces = pagina.get_links()
+    except (ValueError, RuntimeError):
+        return []
+    resultado = []
+    for enlace in enlaces:
+        url = enlace.get('uri')
+        numero = enlace.get('page')
+        # PyMuPDF da un `[página /Fit]` como enlace con nombre, con la página en texto y contada desde uno.
+        ajustado = enlace['kind'] == fitz.LINK_NAMED and isinstance(numero, str) and numero.isdecimal()
+        if ajustado:
+            numero = int(numero) - 1
+        if enlace['kind'] == fitz.LINK_URI and url and _ENLACE_EXTERNO.match(url) and not re.search(r'[\x00-\x1f\x7f]', url):
+            resultado.append((enlace['from'] * pagina.derotation_matrix, url))
+        elif isinstance(numero, int) and 0 <= numero < len(documento) and (
+            ajustado or enlace['kind'] == fitz.LINK_GOTO or enlace['kind'] == fitz.LINK_NAMED and enlace.get('nameddest')
+        ):
+            punto = enlace.get('to')
+            if isinstance(punto, fitz.Point):
+                pagina_destino = documento[numero]
+                if enlace['kind'] == fitz.LINK_NAMED:
+                    # PyMuPDF devuelve los destinos con nombre en coordenadas PDF.
+                    punto = punto * matriz_pagina(pagina_destino)
+                punto = punto * pagina_destino.derotation_matrix
+                clave = tuple(round(v, 1) if isfinite(v) else None for v in punto)
+            else:
+                clave = (None, None)
+            resultado.append((enlace['from'] * pagina.derotation_matrix, _registrar_destino(destinos, numero, clave)))
+    return resultado
+
+
+def _registrar_destino(destinos: dict, numero: int, punto: tuple) -> str:
+    de_la_pagina = destinos.setdefault(numero, {})
+    ancla = de_la_pagina.setdefault(punto, f'pdf-dest-{numero + 1}-{len(de_la_pagina) + 1}')
+    return '#' + ancla
+
+
+# Cuánto hay que girar la página para que se lea derecho un texto que corre en esa dirección.
+_GIRO_PARA_LEER = {(0, -1): 90, (-1, 0): 180, (0, 1): 270}
+
+
+def enderezar(pagina: fitz.Page) -> None:
+    """Deja derecha una página cuyo texto está casi todo girado.
+
+    Una hoja apaisada suele ser una vertical con el contenido tumbado y un
+    `/Rotate`: leída sin él, cada renglón parecía una marca lateral y se perdía
+    la página entera. Sólo cambia el documento en memoria.
+    """
+    direcciones = Counter()
+    for bloque in pagina.get_text('dict', flags=fitz.TEXT_PRESERVE_WHITESPACE)['blocks']:
+        for linea in bloque.get('lines', ()):
+            direccion = tuple(round(valor) for valor in linea['dir'])
+            direcciones[direccion] += sum(len(span['text'].strip()) for span in linea['spans'])
+    if not direcciones:
+        return
+    dominante, cantidad = direcciones.most_common(1)[0]
+    if dominante in _GIRO_PARA_LEER and cantidad * 2 > direcciones.total():
+        pagina.set_rotation(_GIRO_PARA_LEER[dominante])
+        pagina.remove_rotation()
+    elif pagina.rotation:
+        # El texto ya corre derecho sin el giro, que es como lo da PyMuPDF.
+        pagina.set_rotation(0)
+
+
+def _leer_pagina(pagina: fitz.Page, numero: int, para_epub: bool = False, enlaces=()):
+    tablas = _tablas_con_rejilla(pagina, numero, enlaces)
     zonas = [fitz.Rect(t_bbox) for t_bbox, _ in tablas]
     lineas: list[Linea] = []
-    datos = pagina.get_text('dict', flags=_FLAGS_TEXTO)
-    for bloque in datos['blocks']:
-        for bruta in bloque.get('lines', []):
-            if abs(bruta['dir'][1]) > 0.1:  # texto girado: sellos, marcas laterales
-                continue
-            tramos = [_tramo(s) for s in bruta['spans'] if s['text']]
-            if not ''.join(t.texto for t in tramos).strip():
-                continue
-            x0, y0, x1, y1 = bruta['bbox']
-            centro = fitz.Point((x0 + x1) / 2, (y0 + y1) / 2)
-            if any(centro in zona for zona in zonas):
-                continue
-            lineas.append(Linea(tramos, x0, y0, x1, y1))
+    texto = pagina.get_textpage(flags=_FLAGS_TEXTO)
+    datos = texto.extractRAWDICT() if enlaces else texto.extractDICT()
+    brutas = [bruta for bloque in datos['blocks'] for bruta in bloque.get('lines', [])]
+    completas = texto.extractText().split('\n')[:-1]
+    for bruta, completa in zip(brutas, completas if len(completas) == len(brutas) else [''] * len(brutas)):
+        if abs(bruta['dir'][1]) > 0.1:  # texto girado: sellos, marcas laterales
+            continue
+        x0, y0, x1, y1 = bruta['bbox']
+        centro = fitz.Point((x0 + x1) / 2, (y0 + y1) / 2)
+        if any(centro in zona for zona in zonas):
+            continue
+        tramos = _tramos_linea(bruta, enlaces, para_epub)
+        leido = ''.join(t.texto for t in tramos)
+        if not leido.strip():
+            continue
+        # Un `ActualText` más largo que lo dibujado llega cortado por aquí y
+        # entero en el texto llano.
+        if len(completa) > len(leido) and completa.replace('\u00a0', ' ').startswith(leido):
+            tramos[-1].texto += completa[len(leido):]
+        _traducir_vineta(tramos)
+        lineas.append(Linea(tramos, x0, y0, x1, y1))
     lineas = _sin_negrita_simulada(lineas)
     _poner_casillas(pagina, lineas)
-    return numero, lineas, [tabla for _, tabla in tablas]
+    return numero, lineas, tablas
 
 
 # Lo más pequeño que se considera una imagen de contenido, en puntos por lado.
 # Por debajo son adornos: viñetas dibujadas, iconos de un pie, separadores.
 IMAGEN_MINIMA = 48
 
-# Una imagen que sale en tantas páginas o más es decoración (el logotipo de la
-# cabecera, una trama de fondo), igual que el texto que se repite en las franjas.
+# Una imagen que ocupa el mismo lugar de cabecera o pie en tantas páginas se
+# considera decoración, igual que el texto que se repite en las franjas.
 IMAGEN_REPETIDA = 3
 
 # Los formatos que un lector de EPUB enseña tal cual; los demás (JPEG 2000,
@@ -213,44 +326,88 @@ IMAGEN_REPETIDA = 3
 FORMATOS_WEB = {'png', 'jpeg', 'jpg', 'gif'}
 
 
+def _posicion_decorativa(caja: fitz.Rect, pagina: fitz.Rect) -> tuple | None:
+    if caja.y0 <= pagina.y0 + pagina.height * FRANJA and caja.y1 <= pagina.y0 + pagina.height * .2:
+        origen, lado = pagina.y0, 'cabecera'
+    elif caja.y1 >= pagina.y1 - pagina.height * FRANJA and caja.y0 >= pagina.y1 - pagina.height * .2:
+        origen, lado = pagina.y1, 'pie'
+    else:
+        return None
+    return lado, *(floor(v / 2 + .5) for v in (caja.x0 - pagina.x0, caja.y0 - origen, caja.width, caja.height))
+
+
 def _imagenes(documento: fitz.Document, destino: dict) -> dict:
     """Las imágenes de contenido de cada página, como bloques con su altura.
 
     Deja los bytes en `destino`, con la ruta con la que las nombra el Markdown.
-    Cada imagen se guarda una vez aunque se use en varios sitios.
+    Una imagen o variante se guarda una vez aunque se use en varios sitios.
     """
     usos = Counter()
     por_pagina = []
     for pagina in documento:
         vistas = []
-        for info in pagina.get_image_info(xrefs=True):
-            caja = fitz.Rect(info['bbox']) & pagina.rect
+        caja_pagina = pagina.rect * pagina.derotation_matrix
+        imagenes = pagina.get_image_info(xrefs=True)
+        recortes_pagina, tenues = recortes_de_imagenes(pagina)
+        apariciones = []
+        for info in imagenes:
+            matriz = info['transform']
+            cola = recortes_pagina.get(clave_aparicion(matriz, info['width'], info['height']))
+            if not cola and not info.get('xref'):
+                # Un sombreado, que MuPDF también cuenta como imagen: es dibujo, no una ilustración.
+                continue
+            apariciones.append((info.get('xref', 0), fitz.Rect(info['bbox']), matriz,
+                                cola.popleft() if cola else None, None))
+        for tenue in tenues:
+            apariciones.append((0, fitz.Rect(0, 0, 1, 1) * tenue.matriz, tuple(tenue.matriz), tenue.aparicion, tenue.imagen))
+        for xref, caja, matriz, aparicion, imagen in apariciones:
+            caja &= caja_pagina
+            opacidad = aparicion.opacidad if aparicion else 1
+            if opacidad <= 0:
+                continue
+            recortes = tuple(r for r in (aparicion.recortes if aparicion else ()) if not (r.rectangulo and caja in r.caja))
+            for recorte in recortes:
+                caja &= recorte.caja
             if caja.is_empty or caja.width < IMAGEN_MINIMA or caja.height < IMAGEN_MINIMA:
                 continue
-            vistas.append((info.get('xref', 0), caja))
-        usos.update({xref for xref, _ in vistas if xref})
+            posicion = _posicion_decorativa(caja, caja_pagina)
+            vistas.append((xref, caja, matriz, (xref, posicion) if xref and posicion else None, recortes, opacidad, imagen,
+                           aparicion.enmascarada if aparicion else None))
+        usos.update({posicion for _, _, _, posicion, *_ in vistas if posicion is not None})
         por_pagina.append(vistas)
 
     colocadas: dict[int, list] = {}
-    nombres: dict[int, str] = {}
+    nombres: dict[tuple, str] = {}
+    nombres_recortadas: dict[bytes, str] = {}
     for numero, vistas in enumerate(por_pagina):
-        for xref, caja in vistas:
-            if xref and usos[xref] >= IMAGEN_REPETIDA:
+        for xref, caja, matriz, posicion, recortes, opacidad, imagen, enmascarada in vistas:
+            if posicion and usos[posicion] >= IMAGEN_REPETIDA:
                 continue
-            nombre = nombres.get(xref) if xref else None
+            propia = bool(recortes) or imagen is not None or enmascarada is not None
+            a, b, c, d, x, y = matriz
+            normal = not recortes and not enmascarada and opacidad == 1 and a > 0 and d > 0 and abs(b) + abs(c) < .001 and all(
+                abs(valor - borde) < .001 for valor, borde in zip((x, y, x + a, y + d), caja))
+            clave = (xref,) if normal else (xref, a, b, c, d, x - caja.x0, y - caja.y0, caja.width, caja.height, opacidad)
+            nombre = nombres.get(clave) if xref and not propia else None
             if nombre is None:
-                datos, extension = _bytes_de_imagen(documento, documento[numero], xref, caja)
+                datos, extension = _bytes_de_imagen(documento, documento[numero], xref, caja,
+                                                    None if normal else matriz, recortes, opacidad, imagen, enmascarada)
                 if not datos:
                     continue
-                nombre = f'imagenes/img-{len(destino) + 1:03d}.{extension}'
-                destino[nombre] = datos
-                if xref:
-                    nombres[xref] = nombre
-            colocadas.setdefault(numero, []).append(Bloque('imagen', items=[nombre], y0=caja.y0))
+                nombre = nombres_recortadas.get(datos) if propia else None
+                if nombre is None:
+                    nombre = f'imagenes/img-{len(destino) + 1:03d}.{extension}'
+                    destino[nombre] = datos
+                    if propia:
+                        nombres_recortadas[datos] = nombre
+                    elif xref:
+                        nombres[clave] = nombre
+            colocadas.setdefault(numero, []).append((tuple(caja), Bloque('imagen', items=[nombre], y0=caja.y0, caja=tuple(caja))))
     return colocadas
 
 
-def _bytes_de_imagen(documento: fitz.Document, pagina: fitz.Page, xref: int, caja: fitz.Rect):
+def _bytes_de_imagen(documento: fitz.Document, pagina: fitz.Page, xref: int, caja: fitz.Rect, matriz: tuple | None,
+                     recortes: tuple, opacidad: float, imagen, enmascarada: tuple[int, int, int] | None):
     """Los bytes de una imagen, en un formato que un lector de EPUB sepa enseñar.
 
     Tal cual si ya lo está (una foto sigue siendo el mismo JPEG, sin perder
@@ -259,8 +416,12 @@ def _bytes_de_imagen(documento: fitz.Document, pagina: fitz.Page, xref: int, caj
     la página) se rasterizan recortando su caja.
     """
     try:
+        if enmascarada:
+            return rasterizar_enmascarada(pagina, enmascarada, matriz, caja), 'png'
+        if matriz is not None and (xref or imagen is not None):
+            return rasterizar_colocacion(documento, xref, matriz, caja, recortes, opacidad, imagen), 'png'
         if not xref:
-            return pagina.get_pixmap(clip=caja, dpi=150).tobytes('png'), 'png'
+            return pagina.get_pixmap(clip=caja * pagina.rotation_matrix, dpi=150).tobytes('png'), 'png'
         extraida = documento.extract_image(xref)
         extension = (extraida.get('ext') or '').lower()
         if extraida.get('smask') or extension not in FORMATOS_WEB:
@@ -317,16 +478,67 @@ def _casilla_marcada(pagina: fitz.Page, rect: fitz.Rect) -> bool:
     return bool(muestras) and sum(muestras) / len(muestras) < 200
 
 
-def _tramo(span) -> Tramo:
+def _tramos_linea(linea, enlaces, para_epub: bool = False) -> list[Tramo]:
+    caja_linea = fitz.Rect(linea['bbox'])
+    candidatos = [(rect, uri) for rect, uri in enlaces if rect.intersects(caja_linea)]
+    tramos = []
+    for span in linea['spans']:
+        if para_epub and span.get('alpha') == 0 and span.get('char_flags', 0) & _RECORTADO:
+            continue
+        caracteres = span.get('chars', ())
+        texto = span.get('text') if 'text' in span else ''.join(c['c'] for c in caracteres)
+        if not texto:
+            continue
+        tramo = _tramo(span, texto)
+        if not candidatos or not caracteres:
+            tramos.append(tramo)
+            continue
+        previo = None
+        for caracter in caracteres:
+            x0, y0, x1, y1 = caracter['bbox']
+            centro = ((x0 + x1) / 2, (y0 + y1) / 2)
+            destino = next((uri for rect, uri in candidatos if centro in rect), None)
+            letra = caracter['c'].replace('\u00a0', ' ')
+            if previo is not None and previo.enlace == destino:
+                previo.texto += letra
+                previo.x1 = max(previo.x1, x1)
+            else:
+                previo = replace(tramo, texto=letra, x0=x0, x1=x1, enlace=destino)
+                tramos.append(previo)
+    return tramos
+
+
+def _traducir_vineta(tramos: list[Tramo]) -> None:
+    primero = tramos[0]
+    primero.texto = VINETA_SIMBOLO.sub(r'\1•', primero.texto)
+    # El segundo nivel de Word es una «o» de Courier delante de texto que no lo es.
+    if primero.mono and primero.texto.strip() == 'o' and any(t.texto.strip() and not t.mono for t in tramos[1:]):
+        primero.texto = '◦ '
+
+
+def _es_marca_suelta(celda: list[Linea], siguiente: list[Linea]) -> bool:
+    texto = ''.join(l.texto for l in celda).strip()
+    if MARCA_SUELTA.match(texto):
+        return True
+    if texto == 'o' and all(l.mono for l in celda) and not siguiente[0].mono:
+        celda[0].tramos = [replace(celda[0].tramos[0], texto='◦')]
+        return True
+    return False
+
+
+def _tramo(span, texto: str) -> Tramo:
     fuente = span['font'].lower()
     flags = span['flags']
     return Tramo(
-        texto=span['text'].replace('\u00a0', ' '),
+        texto=texto.replace('\u00a0', ' '),
         tamano=round(span['size'], 1),
         negrita=bool(flags & _NEGRITA) or any(p in fuente for p in ('bold', 'black', 'heavy', 'semibold')),
         cursiva=bool(flags & _CURSIVA) or 'italic' in fuente or 'oblique' in fuente,
-        mono=bool(flags & _MONO) or any(p in fuente for p in ('mono', 'courier', 'consolas', 'code')),
+        # La letra invisible del OCR se declara de ancho fijo, y no es código.
+        mono='glyphless' not in fuente and (
+            bool(flags & _MONO) or any(p in fuente for p in ('mono', 'courier', 'consolas', 'code'))),
         x0=span['bbox'][0], x1=span['bbox'][2],
+        base_y=span['origin'][1],
     )
 
 
@@ -375,7 +587,7 @@ def merece_ser_tabla(columnas: int, filas: int, llenas: int, lineas_en_la_mayor:
     return lineas_en_la_mayor <= 6
 
 
-def _tablas_con_rejilla(pagina: fitz.Page, numero: int):
+def _tablas_con_rejilla(pagina: fitz.Page, numero: int, enlaces=()):
     """Las tablas que se ven dibujadas. Descarta lo que sólo es un marco.
 
     Sin al menos dos bordes horizontales y dos verticales dibujados no puede
@@ -393,7 +605,7 @@ def _tablas_con_rejilla(pagina: fitz.Page, numero: int):
         return []
     resultado = []
     for tabla in encontradas:
-        celdas = [[_celda_rejilla(pagina, rect) for rect in fila.cells] for fila in tabla.rows]
+        celdas = [[_celda_rejilla(pagina, rect, enlaces) for rect in fila.cells] for fila in tabla.rows]
         llenas = [c for fila in celdas for c in fila if c and c[0]]
         if not llenas:
             continue
@@ -401,7 +613,9 @@ def _tablas_con_rejilla(pagina: fitz.Page, numero: int):
         if not merece_ser_tabla(tabla.col_count, tabla.row_count, len(llenas),
                                 max(len(c[1]) for c in llenas), de_formulario):
             continue
-        resultado.append((tabla.bbox, _tabla_de_celdas(celdas, tabla.bbox[1], numero)))
+        extraida = _tabla_de_celdas(celdas, tabla.bbox[1], numero)
+        extraida.caja = tabla.bbox
+        resultado.append((tabla.bbox, extraida))
     return resultado
 
 
@@ -427,16 +641,18 @@ def _puede_tener_rejilla(pagina: fitz.Page) -> bool:
     return False
 
 
-def _celda_rejilla(pagina: fitz.Page, rect):
+def _celda_rejilla(pagina: fitz.Page, rect, enlaces=()):
     """(texto en Markdown, líneas con su tamaño) de una celda."""
     if rect is None:
         return None
-    datos = pagina.get_text('dict', clip=fitz.Rect(rect), flags=_FLAGS_TEXTO)
+    caja = fitz.Rect(rect)
+    candidatos = [(area, uri) for area, uri in enlaces if caja.intersects(area)]
+    datos = pagina.get_text('rawdict' if candidatos else 'dict', clip=caja, flags=_FLAGS_TEXTO)
     lineas = []
     for bloque in datos['blocks']:
         for bruta in bloque.get('lines', []):
-            tramos = [_tramo(s) for s in bruta['spans'] if s['text'].strip()]
-            if tramos:
+            tramos = _tramos_linea(bruta, candidatos)
+            if any(tramo.texto.strip() for tramo in tramos):
                 lineas.append(Linea(tramos, *bruta['bbox']))
     lineas = _sin_negrita_simulada(lineas)
     return (_texto_celda(lineas), lineas)
@@ -487,7 +703,7 @@ def _quitar_cabeceras_y_pies(paginas, altos, total):
     dominante = _tamano_dominante([l for _, lineas, _ in paginas for l in lineas])
 
     def _en_franja(linea, alto):
-        return _en_la_franja(linea, alto) and linea.tamano <= dominante * 1.1
+        return not linea.nota_al_pie and _en_la_franja(linea, alto) and linea.tamano <= dominante * 1.1
 
     if total < 2:
         # Con una sola página no hay repetición que buscar. Se quita el número
@@ -524,9 +740,11 @@ def _quitar_cabeceras_y_pies(paginas, altos, total):
             if _en_franja(linea, altos[numero]) and (firma in repetidas or NUMERO_PAGINA.match(texto)):
                 # Lo que es igual en todas las páginas es información (un
                 # teléfono, un aviso); lo que cambia lleva el número de página.
-                if len(textos.get(firma, ())) == 1 and texto not in pies \
-                        and not NUMERO_PAGINA.match(texto):
-                    pies.append(texto)
+                if len(textos.get(firma, ())) == 1 and not NUMERO_PAGINA.match(texto):
+                    nota = (_proteger_inicio(_texto_celda([linea])) if any(t.enlace for t in linea.tramos)
+                            else _parrafo_simple(texto))
+                    if nota not in pies:
+                        pies.append(nota)
                 continue
             conservadas.append(linea)
         limpias.append((numero, conservadas, tablas))
@@ -572,12 +790,12 @@ def _renglones(lineas: list[Linea], pagina: int) -> list[Renglon]:
         for linea in lineas_ordenadas[1:]:
             anterior = celdas[-1][-1]
             hueco = linea.x0 - anterior.x1
-            if hueco > max(linea.tamano, anterior.tamano) * 1.1:
+            if hueco > max(linea.tamano, anterior.tamano) * HUECO_ENTRE_CELDAS:
                 celdas.append([linea])
             else:
                 celdas[-1].append(linea)
         # Una viñeta o un número sueltos, separados de su texto, van con él.
-        if len(celdas) > 1 and MARCA_SUELTA.match(''.join(l.texto for l in celdas[0]).strip()):
+        if len(celdas) > 1 and _es_marca_suelta(celdas[0], celdas[1]):
             celdas[0:2] = [celdas[0] + celdas[1]]
         renglon.celdas = celdas
     return renglones
@@ -592,43 +810,172 @@ class Bloque:
     alineacion: str = ''
     items: list = field(default_factory=list)
     y0: float = 0
+    caja: Caja | None = None
+    anclas: list[str] = field(default_factory=list)
 
 
-def _componer_pagina(renglones: list[Renglon], tablas: list[Tabla], cuerpo: float,
-                     imagenes: list | None = None) -> list[Bloque]:
-    if not renglones and not tablas:
-        return list(imagenes or [])
-    izquierda = min((r.x0 for r in renglones), default=0)
-    derecha = max((r.x1 for r in renglones), default=0)
+Caja = tuple[float, float, float, float]
+ElementoPagina = tuple[Caja, Linea | Bloque]
 
-    elementos: list[Bloque] = []
-    elementos.extend(Bloque('tabla', tabla=t, y0=t.y0) for t in tablas)
-    # Sin renglones, así que `_fusionar` no las junta con nada.
-    elementos.extend(imagenes or [])
 
+def _asignar_anclas(bloques: list[Bloque], destinos: dict) -> None:
+    if not bloques:
+        # Una página sin texto puede seguir siendo el destino de un salto.
+        bloques.append(Bloque('ancla', anclas=list(destinos.values())))
+        return
+
+    def caja_de(bloque):
+        if bloque.caja:
+            return bloque.caja
+        if bloque.tabla and bloque.tabla.caja:
+            return bloque.tabla.caja
+        if bloque.renglones:
+            return (min(r.x0 for r in bloque.renglones), min(r.y0 for r in bloque.renglones),
+                    max(r.x1 for r in bloque.renglones), max(r.y1 for r in bloque.renglones))
+        return (0, bloque.y0, 0, bloque.y0)
+
+    cajas = [caja_de(bloque) for bloque in bloques]
+
+    def distancia(punto, caja):
+        return sum(max(caja[i] - v, 0, v - caja[i + 2]) for i, v in enumerate(punto) if v is not None)
+
+    for punto, ancla in destinos.items():
+        indice = min(range(len(bloques)), key=lambda i: distancia(punto, cajas[i]))
+        bloques[indice].anclas.append(ancla)
+
+
+@dataclass
+class Columnas:
+    inicio: int
+    fin: int
+    izquierda: list[ElementoPagina]
+    derecha: list[ElementoPagina]
+    coincidencias: int
+
+
+def _columnas(elementos: list[ElementoPagina], pagina: fitz.Rect) -> list[Columnas]:
+    """Localiza canales verticales con renglones de texto a ambos lados."""
+    margenes: dict[int, list[Caja]] = {}
+    for caja, elemento in elementos:
+        if not isinstance(elemento, Linea):
+            continue
+        x = floor(caja[0] / 4 + .5) * 4
+        if pagina.x0 + pagina.width * .25 < x < pagina.x0 + pagina.width * .8:
+            margenes.setdefault(x, []).append(caja)
+
+    candidatos = []
+    for frontera, anclas in margenes.items():
+        if len(anclas) < 3:
+            continue
+        x_derecha = min(caja[0] for caja in anclas)
+        alto = anclas[0][3] - anclas[0][1]
+        x_izquierda = x_derecha - max(3, alto / 3)
+        hueco = 2 * alto
+
+        def cerrar(inicio, limite):
+            segmento = elementos[inicio:limite]
+            alineadas = [caja for caja, elemento in segmento
+                         if isinstance(elemento, Linea) and abs(caja[0] - frontera) < 4]
+            if len(alineadas) < 3:
+                return
+            primera, ultima = alineadas[0][1], alineadas[-1][3]
+            cercanas = [caja for caja, elemento in segmento if isinstance(elemento, Linea)
+                        and caja[2] <= x_izquierda and caja[3] > primera - 3 and caja[1] < ultima + 3]
+            if len(cercanas) < 3:
+                return
+            inicio_y, fin_y = min(primera, cercanas[0][1]), max(ultima, cercanas[-1][3])
+            desde = next(i for i in range(inicio, limite) if elementos[i][0][3] > inicio_y)
+            hasta = desde
+            while desde > inicio and elementos[desde][0][1] - elementos[desde - 1][0][3] <= hueco:
+                desde -= 1
+            while hasta < limite and elementos[hasta][0][1] - fin_y <= hueco:
+                fin_y = max(fin_y, elementos[hasta][0][3])
+                hasta += 1
+            izquierda, derecha = [], []
+            for elemento in elementos[desde:hasta]:
+                (izquierda if elemento[0][2] <= x_izquierda else derecha).append(elemento)
+            candidatos.append(Columnas(desde, hasta, izquierda, derecha, min(len(alineadas), len(cercanas))))
+
+        inicio = 0
+        for i, (caja, _) in enumerate(elementos):
+            if caja[2] > x_izquierda and caja[0] < x_derecha - 2:
+                cerrar(inicio, i)
+                inicio = i + 1
+        cerrar(inicio, len(elementos))
+    elegidas = []
+    for candidato in sorted(candidatos, key=lambda bloque: (-bloque.coincidencias, bloque.inicio)):
+        if not any(b.inicio < candidato.fin and candidato.inicio < b.fin for b in elegidas):
+            elegidas.append(candidato)
+    return sorted(elegidas, key=lambda bloque: bloque.inicio)
+
+
+def _componer_pagina(lineas: list[Linea], tablas: list[tuple[Caja, Tabla]], cuerpo: float,
+                     imagenes: list[tuple[Caja, Bloque]], caja: fitz.Rect, numero: int) -> list[Bloque]:
+    renglones = _renglones([linea for linea in lineas if not linea.nota_al_pie], numero)
+    # Las tablas sin bordes se reconocen antes de separar el texto en columnas.
+    insertados = [(recta, Bloque('tabla', tabla=tabla, y0=tabla.y0)) for recta, tabla in tablas] + imagenes
+    for linea in lineas:
+        if linea.nota_al_pie:
+            recta = (linea.x0, linea.y0, linea.x1, linea.y1)
+            renglones_nota = [Renglon([[l]], l.y0, l.y1, numero) for l in (linea, *linea.seguidas)]
+            insertados.append((recta, Bloque('nota', renglones_nota, y0=linea.y0, caja=recta)))
+    restantes = []
     indice = 0
     while indice < len(renglones):
         tabla, consumidos = _tabla_sin_rejilla(renglones, indice)
         if tabla:
-            elementos.append(tabla)
+            filas = renglones[indice:indice + consumidos]
+            recta = (min(r.x0 for r in filas), filas[0].y0, max(r.x1 for r in filas), max(r.y1 for r in filas))
+            if tabla.tabla:
+                tabla.tabla.caja = recta
+            insertados.append((recta, tabla))
             indice += consumidos
-            continue
-        elementos.append(_bloque_de_renglon(renglones[indice], cuerpo, izquierda, derecha))
-        indice += 1
+        else:
+            restantes.append(renglones[indice])
+            indice += 1
 
+    elementos: list[ElementoPagina] = list(insertados)
+    elementos.extend(((l.x0, l.y0, l.x1, l.y1), l) for r in restantes for l in r.lineas)
+    elementos.sort(key=lambda elemento: (elemento[0][1], elemento[0][0]))
+    columnas = _columnas(elementos, caja)
+    if not columnas:
+        return _componer_grupo(restantes, [bloque for _, bloque in insertados], cuerpo, renglones)
+    grupos = []
+    inicio = 0
+    for bloque in columnas:
+        if inicio < bloque.inicio:
+            grupos.append(elementos[inicio:bloque.inicio])
+        grupos.extend((bloque.izquierda, bloque.derecha))
+        inicio = bloque.fin
+    if inicio < len(elementos):
+        grupos.append(elementos[inicio:])
+    salida = []
+    for grupo in grupos:
+        texto = _renglones([e for _, e in grupo if isinstance(e, Linea)], numero)
+        otros = [e for _, e in grupo if isinstance(e, Bloque)]
+        salida.extend(_componer_grupo(texto, otros, cuerpo))
+    return salida
+
+
+def _componer_grupo(renglones: list[Renglon], otros: list[Bloque], cuerpo: float,
+                    referencia: list[Renglon] | None = None) -> list[Bloque]:
+    margenes = referencia if referencia is not None else renglones
+    izquierda = min((r.x0 for r in margenes), default=0)
+    derecha = max((r.x1 for r in margenes), default=izquierda)
+    elementos = otros + [_bloque_de_renglon(r, cuerpo, izquierda, derecha) for r in renglones]
     elementos.sort(key=lambda b: b.y0)
     return _fusionar(elementos, cuerpo, izquierda, derecha)
 
 
 def _bloque_de_renglon(renglon: Renglon, cuerpo: float, izquierda: float, derecha: float) -> Bloque:
-    texto = renglon.texto.strip()
     lineas = renglon.lineas
+    texto = ' '.join(linea.texto.strip() for linea in lineas)
     tamano = renglon.tamano
     y0 = renglon.y0
 
-    if all(l.mono for l in lineas):
+    if all(l.mono for l in lineas) and not any(t.enlace for l in lineas for t in l.tramos):
         return Bloque('codigo', [renglon], y0=y0)
-    if TAREA.match(_sin_negrita(texto)):
+    if TAREA.match(texto):
         return Bloque('lista', [renglon], y0=y0)
     if VINETA.match(texto) or NUMERADA.match(texto):
         # «1. DATOS DEL SOLICITANTE» en negrita y solo en su renglón es un
@@ -687,7 +1034,9 @@ def _fusionar(elementos: list[Bloque], cuerpo: float, izquierda: float, derecha:
         if previo and bloque.tipo == 'parrafo' and previo.tipo == 'lista' and bloque.renglones:
             # Continuación de un elemento de lista: sangrado respecto a su viñeta.
             ultimo, nuevo = previo.renglones[-1], bloque.renglones[0]
-            if 0 <= nuevo.y0 - ultimo.y1 < nuevo.tamano * 0.6 and nuevo.x0 > previo.renglones[-1].x0 + 2:
+            hueco = nuevo.y0 - ultimo.y1
+            sangrado = nuevo.x0 > ultimo.x0 + 2 or (ultimo.continuacion and nuevo.x0 >= ultimo.x0 - 2)
+            if -nuevo.tamano * 0.3 <= hueco < nuevo.tamano * 0.6 and sangrado:
                 previo.renglones.append(nuevo)
                 nuevo.continuacion = True
                 continue
@@ -752,7 +1101,8 @@ def _tabla_sin_rejilla(renglones: list[Renglon], inicio: int):
     if len(filas) < 2 or completas < 1:
         return None, 0
     # Dos columnas de texto corrido son una maquetación a dos columnas, no una tabla.
-    if columnas == 2 and sum(1 for f in filas if min(len(f[0]), len(f[1])) > 45) > len(filas) / 2:
+    if columnas == 2 and (sum(1 for f in filas if min(len(f[0]), len(f[1])) > 45) > len(filas) / 2
+                          or all(_texto_corrido([f[i] for f in filas]) for i in (0, 1))):
         return None, 0
 
     if columnas == 2 and all(f[0].replace('*', '').rstrip().endswith(':') for f in filas if f[0]):
@@ -766,6 +1116,12 @@ def _tabla_sin_rejilla(renglones: list[Renglon], inicio: int):
     alineada = [max(xs) - min(xs) < 2 and len(xs) > 2 for xs in derecha]
     tabla = Tabla(filas, primero.y0, primero.pagina, alineada)
     return Bloque('tabla', tabla=tabla, y0=primero.y0), fin - inicio
+
+
+def _texto_corrido(celdas: list[str]) -> bool:
+    """Si los renglones de una columna son una frase que sigue, y no datos sueltos."""
+    siguen = sum(1 for celda in celdas[1:] if celda[:1].islower())
+    return len(celdas) > 1 and siguen >= (len(celdas) - 1) * 0.4
 
 
 def _asignar_columnas(renglon: Renglon, rangos):
@@ -790,25 +1146,62 @@ def _niveles_de_titulo(bloques: list[Bloque], cuerpo: float) -> dict:
     return {estilo: min(indice + 1, 4) for indice, estilo in enumerate(estilos)}
 
 
-def _unir_tablas_partidas(bloques: list[Bloque]) -> list[Bloque]:
-    """Una tabla que sigue en la página siguiente es la misma tabla.
+def _fila_en_negrita(fila: list[str]) -> bool:
+    celdas = [celda.strip() for celda in fila if celda.strip()]
+    return bool(celdas) and all(celda.startswith('**') and celda.endswith('**') for celda in celdas)
 
-    Se unen dos tablas seguidas —sin nada entre medias— de páginas distintas y
-    con el mismo número de columnas. La cabecera repetida en la segunda página
-    se quita.
-    """
+
+def _filas_de_cabecera(tabla: Tabla) -> int:
+    titulo = sum(bool(celda) for celda in tabla.filas[0]) == 1
+    fin_negritas = next((i for i, fila in enumerate(tabla.filas) if not _fila_en_negrita(fila)), 0)
+    return min(len(tabla.filas), max(2 if titulo else 1, fin_negritas))
+
+
+def _continuacion_de_tabla(anterior: Tabla, actual: Tabla, cajas: list[fitz.Rect]) -> int | None:
+    """Devuelve cuántas filas de cabecera se repiten en una continuación."""
+    if actual.pagina != anterior.pagina + 1 or len(anterior.filas[0]) != len(actual.filas[0]):
+        return None
+    if anterior.caja is None or actual.caja is None:
+        return None
+    a, b = cajas[anterior.pagina], cajas[actual.pagina]
+    if a.y1 - anterior.caja[3] > max(18, a.height * .1) or actual.caja[1] - b.y0 > max(18, b.height * .1):
+        return None
+    tolerancia = max(3, (anterior.caja[2] - anterior.caja[0]) * .02)
+    if any(abs((anterior.caja[i] - a.x0) - (actual.caja[i] - b.x0)) > tolerancia for i in (0, 2)):
+        return None
+
+    limite = min(_filas_de_cabecera(anterior), _filas_de_cabecera(actual))
+    repetidas = 0
+    for a_fila, b_fila in zip(anterior.filas[:limite], actual.filas[:limite]):
+        if [_normalizar(celda.replace('*', '')) for celda in a_fila] != [
+            _normalizar(celda.replace('*', '')) for celda in b_fila
+        ]:
+            break
+        repetidas += 1
+    if repetidas:
+        return repetidas if repetidas == limite else None
+
+    # Una continuación sin cabecera debe empezar con los mismos tipos de datos.
+    ultima, primera = anterior.filas[-1], actual.filas[0]
+    if _fila_en_negrita(primera) or not any(_es_valor_numerico(celda) for celda in ultima):
+        return None
+    if all(bool(a) == bool(b) and _es_valor_numerico(a) == _es_valor_numerico(b) for a, b in zip(ultima, primera)):
+        return 0
+    return None
+
+
+def _unir_tablas_partidas(bloques: list[Bloque], cajas: list[fitz.Rect]) -> list[Bloque]:
     resultado: list[Bloque] = []
     for bloque in bloques:
         previo = resultado[-1] if resultado else None
-        if previo and previo.tipo == bloque.tipo == 'tabla' \
-                and previo.tabla.pagina != bloque.tabla.pagina \
-                and len(previo.tabla.filas[0]) == len(bloque.tabla.filas[0]):
-            filas = bloque.tabla.filas
-            if _sin_negrita(' '.join(filas[0])) == _sin_negrita(' '.join(previo.tabla.filas[0])):
-                filas = filas[1:]
-            previo.tabla.filas.extend(filas)
-            previo.tabla.pagina = bloque.tabla.pagina
-            continue
+        if previo and previo.tabla and bloque.tabla:
+            repetidas = _continuacion_de_tabla(previo.tabla, bloque.tabla, cajas)
+            if repetidas is not None:
+                previo.tabla.filas.extend(bloque.tabla.filas[repetidas:])
+                previo.tabla.pagina = bloque.tabla.pagina
+                previo.tabla.caja = bloque.tabla.caja
+                previo.anclas.extend(bloque.anclas)
+                continue
         resultado.append(bloque)
     return resultado
 
@@ -827,7 +1220,9 @@ def _escribir(bloque: Bloque, niveles: dict) -> str:
         return '<div style="page-break-after: always"></div>'
     if bloque.tipo == 'titulo':
         texto = ' '.join(_sin_negrita(r.texto.strip()) for r in bloque.renglones)
-        return '#' * niveles[bloque.estilo] + ' ' + _escapar_en_linea(texto)
+        if not any(t.enlace for r in bloque.renglones for linea in r.lineas for t in linea.tramos):
+            texto = escapar_en_linea(texto)
+        return '#' * niveles[bloque.estilo] + ' ' + texto
     if bloque.tipo == 'tabla':
         return _escribir_tabla(bloque.tabla)
     if bloque.tipo == 'imagen':
@@ -841,7 +1236,9 @@ def _escribir(bloque: Bloque, niveles: dict) -> str:
     if bloque.tipo == 'lista':
         return _escribir_lista(bloque)
     if bloque.alineacion:
-        html = '<br>'.join(_markdown_a_html_simple(_unir_renglones([r])) for r in bloque.renglones)
+        convertir = (_LECTOR_EN_LINEA.renderInline if any(
+            t.enlace for r in bloque.renglones for linea in r.lineas for t in linea.tramos) else _markdown_a_html_simple)
+        html = '<br>'.join(convertir(_unir_renglones([r])) for r in bloque.renglones)
         return f'<p align="{bloque.alineacion}">{html}</p>'
     texto = _unir_renglones(bloque.renglones)
     if bloque.tipo == 'cita':
@@ -861,38 +1258,38 @@ def _unir_renglones(renglones: list[Renglon]) -> str:
 
 
 def _escribir_lista(bloque: Bloque) -> str:
-    sangrias = sorted({round(r.x0) for r in bloque.renglones if not getattr(r, 'continuacion', False)})
-    niveles: list[int] = []
-    for x in sangrias:
-        if not niveles or x - niveles[-1] > 6:
-            niveles.append(x)
+    niveles: list[tuple[float, int, int]] = []
     lineas: list[str] = []
     for renglon in bloque.renglones:
-        texto = ' '.join(_texto_celda(c) for c in renglon.celdas).strip()
-        if getattr(renglon, 'continuacion', False) and lineas:
-            lineas[-1] = _limpiar_marcas(lineas[-1] + ' ' + texto)
+        if renglon.continuacion and lineas:
+            if lineas[-1].endswith('-') and renglon.texto[:1].islower():
+                lineas[-1] = lineas[-1][:-1] + renglon.texto
+            else:
+                lineas[-1] += ' ' + renglon.texto
             continue
-        nivel = max(i for i, x in enumerate(niveles) if round(renglon.x0) >= x - 6)
-        numerada = NUMERADA.match(_sin_negrita(texto))
-        vineta = VINETA.match(_sin_negrita(texto))
-        if TAREA.match(_sin_negrita(texto)):
-            marca, cuerpo = '-', texto
+        plano = ' '.join(linea.texto.strip() for linea in renglon.lineas)
+        tarea = TAREA.match(plano)
+        numerada = NUMERADA.match(plano)
+        vineta = VINETA.match(plano)
+        marca, prefijo, omitir = '-', '', 0
+        if tarea:
+            prefijo, omitir = f'[{tarea[1].lower()}] ', tarea.start(2)
         elif numerada and numerada.group(1).isdigit():
-            marca, cuerpo = f'{numerada.group(1)}.', _quitar_prefijo(texto, numerada.group(3))
+            marca, omitir = f'{numerada[1]}.', numerada.start(3)
         elif vineta:
-            marca, cuerpo = '-', _quitar_prefijo(texto, vineta.group(2))
-        elif numerada:
-            marca, cuerpo = '-', texto
+            omitir = vineta.start(2)
+        cuerpo = ' '.join(_texto_celda(celda, omitir if i == 0 else 0) for i, celda in enumerate(renglon.celdas)).strip()
+        x, ancho = renglon.x0, len(marca) + 1
+        while niveles and x < niveles[-1][0] - 6:
+            niveles.pop()
+        if not niveles or x > niveles[-1][0] + 6:
+            sangria = niveles[-1][1] + niveles[-1][2] if niveles else 0
+            niveles.append((x, sangria, ancho))
         else:
-            marca, cuerpo = '-', texto
-        lineas.append('  ' * nivel * (2 if marca[0].isdigit() else 1) + f'{marca} {cuerpo}')
+            base, sangria, _ = niveles[-1]
+            niveles[-1] = (base, sangria, ancho)
+        lineas.append(' ' * sangria + f'{marca} {prefijo}{cuerpo}')
     return '\n'.join(lineas)
-
-
-def _quitar_prefijo(texto_md: str, resto_plano: str) -> str:
-    """Quita la viñeta de un texto con marcas conservando la negrita del resto."""
-    posicion = texto_md.find(resto_plano[:12]) if resto_plano else -1
-    return _limpiar_marcas(texto_md[posicion:] if posicion > 0 else resto_plano)
 
 
 def _escribir_codigo(bloque: Bloque) -> str:
@@ -902,13 +1299,17 @@ def _escribir_codigo(bloque: Bloque) -> str:
         ancho_caracter = renglon.tamano * 0.6
         sangria = round((renglon.x0 - izquierda) / ancho_caracter) if ancho_caracter else 0
         lineas.append(' ' * sangria + ''.join(l.texto for l in renglon.lineas).rstrip())
-    cuerpo = '\n'.join(lineas)
-    valla = '````' if '```' in cuerpo else '```'
-    return f'{valla}\n{cuerpo}\n{valla}'
+    return bloque_codigo_markdown('\n'.join(lineas))
+
+
+def bloque_codigo_markdown(cuerpo: str, lenguaje: str = '') -> str:
+    valla = '`' * (1 + max(map(len, re.findall(r'`{3,}', cuerpo)), default=2))
+    salto = '' if cuerpo.endswith('\n') else '\n'
+    return f'{valla}{lenguaje}\n{cuerpo}{salto}{valla}'
 
 
 def _escribir_tabla(tabla: Tabla) -> str:
-    filas = [[celda.replace('|', '\\|').replace('\n', '<br>') for celda in fila] for fila in tabla.filas]
+    filas = [[re.sub(r'(?<!\\)\|', r'\\|', celda).replace('\n', '<br>') for celda in fila] for fila in tabla.filas]
     columnas = max(len(f) for f in filas)
     filas = [f + [''] * (columnas - len(f)) for f in filas]
     vacias = [i for i in range(columnas) if not any(f[i].strip() for f in filas)]
@@ -923,17 +1324,29 @@ def _escribir_tabla(tabla: Tabla) -> str:
 
 
 def _columna_numerica(valores: list[str]) -> bool:
-    llenos = [_sin_negrita(v).strip() for v in valores if v.strip()]
-    return bool(llenos) and sum(bool(NUMERICO.match(v)) for v in llenos) >= len(llenos) * 0.7
+    llenos = [valor for valor in valores if valor.strip()]
+    return bool(llenos) and sum(_es_valor_numerico(valor) for valor in llenos) >= len(llenos) * 0.7
+
+
+def _es_valor_numerico(valor: str) -> bool:
+    texto = re.sub(r'(?<!\\)[*`]+', '', valor).strip()
+    if texto.startswith('(') and texto.endswith(')'):
+        texto = texto[1:-1].strip()
+    return VALOR_NUMERICO.fullmatch(texto) is not None
 
 
 # ─── Texto en línea ────────────────────────────────────────────────────────
 
 
-def _texto_celda(lineas: list[Linea]) -> str:
+def _texto_celda(lineas: list[Linea], omitir: int = 0) -> str:
     texto = ''
     for indice, linea in enumerate(lineas):
-        trozo = _markdown_tramos(linea.tramos).strip()
+        if omitir and omitir >= len(linea.texto.strip()):
+            omitir = max(0, omitir - len(linea.texto.strip()) - 1)
+            continue
+        comienzo = omitir + len(linea.texto) - len(linea.texto.lstrip()) if omitir else 0
+        trozo = _markdown_tramos(linea.tramos, comienzo).strip()
+        omitir = 0
         anterior = lineas[indice - 1] if indice else None
         pegada = anterior is not None and abs(anterior.y0 - linea.y0) < 2 \
             and linea.x0 - anterior.x1 < linea.tamano * 0.15 and not linea.texto[:1].isspace() \
@@ -942,44 +1355,59 @@ def _texto_celda(lineas: list[Linea]) -> str:
     return _limpiar_marcas(texto)
 
 
-def _markdown_tramos(tramos: list[Tramo]) -> str:
+def _markdown_tramos(tramos: list[Tramo], omitir: int = 0) -> str:
     """Tramos a Markdown en línea, juntando los contiguos con el mismo estilo."""
     grupos: list[list] = []
     for tramo in tramos:
-        if tramo.crudo:
-            grupos.append([None, tramo.texto])
+        texto = tramo.texto[omitir:]
+        omitir = max(0, omitir - len(tramo.texto))
+        if not texto:
             continue
-        clave = (tramo.negrita and not tramo.mono, tramo.cursiva and not tramo.mono, tramo.mono)
+        estilo = None if tramo.crudo else (tramo.negrita and not tramo.mono, tramo.cursiva and not tramo.mono, tramo.mono)
+        clave = (estilo, tramo.enlace)
         if grupos and grupos[-1][0] == clave:
-            grupos[-1][1] += tramo.texto
+            grupos[-1][1] += texto
         else:
-            grupos.append([clave, tramo.texto])
-    salida = ''
-    for clave, texto in grupos:
-        if clave is None:
-            salida += texto
-            continue
-        negrita, cursiva, mono = clave
-        if not texto.strip():
-            salida += texto
-            continue
-        inicio = texto[:len(texto) - len(texto.lstrip())]
-        fin = texto[len(texto.rstrip()):]
-        nucleo = texto.strip()
-        if mono:
-            valla = '``' if '`' in nucleo else '`'
-            nucleo = f'{valla}{nucleo}{valla}'
+            grupos.append([clave, texto])
+    partes: list[list] = []
+    for (estilo, enlace), texto in grupos:
+        formateado = _formatear_tramo(texto, estilo)
+        if partes and partes[-1][0] == enlace:
+            partes[-1][1] += formateado
         else:
-            nucleo = _escapar_en_linea(nucleo)
-            if cursiva:
-                nucleo = f'*{nucleo}*'
-            if negrita:
-                nucleo = f'**{nucleo}**'
-        salida += inicio + nucleo + fin
-    return salida
+            partes.append([enlace, formateado])
+    return ''.join(enlace_markdown(texto, enlace) if enlace else texto for enlace, texto in partes)
 
 
-def _escapar_en_linea(texto: str) -> str:
+def _formatear_tramo(texto: str, estilo: tuple | None) -> str:
+    if estilo is None or not texto.strip():
+        return texto
+    negrita, cursiva, mono = estilo
+    inicio = texto[:len(texto) - len(texto.lstrip())]
+    fin = texto[len(texto.rstrip()):]
+    nucleo = texto.strip()
+    if mono:
+        valla = '`' * (1 + max(map(len, re.findall(r'`+', nucleo)), default=0))
+        espacio = ' ' if nucleo.startswith('`') or nucleo.endswith('`') else ''
+        nucleo = f'{valla}{espacio}{nucleo}{espacio}{valla}'
+    else:
+        nucleo = escapar_en_linea(nucleo)
+        if cursiva:
+            nucleo = f'*{nucleo}*'
+        if negrita:
+            nucleo = f'**{nucleo}**'
+    return inicio + nucleo + fin
+
+
+def enlace_markdown(texto: str, enlace: str) -> str:
+    if not texto.strip():
+        return texto
+    destino = re.sub(r'[\s()<>\\|"*]', lambda m: quote(m[0], safe=''), enlace)
+    destino = re.sub(r'&(?=(#[xX][\da-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]+);)', '&amp;', destino)
+    return f'{texto[:len(texto) - len(texto.lstrip())]}[{texto.strip()}]({destino}){texto[len(texto.rstrip()):]}'
+
+
+def escapar_en_linea(texto: str) -> str:
     texto = re.sub(r'([\\`*_\[\]<>|])', r'\\\1', texto)
     return texto
 
@@ -1008,7 +1436,7 @@ def _proteger_inicio(texto: str) -> str:
 
 
 def _parrafo_simple(texto: str) -> str:
-    return _proteger_inicio(_escapar_en_linea(texto))
+    return _proteger_inicio(escapar_en_linea(texto))
 
 
 def _markdown_a_html_simple(texto: str) -> str:

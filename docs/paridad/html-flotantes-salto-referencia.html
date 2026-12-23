@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Flotantes de distinta altura al final de página</title>
+  <style>
+    @page {
+      font: 9pt sans-serif;
+      @top-left { content: "Primero " string(seccion, first); }
+      @top-center { content: "Inicio " string(seccion, start); }
+      @top-right { content: "Último " string(seccion, last); }
+    }
+    body { margin: 0; font: 10pt/14pt sans-serif; }
+    h1, p, aside { margin: 0; font: inherit; }
+    section { break-before: page; }
+    .asignacion { string-set: seccion attr(data-seccion); }
+    .derecha { float: right; width: 110pt; margin-left: 12pt; background-color: #efdbbe; }
+    .izquierda { float: left; width: 100pt; margin-right: 14pt; background-color: #d7eddf; }
+    .corto { height: 25pt; }
+    .largo { height: 81pt; }
+    .limpio { clear: both; }
+    section > p > strong { color: #295e86; }
+  </style>
+</head>
+<body>
+  <h1 class="asignacion" data-seccion="Base" id="cubierta">Cubierta</h1>
+  <section>
+    <!-- Inicio del relleno -->
+    <p>Movimiento previo 01.</p>
+    <p>Movimiento previo 02.</p>
+    <p>Movimiento previo 03.</p>
+    <p>Movimiento previo 04.</p>
+    <p>Movimiento previo 05.</p>
+    <p>Movimiento previo 06.</p>
+    <p>Movimiento previo 07.</p>
+    <p>Movimiento previo 08.</p>
+    <p>Movimiento previo 09.</p>
+    <p>Movimiento previo 10.</p>
+    <p>Movimiento previo 11.</p>
+    <p>Movimiento previo 12.</p>
+    <p>Movimiento previo 13.</p>
+    <p>Movimiento previo 14.</p>
+    <p>Movimiento previo 15.</p>
+    <p>Movimiento previo 16.</p>
+    <p>Movimiento previo 17.</p>
+    <p>Movimiento previo 18.</p>
+    <p>Movimiento previo 19.</p>
+    <p>Movimiento previo 20.</p>
+    <p>Movimiento previo 21.</p>
+    <p>Movimiento previo 22.</p>
+    <p>Movimiento previo 23.</p>
+    <p>Movimiento previo 24.</p>
+    <p>Movimiento previo 25.</p>
+    <p>Movimiento previo 26.</p>
+    <p>Movimiento previo 27.</p>
+    <p>Movimiento previo 28.</p>
+    <p>Movimiento previo 29.</p>
+    <p>Movimiento previo 30.</p>
+    <p>Movimiento previo 31.</p>
+    <p>Movimiento previo 32.</p>
+    <p>Movimiento previo 33.</p>
+    <p>Movimiento previo 34.</p>
+    <p>Movimiento previo 35.</p>
+    <p>Movimiento previo 36.</p>
+    <p>Movimiento previo 37.</p>
+    <p>Movimiento previo 38.</p>
+    <p>Movimiento previo 39.</p>
+    <p>Movimiento previo 40.</p>
+    <p>Movimiento previo 41.</p>
+    <p>Movimiento previo 42.</p>
+    <p>Movimiento previo 43.</p>
+    <p>Movimiento previo 44.</p>
+    <p>Movimiento previo 45.</p>
+    <p>Movimiento previo 46.</p>
+    <p>Movimiento previo 47.</p>
+    <p>Movimiento previo 48.</p>
+    <p>Movimiento previo 49.</p>
+    <p>Movimiento previo 50.</p>
+    <p>Movimiento previo 51.</p>
+    <p>Movimiento previo 52.</p>
+    <!-- Fin del relleno -->
+    <aside class="derecha corto asignacion" data-seccion="Corto primero" id="nota-derecha"><a href="https://ejemplo.es/derecha">Nota derecha</a></aside>
+    <aside class="izquierda largo asignacion" data-seccion="Largo segundo" id="nota-izquierda"><a href="https://ejemplo.es/izquierda">Nota izquierda</a></aside>
+    <p><strong>ALFA</strong> Primer movimiento de entrada indicado en la columna central, junto al recuadro de la derecha y el recuadro de la izquierda.
+      Segundo movimiento de salida que conserva el número de referencia, el origen de la anotación y el detalle del expediente.
+      Tercer movimiento sobre el control de inventario y los acuerdos del equipo que figuran en las notas de la revisión.
+      Cuarto movimiento para el cotejo, con un plazo de entrega compartido y un documento de apoyo en la carpeta de la sección.
+      Quinto movimiento relacionado con el registro del lote y con las observaciones que se incorporaron al cerrar el informe.
+      Sexto movimiento de seguimiento, que recoge los ajustes pendientes y las firmas de los responsables de las dos unidades.
+      Séptimo movimiento con las comprobaciones realizadas después de recibir las últimas entradas y comparar sus justificantes.
+      Octavo movimiento de archivo, con las tareas que quedan al día y un enlace para <a href="#cubierta">volver a la cubierta</a>.
+      Noveno movimiento con las explicaciones remitidas por la dirección y el resumen posterior de la reunión administrativa.
+      Décimo movimiento que documenta el acuerdo de cierre, el alcance revisado y el plazo para remitir el inventario final. OMEGA</p>
+    <p class="limpio">Consultar la <a href="#nota-derecha">nota del folio anterior</a> y la <a href="#nota-izquierda">nota de este folio</a>.</p>
+  </section>
+</body>
+</html>

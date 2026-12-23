@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Factura con atributos y estilos</title>
+  <style>
+    p[align="right"].estilo { text-align: left; }
+    td[bgcolor="#d4ead9"].estilo { background-color: #8194cc; }
+  </style>
+</head>
+<body>
+  <p align="right" class="estilo">Izquierda por CSS</p>
+  <p align="right">Derecha por atributo</p>
+  <p align="center" style="text-align: right">Derecha en línea</p>
+  <table cellpadding="5">
+    <tr>
+      <td bgcolor="#d4ead9" class="estilo">Fondo por CSS</td>
+      <td bgcolor="#f4daaf">Fondo por atributo</td>
+      <td bgcolor="#d4ead9" style="background-color: #f0b3de">Fondo en línea</td>
+    </tr>
+  </table>
+</body>
+</html>

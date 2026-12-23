@@ -5,7 +5,9 @@ proporciones de 0 a 1, origen arriba a la izquierda, y **antes** del giro que se
 pida aquí. Si se desvía no hay error ninguno, hay una foto recortada por otro
 sitio. Por eso las pruebas pintan cuadrantes de colores y miran qué color queda.
 """
+import base64
 import io
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -61,6 +63,21 @@ def esquinas(imagen):
     ancho, alto = imagen.size
     dentro = lambda x, y: imagen.getpixel((x, y))  # noqa: E731
     return (dentro(5, 5), dentro(ancho - 6, 5), dentro(5, alto - 6), dentro(ancho - 6, alto - 6))
+
+
+def test_vista_heic_devuelve_el_tamano_de_recorte_y_una_miniatura(cliente):
+    muestra = Path(__file__).resolve().parents[2] / 'docs/paridad/heic-elemento-unico-27mp.heic'
+    ident = subir(muestra.read_bytes(), 'foto.heic')
+    respuesta = cliente.post('/api/tools/editar-imagen/previsualizar', headers={'X-Session-Id': SESION},
+                             json={'file_ids': [ident]})
+
+    assert respuesta.status_code == 200
+    vista = respuesta.json
+    assert (vista['ancho'], vista['alto']) == (6250, 4400)
+    with Image.open(io.BytesIO(base64.b64decode(vista['imagen']))) as miniatura:
+        assert miniatura.size == (700, 493)
+        assert miniatura.format == 'PNG'
+        assert miniatura.getpixel((40, 30))[0] > 220
 
 
 # --- el recorte ----------------------------------------------------------

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Informe con bloques repetidos en los márgenes</title>
+  <style>
+    @page {
+      @top-left { content: element(marca); }
+      @top-right { content: element(marca, first-except); }
+      @bottom-left { content: element(aviso); }
+      @bottom-right { content: element(cierre, last); }
+    }
+    body { font: 11pt sans-serif; }
+    .nueva { break-before: page; }
+    .marca { position: running(marca); font: bold 10pt sans-serif; color: #295e86; }
+    .marca strong { color: #672c4c; }
+    .marca a { color: inherit; text-decoration: none; }
+    .marca svg { vertical-align: middle; }
+    .firma { position: running(cierre); color: #245249; font: 9pt sans-serif; text-align: right; }
+    .firma::after { content: " · " counter(page) "/" counter(pages); }
+    .aviso { position: running(aviso); font: 9pt sans-serif; color: #295e86; }
+    @media screen { .marca { position: static; } }
+  </style>
+</head>
+<body>
+  <header class="marca">
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="12" viewBox="0 0 24 12">
+      <rect width="24" height="12" fill="#eab030"/>
+    </svg>
+    <a href="https://ejemplo.es/serie">Serie <strong>Norte</strong></a>
+  </header>
+  <p class="firma">Firma preliminar</p>
+  <h1>Portada del documento</h1>
+  <p style="position:running(marca);position:static">Nota visible <span class="aviso">Solo márgenes</span>en el cuerpo.</p>
+  <p class="firma">Firma aprobada</p>
+  <section class="nueva">
+    <h1>Continuación del documento</h1>
+    <p>Esta página conserva los bloques anteriores.</p>
+  </section>
+  <section class="nueva">
+    <header class="marca">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="12" viewBox="0 0 24 12">
+        <rect width="24" height="12" fill="#eab030"/>
+      </svg>
+      <a href="https://ejemplo.es/serie">Serie <strong>Sur</strong></a>
+    </header>
+    <p class="firma">Firma de cierre</p>
+    <h1>Última página del documento</h1>
+  </section>
+</body>
+</html>

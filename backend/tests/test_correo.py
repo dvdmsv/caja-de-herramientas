@@ -5,14 +5,19 @@ quoted-printable, adjuntos en base64— y lo que un correo real trae a menudo:
 HTML con su versión en texto, juegos de caracteres antiguos, adjuntos sin nombre
 o con el mismo nombre, y correos reenviados como adjunto.
 
-"Correo a PDF" no se prueba aquí porque maqueta con WeasyPrint (ver
-`conftest.py`); su lectura es esta misma.
+«Correo a PDF» y «Documento a Markdown» comparten la lectura de cabeceras,
+cuerpo y adjuntos.
 """
+import hashlib
 import io
+import json
 import os
 import struct
 from email.message import EmailMessage
+from pathlib import Path
+from zipfile import ZipFile
 
+import fitz
 import pytest
 
 from tests.conftest import SESION
@@ -122,6 +127,26 @@ def test_adjuntos_sin_nombre_repetidos_y_reenviados(entorno, tmp_path):
     assert b'El primero.' in leido.adjuntos[3].datos
 
 
+@pytest.mark.parametrize('linea', ['\n', '\r\n'])
+def test_un_correo_adjunto_conserva_sus_finales_de_linea(entorno, tmp_path, linea):
+    entorno()
+    from api import correo
+
+    dentro = EmailMessage()
+    dentro['Subject'] = 'Original'
+    dentro.set_content('El primero.')
+    mensaje = EmailMessage()
+    mensaje['Subject'] = 'Reenvío'
+    mensaje.set_content('Va adjunto.')
+    mensaje.add_attachment(dentro)
+    ruta = tmp_path / 'reenviado.eml'
+    ruta.write_bytes(mensaje.as_bytes(policy=mensaje.policy.clone(linesep=linea)))
+
+    [adjunto] = correo.leer(str(ruta), 'reenviado.eml').adjuntos
+    assert f'El primero.{linea}'.encode() in adjunto.datos
+    assert (b'\r\n' in adjunto.datos) == (linea == '\r\n')
+
+
 def test_lo_que_no_es_un_correo_se_rechaza(entorno, tmp_path):
     entorno()
     from api import correo
@@ -161,6 +186,58 @@ def test_correo_a_pdf_rechaza_lo_que_no_es_eml(cliente):
                              json={'file_ids': [file_id]})
 
     assert respuesta.status_code == 400
+
+
+def test_correo_a_pdf_y_zip_de_la_muestra_compartida(cliente):
+    from app import create_app
+    from storage import storage
+    from tests.conftest import subida
+
+    muestra = Path(__file__).resolve().parents[2] / 'docs/paridad/correo-referencia.eml'
+    registro = storage.save_upload(SESION, subida(muestra.read_bytes(), muestra.name))
+    cabeceras = {'X-Session-Id': SESION}
+    respuesta = cliente.post('/api/tools/correo-a-pdf', headers=cabeceras, json={'file_ids': [registro.id]})
+    assert respuesta.status_code == 201, respuesta.json
+    archivos = respuesta.json['files']
+    assert [a['name'] for a in archivos] == ['correo-referencia.pdf', 'adjunto-1.png', 'Acta.TXT', 'ACTA-2.txt', 'Mensaje inicial.eml']
+    with fitz.open(storage.path_of(SESION, archivos[0]['id'])) as pdf:
+        texto = ' '.join(' '.join(p.get_text() for p in pdf).split())
+        for contenido in ('Acta de reunión', '23/09/2026 10:25 (+0200)', 'Texto principal.',
+                          '100 €', 'Acta.TXT (8 B)', 'ACTA-2.txt (5 B)'):
+            assert contenido in texto
+        assert 'Contenido del correo reenviado.' not in texto
+
+    repetido = storage.save_upload(SESION, subida(b'tercero', 'ACTA.TXT'))
+    ids = [a['id'] for a in archivos] + [repetido.id]
+    zip_respuesta = create_app('web').test_client().post('/api/files/zip', headers=cabeceras, json={'file_ids': ids})
+    assert zip_respuesta.status_code == 201, zip_respuesta.json
+    with ZipFile(storage.path_of(SESION, zip_respuesta.json['files'][0]['id'])) as paquete:
+        assert paquete.read('Acta.TXT') == b'original'
+        assert paquete.read('ACTA-2.txt') == b'copia'
+        assert paquete.read('ACTA-3.TXT') == b'tercero'
+        reenviado = paquete.read('Mensaje inicial.eml')
+        assert b'Contenido del correo reenviado.' in reenviado and b'interno.bin' in reenviado
+
+
+def test_correo_a_pdf_descarta_el_pdf_si_falla_la_escritura_de_un_adjunto(cliente, monkeypatch):
+    from errors import ApiError
+    from storage import storage
+    from tests.conftest import subida
+
+    registro = storage.save_upload(SESION, subida(bytes(correo_completo()), 'correo.eml'))
+    carpeta = Path(storage.session_dir(SESION))
+    archivos_antes = {archivo.name for archivo in carpeta.iterdir()}
+    confirmar = storage.commit_output
+
+    def confirmar_con_fallo(sesion, salida):
+        if salida.name == 'presupuesto.pdf':
+            raise ApiError('El adjunto no cabe.', 413)
+        return confirmar(sesion, salida)
+
+    monkeypatch.setattr(storage, 'commit_output', confirmar_con_fallo)
+    respuesta = cliente.post('/api/tools/correo-a-pdf', headers={'X-Session-Id': SESION}, json={'file_ids': [registro.id]})
+    assert respuesta.status_code == 413
+    assert {archivo.name for archivo in carpeta.iterdir()} == archivos_antes
 
 
 # --- Outlook .msg -----------------------------------------------------------
@@ -248,3 +325,20 @@ def test_documento_a_markdown_acepta_msg(cliente):
 
     assert respuesta.status_code == 201, respuesta.get_json()
     assert respuesta.get_json()['vistas_previas'][0]['texto'].startswith('# Test Email Message')
+
+
+# --- Corpus común con Android ------------------------------------------------
+
+CORPUS = Path(__file__).resolve().parents[2] / 'docs/paridad/correo'
+ESPERADO = json.loads((CORPUS / 'esperado.json').read_text(encoding='utf-8'))
+
+
+@pytest.mark.parametrize('nombre', ESPERADO)
+def test_corpus_de_correos(entorno, nombre):
+    """`tests/local/correo-regresion.test.ts` compara los mismos archivos con el mismo resultado."""
+    entorno()
+    from api import correo
+
+    leido = correo.leer(str(CORPUS / nombre), nombre)
+    assert correo.a_markdown(leido).split('\n') == ESPERADO[nombre]['texto']
+    assert [[a.nombre, a.tipo, hashlib.sha256(a.datos).hexdigest()] for a in leido.adjuntos] == ESPERADO[nombre]['adjuntos']

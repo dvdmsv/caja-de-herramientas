@@ -3,7 +3,6 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { TraspasoService } from '../../../core/traspaso.service';
-import { SIN_SERVIDOR } from '../../../core/plataforma';
 import { RecuentoAnonimizado, Resultado } from '../../../core/api.service';
 import { MARCADOS_DE_SERIE, TIPOS_DE_DATO, nombreDeDato } from '../../../shared/datos-personales';
 import { ConstructorRegexComponent } from '../../../shared/constructor-regex/constructor-regex.component';
@@ -13,6 +12,7 @@ import { ResultListComponent } from '../../../shared/result-list/result-list.com
 import { ToolControlsComponent } from '../../../shared/tool-controls/tool-controls.component';
 import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component';
 import { mensajeDeError } from '../../../shared/notify';
+import { avisosSinRevisar } from '../../../shared/sin-revisar';
 
 /** Espera antes de volver a contar mientras se escribe la expresión propia. */
 const ESPERA = 350;
@@ -36,7 +36,6 @@ export class AnonimizarPdfComponent extends PaginaHerramienta implements OnDestr
     return 'Datos tachados';
   }
 
-  readonly local = SIN_SERVIDOR;
   readonly tiposDeDato = TIPOS_DE_DATO;
   marcados: Record<string, boolean> = { ...MARCADOS_DE_SERIE };
   patron = '';
@@ -44,6 +43,10 @@ export class AnonimizarPdfComponent extends PaginaHerramienta implements OnDestr
 
   /** Lo que se ha encontrado, o `null` si todavía no se ha mirado. */
   recuento: RecuentoAnonimizado[] | null = null;
+  /** Dónde más aparece, sin contar las páginas: «metadatos», «índice». */
+  fuera: string[] = [];
+  /** Lo que lleva este documento y aquí no se mira. */
+  avisos: string[] = [];
   total = 0;
   contando = false;
   paginasSinCapa: number[] = [];
@@ -78,7 +81,7 @@ export class AnonimizarPdfComponent extends PaginaHerramienta implements OnDestr
   }
 
   override get listo(): boolean {
-    return super.listo && !this.nadaQueBuscar && this.recuento !== null && this.total > 0 && !this.contando;
+    return super.listo && !this.nadaQueBuscar && this.recuento !== null && this.hayAlgo && !this.contando;
   }
 
   override get motivoBloqueo(): string | null {
@@ -88,7 +91,7 @@ export class AnonimizarPdfComponent extends PaginaHerramienta implements OnDestr
     if (this.nadaQueBuscar) return 'Marca algún tipo de dato o escribe una expresión.';
     if (this.problema) return this.problema;
     if (this.contando || this.recuento === null) return 'Espera a que termine la inspección.';
-    return this.total ? null : 'No hay coincidencias que tachar.';
+    return this.hayAlgo ? null : 'No hay coincidencias que tachar.';
   }
 
   // --- constructor de expresiones ---------------------------------------
@@ -192,6 +195,8 @@ export class AnonimizarPdfComponent extends PaginaHerramienta implements OnDestr
         this.total = zonas.total;
         this.paginasSinCapa = zonas.paginas_sin_capa ?? [];
         this.recuento = zonas.recuento;
+        this.fuera = zonas.fuera_de_pagina ?? [];
+        this.avisos = avisosSinRevisar(zonas.sin_revisar);
         this.ejemplos = zonas.ejemplos ?? [];
       },
       error: err => {
@@ -207,11 +212,17 @@ export class AnonimizarPdfComponent extends PaginaHerramienta implements OnDestr
     });
   }
 
+  get hayAlgo(): boolean {
+    return this.total > 0 || this.fuera.length > 0;
+  }
+
   private olvidarRecuento(): void {
     clearTimeout(this.temporizador);
     this.peticion++;
     this.contando = false;
     this.recuento = null;
+    this.fuera = [];
+    this.avisos = [];
     this.paginasSinCapa = [];
     this.ejemplos = null;
     this.total = 0;

@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subject } from 'rxjs';
 
 import { ApiService, ArchivoServidor } from './api.service';
 
@@ -33,6 +33,12 @@ export async function prepararTraspaso(
 @Injectable({ providedIn: 'root' })
 export class TraspasoService {
   private pendientes: EntradaArchivo[] = [];
+  private readonly archivosParaVisor = new Subject<File[]>();
+  readonly lleganAlVisor = this.archivosParaVisor.asObservable();
+
+  entregarAlVisor(archivos: File[]): void {
+    this.archivosParaVisor.next(archivos);
+  }
 
   dejar(archivos: File[]): void {
     this.dejarEntradas(archivos.map(file => ({ file, name: file.name, size: file.size })));

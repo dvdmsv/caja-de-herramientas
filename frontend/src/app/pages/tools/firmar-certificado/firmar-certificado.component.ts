@@ -495,30 +495,34 @@ export class FirmarCertificadoComponent extends PaginaHerramienta implements OnD
     }
 
     this.procesando = true;
+    this.iniciarSeguimiento();
     try {
+      const seguimiento = await this.seguimientoDuradero();
       const paquete = await firstValueFrom(
         this.api.paraAutofirma({ file_ids: [archivo.id], ...this.opciones() }));
       const pdf = await aBase64(archivo.file);
       const firmado = await this.autofirma.firmar(pdf, paquete.algoritmo, extras(paquete));
-      this.resultados = [await this.guardar(firmado, archivo.file.name)];
+      this.resultados = [await this.guardar(firmado, archivo.file.name, seguimiento)];
+      this.avisarAlTerminar(true, this.resultados);
       avisoExito(this.mensajeExito);
     } catch (err) {
-      if (!(err instanceof FirmaCancelada)) {
-        avisoError(mensajeDeError(err, 'No se ha podido firmar el documento.'));
-      }
+      const cancelada = err instanceof FirmaCancelada || (err as { status?: number })?.status === 409;
+      const mensaje = mensajeDeError(err, 'No se ha podido firmar el documento.');
+      this.avisarAlTerminar(cancelada ? null : false, [], mensaje);
+      if (!cancelada) avisoError(mensaje);
     } finally {
       this.procesando = false;
     }
   }
 
   /** Sube el PDF ya firmado para que la lista de resultados pueda con él. */
-  private guardar(firmadoB64: string, nombre: string): Promise<ArchivoServidor> {
+  private guardar(firmadoB64: string, nombre: string, seguimiento?: string): Promise<ArchivoServidor> {
     const bytes = Uint8Array.from(atob(firmadoB64), c => c.charCodeAt(0));
     const base = nombre.replace(/\.pdf$/i, '');
     const archivo = new File([bytes], `${base}-firmado.pdf`, { type: 'application/pdf' });
 
     return new Promise((ok, fallo) => {
-      this.api.subir([archivo]).subscribe({
+      this.api.subir([archivo], seguimiento).subscribe({
         next: estado => {
           if (estado.tipo === 'progreso') {
             this.progreso = estado.porcentaje;
@@ -605,6 +609,9 @@ function extras(paquete: PaqueteAutofirma): Record<string, unknown> {
   const comunes = {
     signReason: paquete.motivo,
     signatureProductionCity: paquete.lugar,
+    // PAdES, como la vía del `.p12`. Las versiones nuevas de AutoFirma ya lo
+    // usan de serie; las antiguas, `adbe.pkcs7.detached`.
+    signatureSubFilter: 'ETSI.CAdES.detached',
   };
   if (!paquete.recuadro) {
     return comunes;

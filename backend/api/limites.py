@@ -17,6 +17,7 @@ import re
 import signal
 import threading
 import zipfile
+from typing import BinaryIO
 
 import config
 from errors import ApiError
@@ -51,7 +52,7 @@ def comprobar_lienzo(ancho_px: float, alto_px: float, que: str = 'La imagen') ->
             413)
 
 
-def comprobar_descomprimido(ruta: str, nombre: str) -> None:
+def comprobar_descomprimido(ruta: str | BinaryIO, nombre: str) -> None:
     """Mira lo que un documento comprimido pesa **por dentro** antes de abrirlo.
 
     Sólo lee el índice del ZIP, que va al final del archivo: no descomprime nada.

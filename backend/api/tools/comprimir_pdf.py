@@ -15,16 +15,20 @@ import shutil
 import tempfile
 
 import fitz  # PyMuPDF
+import pikepdf
 from PIL import Image
 from flask import Blueprint, jsonify
 
 import config
 from api import current_session, params, progreso
+from api.abrir_pdf import abrir
 from api import limites
+from api.imagenes_pdf import recorrer_imagenes
 from errors import ApiError
 from storage import storage, nombre_seguro
 
 bp = Blueprint('comprimir_pdf', __name__, url_prefix='/api/tools')
+M = fitz.mupdf
 
 # Plazo de este trabajo, que ocurre **dentro** del proceso y no como programa
 # aparte: sin él, el único freno era el plazo de gunicorn, que mata al worker
@@ -77,7 +81,9 @@ def comprimir_pdf():
     # página sin haberlo descargado entero. No cambia lo que se ve.
     para_web = params.booleano(datos, 'web', False)
     # Tamaño máximo en MB; 0 es comprimir por nivel.
-    objetivo_mb = params.decimal(datos, 'objetivo_mb', 0.0, 0.0, OBJETIVO_MAXIMO_MB)
+    objetivo_mb = params.decimal(datos, 'objetivo_mb', 0.0, float('-inf'), float('inf'))
+    if not 0 <= objetivo_mb <= OBJETIVO_MAXIMO_MB:
+        raise ApiError('El tamaño objetivo no es válido.', 400)
 
     record = storage.record_of(session_id, file_ids[0])
     if record.ext != '.pdf':
@@ -85,76 +91,65 @@ def comprimir_pdf():
     origen = storage.path_of(session_id, file_ids[0])
 
     base = os.path.splitext(nombre_seguro(record.name))[0]
-    destino, salida = storage.reserve_output(session_id, f'{base}-comprimido.pdf')
     tamano_original = os.path.getsize(origen)
-
-    if objetivo_mb > 0:
-        objetivo = int(objetivo_mb * 1024 * 1024)
-        logrado = _hasta_tamano(origen, destino, objetivo, para_web)
+    objetivo = int(objetivo_mb * 1024 * 1024) if objetivo_mb > 0 else None
+    with storage.lote_salidas(session_id) as reservar:
+        destino, salida = reservar(f'{base}-comprimido.pdf')
+        if objetivo is not None:
+            _buscar_tamano(origen, para_web, destino=destino, objetivo=objetivo)
+        else:
+            _comprimir(origen, destino, NIVELES[nivel], para_web)
+            # La tabla de lectura progresiva puede requerir espacio adicional.
+            if not para_web and os.path.getsize(destino) >= tamano_original:
+                shutil.copyfile(origen, destino)
         resultado = storage.commit_output(session_id, salida)
-        return jsonify({
-            'files': [resultado.to_json()],
-            'resumen': {'antes': tamano_original, 'despues': resultado.size},
-            'objetivo': {'bytes': objetivo, 'logrado': logrado},
-        }), 201
 
-    _comprimir(origen, destino, NIVELES[nivel], para_web)
-
-    # Si el "comprimido" pesa más (pasa con PDF ya optimizados), se entrega el
-    # original: nadie quiere descargar una versión peor de su archivo.
-    #
-    # Salvo que se haya pedido optimizar para la web: ahí el archivo puede
-    # engordar unos kilobytes a propósito —la tabla que permite empezar a leer
-    # sin descargarlo entero ocupa—, y devolver el original sería deshacer en
-    # silencio justo lo que se ha pedido.
-    if not para_web and os.path.getsize(destino) >= tamano_original:
-        shutil.copyfile(origen, destino)
-
-    resultado = storage.commit_output(session_id, salida)
-    return jsonify({
+    respuesta = {
         'files': [resultado.to_json()],
         'resumen': {'antes': tamano_original, 'despues': resultado.size},
-    }), 201
+    }
+    if objetivo is not None:
+        respuesta['objetivo'] = {'bytes': objetivo, 'logrado': resultado.size <= objetivo}
+    return jsonify(respuesta), 201
 
 
 @bp.post('/comprimir-pdf/minimo')
 @limites.con_plazo(PLAZO_EN_PROCESO, 'El cálculo del mínimo')
 def minimo():
-    """Lo más que puede bajar un PDF, para decirlo **antes** de pedir un tamaño.
-
-    Sin esto, quien pide «1 MB» para un PDF que no baja de 3 se entera después
-    de esperar. No es una estimación: es comprimirlo con el paso más fuerte de
-    la escalera, que es lo más ligero que daría la herramienta. Por eso cuesta
-    una compresión entera, y por eso va al servicio de trabajos pesados y la
-    pantalla sólo lo pide cuando se elige comprimir por tamaño.
-    """
+    """Mide el menor PDF que se puede entregar con los ajustes solicitados."""
     session_id = current_session()
     datos = params.cuerpo()
     file_ids = params.ids(datos, minimo=1, mensaje='Selecciona un PDF.')
+    para_web = params.booleano(datos, 'web', False)
     record = storage.record_of(session_id, file_ids[0])
     if record.ext != '.pdf':
         raise ApiError(f'"{record.name}" no es un PDF.', 400)
     origen = storage.path_of(session_id, file_ids[0])
-    original = os.path.getsize(origen)
+    return jsonify({'minimo': _buscar_tamano(origen, para_web), 'original': os.path.getsize(origen)})
 
-    with tempfile.TemporaryDirectory() as temporal:
-        prueba = os.path.join(temporal, 'minimo.pdf')
-        _comprimir(origen, prueba, ESCALERA[-1], False, etapa='Calculando hasta dónde baja')
-        # Si comprimir no lo aligera, la herramienta entrega el original.
-        return jsonify({'minimo': min(os.path.getsize(prueba), original), 'original': original})
+
+def _abrir_pdf(origen: str) -> fitz.Document:
+    try:
+        documento = abrir(origen)
+    except Exception as err:
+        raise ApiError(f'No se ha podido abrir el PDF: {err}', 422) from err
+
+    if not documento.is_pdf:
+        documento.close()
+        raise ApiError('El archivo no se ha podido abrir como PDF.', 422)
+    if documento.needs_pass:
+        documento.close()
+        raise ApiError('El PDF está protegido con contraseña.', 422)
+    if not documento.page_count:
+        documento.close()
+        raise ApiError('El PDF no tiene páginas.', 422)
+    return documento
 
 
 def _comprimir(origen: str, destino: str, ajustes: dict | None, para_web: bool,
                etapa: str = 'Recomprimiendo imágenes') -> None:
     """Una pasada de compresión con unos ajustes, del original a `destino`."""
-    try:
-        documento = fitz.open(origen)
-    except Exception as err:
-        raise ApiError(f'No se ha podido abrir el PDF: {err}', 422) from err
-
-    with documento:
-        if documento.needs_pass:
-            raise ApiError('El PDF está protegido con contraseña.', 422)
+    with _abrir_pdf(origen) as documento:
         if ajustes:
             _recomprimir_imagenes(documento, etapa=etapa, **ajustes)
         # Limpiar la estructura y escribirlo entero no es despreciable en un
@@ -166,105 +161,143 @@ def _comprimir(origen: str, destino: str, ajustes: dict | None, para_web: bool,
         # comprimido dos veces pesaba uno o dos bytes distinto. Y eso rompía la
         # promesa de `/minimo`: quien pedía justo el mínimo podía quedarse sin
         # él por un byte. Medido: el mismo PDF dio 68380 y 68381.
-        documento.save(destino, garbage=4, deflate=True, deflate_images=True,
-                       deflate_fonts=True, clean=True, linear=para_web, no_new_id=True)
+        cifrado = documento.xref_get_key(-1, 'Encrypt')[0] != 'null'
+        opciones = dict(garbage=4, deflate=True, deflate_images=True, deflate_fonts=True,
+                        clean=True, no_new_id=True, encryption=fitz.PDF_ENCRYPT_KEEP)
+        if para_web:
+            # qpdf escribe las tablas de acceso progresivo tras la compresión
+            # y conserva la clave y los permisos si el documento está cifrado.
+            with tempfile.TemporaryDirectory() as temporal:
+                intermedio = os.path.join(temporal, 'comprimido.pdf')
+                documento.save(intermedio, **opciones)
+                with pikepdf.open(intermedio) as comprimido:
+                    comprimido.save(destino, linearize=True, encryption=cifrado, deterministic_id=not cifrado)
+        else:
+            documento.save(destino, **opciones)
 
 
-def _hasta_tamano(origen: str, destino: str, objetivo: int, para_web: bool) -> bool:
-    """Deja en `destino` la compresión más suave que no pasa de `objetivo`.
-
-    Si ni la más fuerte llega, deja la más ligera que se ha conseguido y
-    devuelve `False`: mejor acercarse que no entregar nada, y quien lo pidió
-    decide si le vale.
-
-    Se busca por bisección en `ESCALERA` en vez de probar los pasos en orden:
-    cada intento es recomprimir el documento entero, y así son tres o cuatro
-    intentos en vez de hasta ocho. Funciona porque cada paso pesa menos que el
-    anterior, o casi siempre.
-    """
-    if not para_web and os.path.getsize(origen) <= objetivo:
-        # Ya cabe: nada que estropear.
-        shutil.copyfile(origen, destino)
-        return True
+def _buscar_tamano(origen: str, para_web: bool, *, destino: str | None = None,
+                   objetivo: int | None = None) -> int:
+    """Busca la primera pasada que cabe o el menor resultado medido."""
+    original = os.path.getsize(origen)
+    if not para_web and objetivo is not None and original <= objetivo:
+        _abrir_pdf(origen).close()
+        if destino is not None:
+            shutil.copyfile(origen, destino)
+        return original
 
     with tempfile.TemporaryDirectory() as temporal:
-        pesos: dict[int, int] = {}
+        intento = os.path.join(temporal, 'intento.pdf')
+        mejor = os.path.join(temporal, 'mejor.pdf')
+        menor = None if para_web else original
+        # La longitud de un JPEG puede subir entre pasos consecutivos.
+        for paso, ajustes in enumerate(ESCALERA, start=1):
+            progreso.comprobar_cancelacion()
+            _comprimir(origen, intento, ajustes, para_web,
+                       etapa=f'Intento {paso} de {len(ESCALERA)}: recomprimiendo imágenes')
+            peso = os.path.getsize(intento)
+            if menor is None or peso < menor:
+                menor = peso
+                if destino is not None:
+                    os.replace(intento, mejor)
+            if objetivo is not None and peso <= objetivo:
+                break
 
-        def probar(paso: int) -> int:
-            if paso not in pesos:
-                intento = os.path.join(temporal, f'{paso}.pdf')
-                _comprimir(origen, intento, ESCALERA[paso], para_web,
-                           etapa=f'Intento {len(pesos) + 1}: recomprimiendo imágenes')
-                pesos[paso] = os.path.getsize(intento)
-            return pesos[paso]
-
-        # Primero el más fuerte: si ése no llega, ninguno llega.
-        ultimo = len(ESCALERA) - 1
-        if probar(ultimo) > objetivo:
-            mejor = min(pesos, key=pesos.get)
-            logrado = False
-        else:
-            bajo, alto = 0, ultimo
-            while bajo < alto:
-                medio = (bajo + alto) // 2
-                if probar(medio) <= objetivo:
-                    alto = medio
-                else:
-                    bajo = medio + 1
-            mejor, logrado = alto, True
-
-        # Si ni así baja del original, el original: nadie quiere una versión
-        # peor de su archivo que además pesa más.
-        if not para_web and pesos[mejor] >= os.path.getsize(origen):
-            shutil.copyfile(origen, destino)
-        else:
-            shutil.copyfile(os.path.join(temporal, f'{mejor}.pdf'), destino)
-        return logrado
+        if destino is not None:
+            shutil.copyfile(mejor if os.path.isfile(mejor) else origen, destino)
+        assert menor is not None
+        return menor
 
 
 def _recomprimir_imagenes(documento, calidad: int, lado_maximo: int,
                           etapa: str = 'Recomprimiendo imágenes') -> None:
-    """Sustituye las imágenes del PDF por versiones JPEG más ligeras."""
-    procesados: set[int] = set()
+    """Sustituye imágenes opacas por JPEG y conserva los recursos de sus máscaras."""
+    mascaras = set()
+    for xref in range(1, documento.xref_length()):
+        progreso.comprobar_cancelacion()
+        for clave in ('Mask', 'SMask'):
+            tipo, valor = documento.xref_get_key(xref, clave)
+            if tipo == 'xref':
+                mascaras.add(int(valor.split()[0]))
 
-    for pagina in progreso.contando(documento, documento.page_count, etapa):
-        for informacion in pagina.get_images(full=True):
-            xref = informacion[0]
-            if xref in procesados:
-                continue
-            procesados.add(xref)
+    pdf = fitz._as_pdf_document(documento)
+    for xref, ancho, alto, _ in recorrer_imagenes(documento, MINIMO_LADO, etapa):
+        progreso.comprobar_cancelacion()
+        if xref in mascaras or _tiene_mascara(documento, xref):
+            continue
+        try:
+            nueva = _a_jpeg(documento, pdf, xref, ancho, alto, calidad, lado_maximo)
+        except (OSError, ValueError, RuntimeError, Image.DecompressionBombError) as err:
+            if limites.es_falta_de_memoria(err):
+                raise
+            continue  # Una imagen ilegible se conserva como venía.
 
-            try:
-                original = documento.extract_image(xref)
-            except Exception:
-                continue  # imagen ilegible: se deja como está
-
-            # Las imágenes con transparencia se saltan: al pasarlas a JPEG
-            # perderían el canal alfa y aparecerían recuadros negros.
-            if original.get('smask'):
-                continue
-            if len(original['image']) < MINIMO_BYTES:
-                continue
-
-            nueva = _a_jpeg(original['image'], calidad, lado_maximo)
-            if nueva and len(nueva) < len(original['image']):
-                try:
-                    pagina.replace_image(xref, stream=nueva)
-                except Exception:
-                    continue  # el PDF se queda con la imagen original
+        if nueva is not None:
+            jpeg, w, h, color = nueva
+            documento.update_stream(xref, jpeg, compress=False)
+            metadatos = dict(Width=str(w), Height=str(h), ColorSpace=color, BitsPerComponent='8',
+                             Filter='/DCTDecode', Decode='null', DecodeParms='null')
+            for clave, valor in metadatos.items():
+                documento.xref_set_key(xref, clave, valor)
 
 
-def _a_jpeg(datos: bytes, calidad: int, lado_maximo: int) -> bytes | None:
-    """Reescala y recomprime una imagen; devuelve None si no se puede."""
-    try:
-        with Image.open(io.BytesIO(datos)) as imagen:
-            if min(imagen.size) < MINIMO_LADO:
-                return None
-            imagen = imagen.convert('RGB')
-            if max(imagen.size) > lado_maximo:
-                imagen.thumbnail((lado_maximo, lado_maximo), Image.LANCZOS)
-            destino = io.BytesIO()
-            imagen.save(destino, 'JPEG', quality=calidad, optimize=True, progressive=True)
-            return destino.getvalue()
-    except Exception:
+def _tiene_mascara(documento, xref: int) -> bool:
+    return (any(documento.xref_get_key(xref, clave)[1] not in ('null', '/None') for clave in ('Mask', 'SMask'))
+            or documento.xref_get_key(xref, 'ImageMask') == ('bool', 'true')
+            or documento.xref_get_key(xref, 'SMaskInData')[1] not in ('null', '0'))
+
+
+def _a_jpeg(documento, pdf, xref, ancho, alto, calidad, lado_maximo) -> tuple[bytes, int, int, str] | None:
+    """Rellena un raster del tamaño final y aplica /Decode antes de escribir el JPEG."""
+    maximo_pixeles = limites.MEGAPIXELES_MAXIMOS * 1_000_000
+    grande = ancho * alto > maximo_pixeles
+    filtro = documento.xref_get_key(xref, 'Filter')[1]
+    es_jpeg = filtro in ('/DCTDecode', '/DCT')
+    escala = min(1, lado_maximo / max(ancho, alto))
+    if grande:
+        if not es_jpeg and filtro not in ('/FlateDecode', '/Fl'):
+            return None
+        divisor = 8 if escala <= 1 / 8 else 4 if escala <= 1 / 4 else 2 if escala <= 1 / 2 else 1
+        if ((ancho + divisor - 1) // divisor) * ((alto + divisor - 1) // divisor) > maximo_pixeles:
+            return None
+    anterior = documento.xref_stream_raw(xref)
+    if not anterior or len(anterior) < MINIMO_BYTES:
         return None
+    if grande and es_jpeg:
+        with Image.open(io.BytesIO(anterior)) as cabecera:
+            if cabecera.format != 'JPEG' or cabecera.size != (ancho, alto):
+                return None
+
+    imagen = M.pdf_load_image(pdf, M.pdf_new_indirect(pdf, xref, 0))
+    try:
+        if imagen.m_internal.mask is not None:
+            return None
+        gris = documento.xref_get_key(xref, 'ColorSpace')[1] == '/DeviceGray'
+        w, h = max(1, int(ancho * escala + 0.5)), max(1, int(alto * escala + 0.5))
+        muestras, _, _ = M.fz_get_pixmap_from_image(imagen, M.FzIrect(0, 0, ancho, alto), M.FzMatrix(w, 0, 0, h, 0, 0))
+        if (muestras.w(), muestras.h()) != (w, h):
+            muestras = M.fz_scale_pixmap(muestras, 0, 0, w, h, M.FzIrect(0, 0, w, h))
+        pix = fitz.Pixmap(muestras)
+        if pix.colorspace is None:
+            return None
+        espacio = fitz.csGRAY if gris else fitz.csRGB
+        # Conservar las intensidades ya descodificadas en imágenes DeviceGray y
+        # DeviceRGB. Dibujarlas sobre otro raster puede cambiar su gama.
+        if pix.colorspace.name != espacio.name:
+            pix = fitz.Pixmap(espacio, pix)
+        modo = 'L' if gris else 'RGB'
+        if pix.alpha:
+            modo += 'A'
+        with Image.frombytes(modo, (w, h), pix.samples) as reducida:
+            if pix.alpha:
+                if reducida.getchannel('A').getextrema() != (255, 255):
+                    return None
+                reducida = reducida.convert('L' if gris else 'RGB')
+            destino = io.BytesIO()
+            reducida.save(destino, 'JPEG', quality=calidad, optimize=True, progressive=True)
+        if destino.tell() < len(anterior):
+            return destino.getvalue(), w, h, '/DeviceGray' if gris else '/DeviceRGB'
+        return None
+    finally:
+        if grande:
+            M.fz_empty_store()

@@ -1,0 +1,5 @@
+# Las muestras se comparan byte a byte y sus posiciones importan: en Windows, Git
+# les cambiaba los saltos de línea y una firma o un adjunto dejaban de cuadrar.
+docs/paridad/** -text
+frontend/tests/local/fixtures/** -text
+frontend/android/app/src/androidTest/assets/** -text

@@ -1,25 +1,24 @@
 """Herramienta: sacar las imágenes que lleva dentro un PDF.
 
-Por defecto se vuelcan **tal y como están en el archivo**, sin recomprimirlas:
-es lo más fiel y lo más rápido. Quien las quiera todas en el mismo formato puede
-pedir PNG o JPG, y entonces sí pasan por Pillow.
+Por defecto se conservan los JPEG y JPEG 2000 que pueden abrirse por sí solos.
+Las imágenes que precisan una máscara u otro recurso del PDF se reconstruyen
+como PNG. Quien necesite un formato uniforme puede pedir PNG o JPG.
 
 Un PDF de texto corriente trae docenas de fragmentos diminutos —viñetas, filetes
 de las tablas, iconos— que no le interesan a nadie, así que se descartan las que
 no llegan a un tamaño mínimo. El filtro usa las medidas que ya vienen en los
 datos de la imagen, sin abrirla.
 """
-import io
 import os
+import re
 
 import fitz  # PyMuPDF
-from PIL import Image
 from flask import Blueprint, jsonify
 
 import config
-from api import current_session, imaging, params, progreso
-from api.formatos import extension_de
+from api import current_session, params
 from api import limites
+from api.imagenes_pdf import recorrer_imagenes
 from errors import ApiError
 from storage import storage, nombre_seguro
 
@@ -40,6 +39,9 @@ LADO_MINIMO, LADO_MAXIMO, LADO_POR_DEFECTO = 0, 2000, 100
 MAXIMO_IMAGENES = 300
 
 CALIDAD = 90
+M = fitz.mupdf
+TRANSPORTES = {'ASCII85Decode', 'ASCIIHexDecode', 'FlateDecode', 'LZWDecode', 'RunLengthDecode',
+              'A85', 'AHx', 'Fl', 'LZW', 'RL'}
 
 
 @bp.post('/extraer-imagenes')
@@ -61,72 +63,102 @@ def extraer_imagenes():
     except Exception as err:
         raise ApiError(f'No se ha podido abrir "{record.name}": {err}', 422) from err
 
-    with documento:
-        if documento.needs_pass:
-            raise ApiError(f'"{record.name}" está protegido con contraseña. '
-                           'Quítasela primero.', 422)
-        encontradas = _recoger(documento, lado_minimo)
-
-    if not encontradas:
-        raise ApiError(
-            'No se ha encontrado ninguna imagen de ese tamaño en el documento. '
-            'Prueba a bajar el tamaño mínimo.', 422)
-
     base = os.path.splitext(nombre_seguro(record.name))[0]
-    ancho = len(str(len(encontradas)))
-    resultados = []
-    for numero, imagen in progreso.contando(enumerate(encontradas, start=1),
-                                            len(encontradas), 'Guardando imágenes'):
-        extension = f'.{imagen["ext"]}' if formato == 'original' else extension_de(formato)
-        destino, salida = storage.reserve_output(
-            session_id, f'{base}-imagen-{numero:0{ancho}d}{extension}')
-        _guardar(imagen, destino, formato)
-        resultados.append(storage.commit_output(session_id, salida).to_json())
+    with documento, storage.lote_salidas(session_id) as reservar:
+        if not documento.is_pdf:
+            raise ApiError(f'No se ha podido abrir "{record.name}" como PDF.', 422)
+        if documento.needs_pass:
+            raise ApiError(f'"{record.name}" está protegido con contraseña. Quítasela primero.', 422)
+        registros = []
+        for xref, ancho, alto, recursos in recorrer_imagenes(documento, lado_minimo, 'Extrayendo imágenes'):
+            try:
+                original = _original(documento, xref) if formato == 'original' else None
+                extension, datos = original or _renderizar(documento, xref, ancho, alto, formato, recursos)
+            except (ApiError, MemoryError):
+                raise
+            except Exception:  # Una imagen dañada no invalida todo el documento.
+                continue
+            destino, salida = reservar(f'{base}-imagen-{len(registros) + 1}.{extension}')
+            with open(destino, 'wb') as fichero:
+                fichero.write(datos)
+            registros.append(storage.commit_output(session_id, salida))
+            if len(registros) == MAXIMO_IMAGENES:
+                break
+
+        if not registros:
+            raise ApiError('No se ha encontrado ninguna imagen de ese tamaño en el documento. '
+                           'Prueba a bajar el tamaño mínimo.', 422)
+
+        digitos = len(str(len(registros)))
+        if digitos > 1:
+            registros = [storage.rename(session_id, salida.id, f'{base}-imagen-{numero:0{digitos}d}{salida.ext}')
+                         for numero, salida in enumerate(registros, start=1)]
+        resultados = [salida.to_json() for salida in registros]
 
     return jsonify({'files': resultados}), 201
 
 
-def _recoger(documento, lado_minimo: int) -> list[dict]:
-    """Las imágenes del documento, sin repetir y en orden de aparición."""
-    vistas: set[int] = set()
-    encontradas = []
+def _original(documento, xref: int) -> tuple[str, bytes] | None:
+    if any(documento.xref_get_key(xref, clave)[1] not in ('null', '/None') for clave in ('SMask', 'Mask')):
+        return None
 
-    for pagina in documento:
-        for informacion in pagina.get_images(full=True):
-            xref = informacion[0]
-            # La misma imagen puede estar en varias páginas: se saca una vez.
-            if xref in vistas:
-                continue
-            vistas.add(xref)
-
-            try:
-                imagen = documento.extract_image(xref)
-            except Exception:
-                continue  # imagen ilegible: se salta y a por la siguiente
-
-            if not imagen or not imagen.get('image'):
-                continue
-            if min(imagen.get('width', 0), imagen.get('height', 0)) < lado_minimo:
-                continue
-
-            encontradas.append(imagen)
-            if len(encontradas) >= MAXIMO_IMAGENES:
-                return encontradas
-
-    return encontradas
+    tipo, filtro = documento.xref_get_key(xref, 'Filter')
+    if tipo == 'xref':
+        filtro = documento.xref_object(int(filtro.split()[0]))
+    nombres = re.findall(r'/([A-Za-z0-9]+)', filtro)
+    if not nombres or any(t not in TRANSPORTES for t in nombres[:-1]):
+        return None
+    if nombres[-1] in ('DCTDecode', 'DCT'):
+        extraida = documento.extract_image(xref)
+        if extraida and extraida['image'].startswith(b'\xff\xd8'):
+            return 'jpeg', extraida['image']
+    if nombres[-1] == 'JPXDecode':
+        datos = _jpx_sin_transporte(documento, xref, nombres[:-1])
+        if datos.startswith(b'\x00\x00\x00\x0cjP  \r\n\x87\n'):
+            return ('jpx' if datos[20:24].startswith(b'jpx') else 'jp2'), datos
+        if datos.startswith(b'\xff\x4f'):
+            return 'j2k', datos
+    return None
 
 
-def _guardar(imagen: dict, destino: str, formato: str) -> None:
-    if formato == 'original':
-        with open(destino, 'wb') as fichero:
-            fichero.write(imagen['image'])
-        return
-
+def _jpx_sin_transporte(documento, xref: int, transportes: list[str]) -> bytes:
+    bruto = documento.xref_stream_raw(xref)
+    if not transportes:
+        return bruto
+    temporal = documento.get_new_xref()
+    documento.update_object(temporal, '<<>>')
     try:
-        with Image.open(io.BytesIO(imagen['image'])) as abierta:
-            abierta.load()
-            imaging.guardar(abierta, destino, formato, CALIDAD)
-    except ApiError:
-        raise
-    except Exception as err:
-        raise ApiError(f'No se ha podido convertir una de las imágenes: {err}', 422) from err
+        documento.update_stream(temporal, bruto, compress=False)
+        documento.xref_set_key(temporal, 'Filter', '[' + ' '.join('/' + filtro for filtro in transportes) + ']')
+        tipo, parametros = documento.xref_get_key(xref, 'DecodeParms')
+        if tipo != 'null':
+            documento.xref_set_key(temporal, 'DecodeParms', parametros)
+        return documento.xref_stream(temporal)
+    finally:
+        documento.update_stream(temporal, b'', compress=False)
+
+
+def _renderizar(documento, xref: int, ancho: int, alto: int, formato: str, recursos) -> tuple[str, bytes]:
+    limites.comprobar_lienzo(ancho, alto, 'La imagen')
+    pdf = fitz._as_pdf_document(documento)
+    espacios = M.pdf_dict_gets(recursos, 'ColorSpace')
+    imagen = M.pdf_load_object(pdf, xref)
+    color = M.pdf_dict_gets(imagen, 'ColorSpace')
+    alias = M.pdf_dict_get(espacios, color) if M.pdf_is_name(color) else None
+    pagina = documento.new_page(width=ancho, height=alto)
+    try:
+        # Renderizar sobre una página temporal aplica la máscara y Decode igual que al mostrar el PDF.
+        if alias and not M.pdf_is_null(alias):
+            M.pdf_dict_puts(imagen, 'ColorSpace', alias)
+        pagina.insert_image(pagina.rect, xref=xref, keep_proportion=False)
+        if not M.pdf_is_null(espacios):
+            temporal = M.pdf_load_object(pdf, pagina.xref)
+            M.pdf_dict_puts(M.pdf_dict_gets(temporal, 'Resources'), 'ColorSpace', espacios)
+        pixmap = pagina.get_pixmap(alpha=formato != 'JPEG')
+        if formato == 'JPEG':
+            return 'jpg', pixmap.tobytes('jpeg', jpg_quality=CALIDAD)
+        return 'png', pixmap.tobytes('png')
+    finally:
+        if alias and not M.pdf_is_null(alias):
+            M.pdf_dict_puts(imagen, 'ColorSpace', color)
+        documento.delete_page(-1)

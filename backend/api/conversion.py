@@ -91,6 +91,7 @@ FALLOS_NATIVOS_WINDOWS = {
 PROGRAMAS_DE_PYTHON = {
     'ocrmypdf': 'ocrmypdf.__main__:run',
     'pdf2docx': 'pdf2docx.main:main',
+    'pdf-a-word': 'api.docx_enlaces:main',
 }
 
 # Los que en Windows se llaman de otra manera. Ghostscript instala `gswin64c`
@@ -119,6 +120,9 @@ def resolver(orden: list[str]) -> list[str]:
         return [explicita, *resto]
     if getattr(sys, 'frozen', False) and programa in PROGRAMAS_DE_PYTHON:
         return [sys.executable, '--programa', programa, *resto]
+    if programa == 'pdf-a-word':
+        escritorio = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'escritorio.py'))
+        return [sys.executable, escritorio, '--programa', programa, *resto]
     if os.name == 'nt' and programa in NOMBRES_EN_WINDOWS:
         return [NOMBRES_EN_WINDOWS[programa], *resto]
     return orden

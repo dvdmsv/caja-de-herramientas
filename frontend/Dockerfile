@@ -17,8 +17,10 @@ RUN npm ci
 
 COPY . /app
 
-# Compila la aplicación Angular
-RUN npm run build
+# Identifica el código servido en el informe de soporte.
+ARG CAJA_REVISION=
+RUN case "$CAJA_REVISION" in *[!0-9A-Fa-f]*) CAJA_REVISION= ;; esac \
+    && npm run build -- --define "__CAJA_REVISION__=\"$CAJA_REVISION\""
 
 # Usa una imagen de NGINX para servir el frontend
 FROM nginx:alpine
@@ -35,7 +37,9 @@ RUN find /usr/share/nginx/html -type f \
          -o -name '*.svg' -o -name '*.json' \) \
       -exec gzip -9 -k {} \;
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+ENV NGINX_ENVSUBST_FILTER="^LIMITE_SUBIDA_MB$"
+COPY --chmod=755 limite-subidas.envsh /docker-entrypoint.d/15-limite-subidas.envsh
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 
 # Exponer el puerto de NGINX
 EXPOSE 80

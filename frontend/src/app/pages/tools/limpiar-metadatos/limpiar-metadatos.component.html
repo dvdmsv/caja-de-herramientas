@@ -8,9 +8,8 @@
     (itemsChange)="alQuitar()">
   </app-file-queue>
 
-  @if (conHeicLocal) {
-    <p class="small text-body-secondary mt-3">En HEIC y HEIF se inspecciona la foto original.
-      Para exportar una copia JPG sin metadatos, marca todos sus campos. La edición selectiva requiere otro formato.</p>
+  @if (conHeic) {
+    <p class="small text-body-secondary mt-3">Las fotos HEIC y HEIF se guardan como PNG al cambiar sus metadatos.</p>
   }
 
   @if (inspeccionando) {
@@ -26,7 +25,7 @@
         <strong class="me-auto">Esto llevan dentro tus archivos</strong>
         @if (algunaUbicacion) {
           <span class="badge text-bg-danger">
-            <i class="bi bi-geo-alt-fill me-1"></i>uno lleva tu ubicación
+            <i class="bi bi-geo-alt-fill me-1" aria-hidden="true"></i>uno lleva tu ubicación
           </span>
         }
       </div>
@@ -46,7 +45,7 @@
         @for (archivo of informe; track archivo) {
           <li class="list-group-item">
             <div class="d-flex flex-wrap align-items-center gap-2">
-              <i class="bi bi-file-earmark text-body-secondary"></i>
+              <i class="bi bi-file-earmark text-body-secondary" aria-hidden="true"></i>
               <span class="text-truncate fw-semibold me-auto">{{ archivo.archivo }}</span>
               @if (archivo.campos.length > 1) {
                 <div class="btn-group btn-group-sm">
@@ -99,7 +98,7 @@
                       <span class="text-break">{{ campo.valor }}</span>
                       @if (campo.clave === 'gps') {
                         <i class="bi bi-geo-alt-fill text-danger ms-1"
-                        title="Dice dónde se hizo la foto"></i>
+                        title="Dice dónde se hizo la foto" role="img" aria-label="Dice dónde se hizo la foto"></i>
                       }
                     </label>
                   </div>
@@ -125,8 +124,8 @@
         Limpieza a fondo de los PDF
         <span class="d-block form-text mt-0">
           Además de lo marcado, quita el JavaScript incrustado, los archivos
-          adjuntos, el texto oculto y las miniaturas. Los enlaces y el índice se
-          respetan.
+          adjuntos, el texto oculto y las miniaturas. Los enlaces, el índice y
+          lo escrito en los formularios se respetan.
         </span>
       </label>
     </div>

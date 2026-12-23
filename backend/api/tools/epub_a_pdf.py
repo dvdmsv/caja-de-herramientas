@@ -12,6 +12,7 @@ de la hoja y de la letra. Por eso esas dos cosas son las opciones, con valores
 de serie pensados para que funcione de un clic: A5, que es el tamaño de un libro,
 y la letra que marca el propio EPUB.
 """
+import io
 import os
 import re
 import zipfile
@@ -21,6 +22,7 @@ from flask import Blueprint, jsonify
 
 import config
 from api import current_session, limites, params, progreso
+from api.epub import tiene_drm
 from errors import ApiError
 from storage import storage, nombre_seguro
 
@@ -77,6 +79,7 @@ def epub_a_pdf():
             fin = min(total, inicio + TRAMO) - 1
             with fitz.open('pdf', libro.convert_to_pdf(inicio, fin)) as trozo:
                 pdf.insert_pdf(trozo)
+        _escribir_enlaces(libro, pdf)
 
     with pdf:
         # El índice del libro, como marcadores del PDF: es lo que deja saltar a
@@ -87,15 +90,25 @@ def epub_a_pdf():
                           if metadatos.get(clave)})
         base = os.path.splitext(nombre_seguro(record.name))[0]
         destino, salida = storage.reserve_output(session_id, f'{base}.pdf')
+        # Un solo signo raro trae detrás una fuente entera de varios megas.
         with progreso.estimando('Guardando el PDF', 3):
+            pdf.subset_fonts()
             pdf.save(destino, garbage=4, deflate=True)
     return jsonify({'files': [storage.commit_output(session_id, salida).to_json()]}), 201
 
 
-# Los dos «cifrados» que no son DRM: el ofuscado de fuentes que la norma EPUB
-# permite para que una fuente incrustada no se pueda sacar tal cual. Llevan
-# `encryption.xml` igual que un libro con DRM, y MuPDF los lee sin problema.
-OFUSCADO_DE_FUENTES = ('http://www.idpf.org/2008/embedding', 'http://ns.adobe.com/pdf/enc#RC')
+def _escribir_enlaces(libro: fitz.Document, pdf: fitz.Document) -> None:
+    """Los enlaces del libro, que `convert_to_pdf` deja sólo como texto subrayado."""
+    for numero in range(libro.page_count):
+        for enlace in libro[numero].get_links():
+            destino = {'from': enlace['from']}
+            if enlace['kind'] == fitz.LINK_GOTO and 0 <= enlace.get('page', -1) < pdf.page_count:
+                destino |= {'kind': fitz.LINK_GOTO, 'page': enlace['page'], 'to': enlace.get('to') or fitz.Point(0, 0)}
+            elif enlace['kind'] == fitz.LINK_URI and re.match(r'(https?|mailto|tel):', enlace.get('uri', ''), re.IGNORECASE):
+                destino |= {'kind': fitz.LINK_URI, 'uri': enlace['uri']}
+            else:
+                continue
+            pdf[numero].insert_link(destino)
 
 
 def _abrir(ruta: str, nombre: str) -> fitz.Document:
@@ -103,9 +116,54 @@ def _abrir(ruta: str, nombre: str) -> fitz.Document:
         raise ApiError(f'"{nombre}" está protegido con DRM: sólo lo puede abrir el programa con el que '
                        'se compró, y convertirlo no es posible.', 422)
     try:
-        return fitz.open(ruta, filetype='epub')
+        corregido = _con_fondos_legibles(ruta)
+        return fitz.open(stream=corregido, filetype='epub') if corregido else fitz.open(ruta, filetype='epub')
     except Exception as err:
         raise ApiError(f'No se ha podido abrir "{nombre}": el EPUB está dañado ({err}).', 422) from err
+
+
+_FONDO = re.compile(r'(?<![\w-])background\s*:\s*([^;}"]+)', re.IGNORECASE)
+
+
+def _con_fondos_legibles(ruta: str) -> bytes | None:
+    """El libro con `background: color` escrito como `background-color`.
+
+    Este MuPDF sólo entiende lo segundo: un recuadro oscuro con la letra blanca
+    salía en blanco sobre blanco. Devuelve `None` si no hay nada que cambiar.
+    """
+    import tinycss2
+    from tinycss2.color3 import parse_color
+
+    def fondo(coincidencia) -> str:
+        valor = coincidencia[1]
+        for token in tinycss2.parse_component_value_list(valor):
+            if token.type in ('hash', 'ident', 'function') and token.type != 'error' and parse_color(token):
+                importante = ' !important' if '!important' in valor.replace(' ', '').lower() else ''
+                return f'background-color: {token.serialize()}{importante}'
+        return coincidencia[0]
+
+    cambios = {}
+    with zipfile.ZipFile(ruta) as libro:
+        for info in libro.infolist():
+            if not re.search(r'\.(css|x?html?)$', info.filename, re.IGNORECASE):
+                continue
+            original = libro.read(info)
+            try:
+                texto = original.decode('utf-8')
+            except UnicodeDecodeError:
+                continue
+            nuevo = _FONDO.sub(fondo, texto) if info.filename.lower().endswith('.css') else re.sub(
+                r'<style\b[^>]*>.*?</style>|\sstyle\s*=\s*"[^"]*"', lambda parte: _FONDO.sub(fondo, parte[0]), texto,
+                flags=re.IGNORECASE | re.DOTALL)
+            if nuevo != texto:
+                cambios[info.filename] = nuevo.encode('utf-8')
+        if not cambios:
+            return None
+        salida = io.BytesIO()
+        with zipfile.ZipFile(salida, 'w') as copia:
+            for info in libro.infolist():
+                copia.writestr(info, cambios.get(info.filename) or libro.read(info))
+    return salida.getvalue()
 
 
 def _con_drm(ruta: str) -> bool:
@@ -117,11 +175,6 @@ def _con_drm(ruta: str) -> bool:
     """
     try:
         with zipfile.ZipFile(ruta) as zipf:
-            if 'META-INF/encryption.xml' not in zipf.namelist():
-                return False
-            xml = zipf.read('META-INF/encryption.xml').decode('utf-8', 'replace')
+            return tiene_drm(zipf)
     except (zipfile.BadZipFile, OSError):
         return False  # que lo diga `fitz.open`, que explica mejor qué le pasa
-    algoritmos = re.findall(r'Algorithm="([^"]+)"', xml)
-    return any(algoritmo not in OFUSCADO_DE_FUENTES and 'xmldsig' not in algoritmo
-               for algoritmo in algoritmos)

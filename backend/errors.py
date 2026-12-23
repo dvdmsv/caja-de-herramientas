@@ -1,7 +1,8 @@
 """Errores de API con una forma de respuesta homogénea para todas las herramientas."""
 import errno
+import os
 
-from flask import jsonify
+from flask import current_app, jsonify
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 import config
@@ -16,10 +17,37 @@ class ApiError(Exception):
         self.status = status
 
 
+# Las bibliotecas que leen los archivos. Lo que dicen al fallar está en inglés y
+# a veces lleva la ruta del servidor, con el id de la sesión.
+_BIBLIOTECAS = ('pymupdf', 'fitz', 'mupdf', 'pikepdf', 'pyhanko', 'PIL')
+
+
+def _sin_detalle_interno(err: ApiError) -> str:
+    """El mensaje sin lo que haya añadido una biblioteca o una ruta del servidor.
+
+    Las herramientas terminan sus mensajes con `: {err}`, que sirve cuando el
+    detalle lo escribe esta aplicación. El de las bibliotecas va al registro.
+    """
+    causa = err.__cause__
+    detalle = str(causa) if causa is not None else ''
+    if not detalle or detalle not in err.message:
+        return err.message
+    ajena = type(causa).__module__.split('.')[0] in _BIBLIOTECAS
+    if not ajena and os.path.abspath(config.UPLOAD_ROOT) not in detalle:
+        return err.message
+    current_app.logger.warning('%s', err.message)
+    # `dividir_pdf` y `epub_a_pdf` ya dicen qué pasa y lo ponen entre paréntesis.
+    if f' ({detalle})' in err.message:
+        return err.message.replace(f' ({detalle})', '')
+    mensaje = err.message.replace(f': {detalle}', '').rstrip('.')
+    dano = ': puede estar dañado' if ' abrir ' in mensaje or ' leer ' in mensaje else ''
+    return f'{mensaje}{dano}.'
+
+
 def register_error_handlers(app):
     @app.errorhandler(ApiError)
     def _handle_api_error(err: ApiError):
-        return jsonify({'error': err.message}), err.status
+        return jsonify({'error': _sin_detalle_interno(err)}), err.status
 
     @app.errorhandler(RequestEntityTooLarge)
     def _handle_too_large(_err):
@@ -64,6 +92,12 @@ def register_error_handlers(app):
             return jsonify({'error': 'El archivo es demasiado grande o complejo para '
                                      f'procesarlo en {config.DONDE}. Prueba con menos '
                                      'resolución o con un documento más pequeño.'}), 413
+
+        # Un PDF que no se deja abrir es del archivo, no del servidor, aunque la
+        # herramienta no lo haya previsto. Por el nombre: `web` no carga PyMuPDF.
+        if type(err).__name__ == 'FileDataError':
+            app.logger.warning('PDF que no se puede abrir: %s', err)
+            return jsonify({'error': 'No se ha podido abrir el PDF: puede estar dañado.'}), 422
 
         app.logger.exception('Error no controlado: %s', err)
         return jsonify({'error': 'Error interno del servidor.'}), 500

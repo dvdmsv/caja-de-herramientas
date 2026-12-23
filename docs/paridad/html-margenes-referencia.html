@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Informe con encabezados y pies de página</title>
+  <style>
+    @counter-style seccion {
+      system: fixed 4;
+      symbols: "A" "B" "C" "D";
+      fallback: decimal;
+    }
+    @page {
+      font: 10pt sans-serif;
+      @top-left { content: "Contabilidad"; color: #295e86; }
+      @top-center { content: "Informe mensual"; }
+      @top-right { content: "Folio " counter(page, upper-roman); color: #672c4c; }
+      @bottom-right { content: counter(page) " de " counter(pages); font-size: 16px; }
+      @bottom-left { content: "Archivo " counter(page, seccion) " / " counter(page); counter-increment: page 1; }
+      @left-middle { content: "L"; }
+      @top-right-corner { content: "+"; }
+    }
+    @page :first {
+      counter-reset: page 4;
+      @top-left { content: none; }
+    }
+    @page :left {
+      @top-center { content: "Página izquierda"; }
+    }
+    @media print {
+      @page :nth(4) { @top-center { content: "Cierre mensual"; } }
+      @page :blank { @top-left { content: "Sin movimientos"; } }
+    }
+    @media screen {
+      @page { @top-right { content: "Solo pantalla" !important; } }
+    }
+    h1 { font: 16pt sans-serif; }
+    .siguiente { break-before: page; }
+    .cierre { break-before: left; }
+  </style>
+</head>
+<body>
+  <h1>Apertura del informe</h1>
+  <section class="siguiente"><h1>Detalle de movimientos</h1></section>
+  <section class="cierre"><h1>Cierre del informe</h1></section>
+</body>
+</html>

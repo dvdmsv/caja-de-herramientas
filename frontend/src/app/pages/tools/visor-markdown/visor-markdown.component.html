@@ -1,7 +1,7 @@
 <app-tool-page slug="visor-markdown">
 
   <p class="text-body-secondary small">
-    <i class="bi bi-shield-check me-1"></i>
+    <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
     Solo para leer: no se guarda nada. Se ve como quedaría en «Markdown a PDF»; las
     imágenes enlazadas no se cargan, solo las que el propio archivo trae dentro. Lo que pegues
     puedes descargarlo como .md o como PDF.
@@ -15,7 +15,7 @@
           [checked]="modo === opcion.id" [disabled]="ocupado"
           (change)="elegirModo(opcion.id)">
         <label class="btn btn-outline-primary" [for]="'modo-' + opcion.id">
-          <i class="bi {{ opcion.icono }} me-1"></i>{{ opcion.nombre }}
+          <i class="bi {{ opcion.icono }} me-1" aria-hidden="true"></i>{{ opcion.nombre }}
         </label>
       }
     </div>
@@ -93,7 +93,7 @@
             @if (descargando === 'md') {
               <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
             } @else {
-              <i class="bi bi-download me-1"></i>
+              <i class="bi bi-download me-1" aria-hidden="true"></i>
             }
             .md
           </button>
@@ -104,7 +104,7 @@
             @if (descargando === 'pdf') {
               <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
             } @else {
-              <i class="bi bi-file-earmark-pdf me-1"></i>
+              <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>
             }
             PDF
           </button>
@@ -118,7 +118,7 @@
         [srcdoc]="documento"></iframe>
     } @else {
       <p class="vacio text-body-secondary mb-0">
-        <i class="bi bi-markdown me-1"></i>
+        <i class="bi bi-markdown me-1" aria-hidden="true"></i>
         {{ modo === 'archivo' ? 'Elige un archivo .md para verlo aquí.' : 'Escribe o pega algo de Markdown para verlo aquí.' }}
       </p>
     }

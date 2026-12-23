@@ -185,10 +185,9 @@ def proteger(app, token: str) -> None:
 # nada (Ajustes → Espacio). La aplicación sólo dice el nombre (`ESCRITORIO_PLAZO`
 # al arrancar, `/api/escritorio/plazo` al cambiarlo): los minutos se saben aquí.
 #
-# «Al cerrar» es lo de siempre: lo que borra es `borrar_sesiones_anteriores` al
-# volver a abrir, porque la ventana que los usaba ya no existe. Los 7 días son
-# sólo una red por si la aplicación se queda abierta semanas. Con las otras dos
-# se borran también al volver a abrir, por lo mismo.
+# «Al cerrar» borra las sesiones al volver a abrir. Los 7 días son sólo una
+# red para una aplicación que se queda abierta semanas. Los plazos por
+# inactividad conservan también los trabajos al reiniciar, hasta su caducidad.
 PLAZOS = {'al_cerrar': 7 * 24 * 60, 'horas_2': 2 * 60, 'dia_1': 24 * 60}
 PLAZO_DE_SERIE = 'al_cerrar'
 
@@ -215,10 +214,52 @@ def registrar_rutas(app) -> None:
     """
     from flask import jsonify, request
 
+    from api import current_session
+    from api.historial_trabajos import resumen_de_trabajos
     from errors import ApiError
     from storage import storage, validate_session_id
 
     aplicar_plazo(app, os.environ.get('ESCRITORIO_PLAZO'))
+    anteriores = app.extensions['sesiones_anteriores'] = {}
+    abiertas = {}
+    acceso_a_anteriores = threading.Lock()
+
+    def caducidad_anterior(id_):
+        if id_ not in anteriores:
+            return None
+        caduca = storage.caducidad(id_)
+        if caduca is None or caduca <= time.time():
+            anteriores.pop(id_, None)
+            return None
+        return caduca
+
+    @app.get('/api/escritorio/sesiones-anteriores')
+    def sesiones_anteriores():
+        with acceso_a_anteriores:
+            sesiones = [{**anteriores[id_], 'id': id_, 'caduca': caduca}
+                        for id_ in list(anteriores) if (caduca := caducidad_anterior(id_)) is not None]
+        respuesta = jsonify({'sesiones': sorted(sesiones, key=lambda sesion: sesion['inicio'], reverse=True)})
+        respuesta.headers['Cache-Control'] = 'no-store'
+        return respuesta
+
+    @app.post('/api/escritorio/sesiones-anteriores/<identificador>/abrir')
+    def abrir_sesion_anterior(identificador):
+        id_ = validate_session_id(identificador)
+        actual = current_session()
+        with acceso_a_anteriores:
+            # Un reintento de la misma ventana tras perder la respuesta obtiene la misma sesión.
+            if abiertas.get(id_) != actual:
+                if caducidad_anterior(id_) is None:
+                    raise ApiError('La sesión anterior ha caducado o ya se abrió en otra ventana.', 404)
+                if id_ == actual or storage.tamano_sesion(actual) or resumen_de_trabajos(actual):
+                    raise ApiError('Abre una ventana nueva para recuperar la sesión sin mezclarla con la actual.', 409)
+                del anteriores[id_]
+                abiertas[id_] = actual
+            elif (caduca := storage.caducidad(id_)) is None or caduca <= time.time():
+                raise ApiError('La sesión anterior ha caducado.', 404)
+            respuesta = jsonify({'id': id_})
+            respuesta.headers['Cache-Control'] = 'no-store'
+            return respuesta
 
     @app.post('/api/escritorio/plazo')
     def plazo():
@@ -434,27 +475,28 @@ def preparar_entorno() -> tuple[str, bool]:
     return token, True
 
 
-def borrar_sesiones_anteriores() -> int:
-    """Al arrancar, lo que quede de la vez anterior se borra.
-
-    En la web las sesiones caducan a las dos horas; aquí hay una sola persona y
-    lo que quede en el disco es de una ventana ya cerrada —o que se cerró de
-    golpe—. Hacerlo al arrancar y no al salir es lo que lo hace fiable: al salir
-    puede no dar tiempo, y así Tauri no tiene que avisar a nadie.
-
-    Sólo carpetas con forma de sesión: `UPLOAD_ROOT` se puede cambiar por
-    entorno, y no se borra nada que no haya creado la aplicación.
-    """
+def preparar_sesiones_anteriores(app) -> int:
+    """Ofrece los trabajos vigentes de ventanas cerradas si el plazo es de inactividad."""
+    from api.historial_trabajos import resumen_de_trabajos
     from storage import ID_RE, storage
 
+    anteriores = None if app.config['PLAZO_AL_CERRAR'] else app.extensions['sesiones_anteriores']
+    borradas = 0
     try:
-        nombres = os.listdir(storage.root)
+        with os.scandir(storage.root) as entradas:
+            sesiones = [entrada.name for entrada in entradas
+                        if ID_RE.fullmatch(entrada.name) and entrada.is_dir(follow_symlinks=False)]
     except FileNotFoundError:
         return 0
-    sesiones = [nombre for nombre in nombres if ID_RE.match(nombre)]
     for sesion in sesiones:
+        if anteriores is not None:
+            caduca = storage.caducidad(sesion)
+            if caduca is not None and caduca > time.time() and (trabajos := resumen_de_trabajos(sesion)):
+                anteriores[sesion] = trabajos
+                continue
         storage.clear_session(sesion)
-    return len(sesiones)
+        borradas += 1
+    return borradas
 
 
 def tope_de_waitress(tope_de_flask: int) -> int:
@@ -539,7 +581,7 @@ def main(argv: list[str]) -> None:
 
     from app import app
 
-    borrar_sesiones_anteriores()
+    preparar_sesiones_anteriores(app)
     reparto = Reparto(app)
     servidor = create_server(reparto, sockets=[abrir_socket(puerto_preferido())], threads=6,
                              max_request_body_size=tope_de_waitress(app.config['MAX_CONTENT_LENGTH']))

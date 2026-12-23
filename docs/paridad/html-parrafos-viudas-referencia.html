@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Líneas mínimas de un párrafo a cada lado del salto</title>
+<style>
+  body { margin: 0; font: 10pt/14pt monospace }
+  p { margin: 0 }
+  .previo { height: 658pt }
+  .seccion { orphans: 1; widows: 4 }
+  .detalle { width: 84pt }
+  table { width: 110pt; border-collapse: collapse }
+  th, td { padding: 0; text-align: left }
+</style>
+</head>
+<body>
+  <p class="previo" id="inicio">Relleno anterior</p>
+  <section class="seccion">
+    <p class="detalle"><a href="#inicio">Bloque-001 Bloque-002 Bloque-003 Bloque-004 Bloque-005 Bloque-006 Bloque-007 Bloque-008 Bloque-009</a></p>
+  </section>
+  <table><thead><tr><th>Cabecera posterior</th></tr></thead><tbody>
+    <tr><td>Registro A</td></tr><tr><td>Registro B</td></tr>
+  </tbody></table>
+  <p>Fin del informe</p>
+</body>
+</html>

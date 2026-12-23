@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Tablas con columnas de ancho fijo</title>
+  <style>
+    body { margin: 0; font: 10pt/14pt sans-serif; background: #355674; }
+    table { width: 400pt; table-layout: fixed; border-collapse: separate; border-spacing: 8pt; }
+    .colapsada { border-collapse: collapse; }
+    td, th { text-align: left; vertical-align: top; padding: 3pt 8pt; border: 2pt solid transparent; }
+    .codigo { background: #baded4; }
+    .unidades { background: #f0c279; }
+    .importe { background: #e2cbd8; }
+    .nota { background: #ccdfee; }
+  </style>
+</head>
+<body>
+  <table>
+    <colgroup><col style="width: 20%"><col style="width: 100pt"><col></colgroup>
+    <tbody>
+      <tr><td class="codigo">Código</td><td class="unidades">Unidades</td><td class="importe">Importe</td></tr>
+      <tr><td class="nota" colspan="2"><a href="https://ejemplo.es/detalle">Detalle</a></td><td class="importe">12,50 €</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <thead>
+      <tr><th class="codigo" style="width: 80pt">Código</th><th class="unidades">Unidades</th><th class="importe" style="width: 25%">Importe</th></tr>
+    </thead>
+    <tbody>
+      <tr><td class="codigo">Z15</td><td class="nota" colspan="2">Saldo</td></tr>
+    </tbody>
+  </table>
+  <table class="colapsada">
+    <tbody>
+      <tr><td class="codigo">Código</td><td class="unidades">Unidades</td><td class="importe">Importe</td></tr>
+      <tr><td class="nota" colspan="2">Remesa</td><td class="importe">14 €</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <colgroup><col style="width: 40%; background: #ad78df"><col></colgroup>
+    <tbody><tr><td>Canal</td><td>Importe</td></tr></tbody>
+  </table>
+</body>
+</html>

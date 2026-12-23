@@ -38,6 +38,11 @@ describe('filtro de texto invisible', () => {
     expect(esInvisible({ modo: 2, relleno: 0, trazo: 0 })).toBe(true);
     expect(esInvisible({ modo: 7, relleno: 1, trazo: 1 })).toBe(true);
   });
+  it('conserva el avance cuando después hay glifos visibles en la misma línea', () => {
+    const entrada = bytes('BT 3 Tr (invisible) Tj 0 Tr (visible) Tj 12 30 Td 3 Tr (OCR) Tj ET');
+    const r = quitarTextoInvisibleDelFlujo(entrada, () => ({}), { conservarAvance: true });
+    expect(cadena(r.contenido)).toBe('BT 3 Tr (invisible) Tj 0 Tr (visible) Tj 12 30 Td 3 Tr  ET');
+  });
 });
 
 /** Una página con texto visible con tildes en WinAnsi y una capa de OCR antigua, también dentro de un Form. */
@@ -70,5 +75,46 @@ describe('quitar la capa de un OCR anterior sin redibujar la página', () => {
     expect(pixeles(reabierto)).toEqual(antes);
     expect(visibles).toHaveLength(1);
     original.destroy(); reabierto.destroy();
+  });
+
+  it('sustituye sólo la llamada invisible de un Form reutilizado', async () => {
+    const doc = new m.PDFDocument(), fuente = new m.Font('Helvetica'), f = doc.addSimpleFont(fuente);
+    const forma = doc.addStream('BT /F1 12 Tf 25 100 Td (COMPARTIDO) Tj ET', {
+      Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 300, 180], Resources: { Font: { F1: f } },
+    });
+    const recursos = { XObject: { Fm0: forma } };
+    const primera = doc.addPage([0, 0, 300, 180], 0, recursos,
+      'q 3 Tr /Fm0 Do Q q 1 0 0 1 0 30 cm /Fm0 Do Q');
+    const segunda = doc.addPage([0, 0, 300, 180], 0, recursos, '/Fm0 Do');
+    doc.insertPage(-1, primera);
+    doc.insertPage(-1, segunda);
+    try {
+      quitarTextoInvisible(m, doc, 0);
+      const resultado = new m.PDFDocument(await guardarPdf(doc, { garbage: 2 }).arrayBuffer());
+      try {
+        for (let n = 0; n < 2; n++) {
+          const pagina = resultado.loadPage(n), texto = pagina.toStructuredText();
+          try { expect(texto.asText().match(/COMPARTIDO/g)).toEqual(['COMPARTIDO']); }
+          finally { texto.destroy(); pagina.destroy(); }
+        }
+      } finally { resultado.destroy(); }
+    } finally { primera.destroy(); segunda.destroy(); forma.destroy(); f.destroy(); fuente.destroy(); doc.destroy(); }
+  });
+
+  it('mantiene el texto usado como recorte y no lo enmascara para Tesseract', () => {
+    const doc = new m.PDFDocument(), fuente = new m.Font('Helvetica'), f = doc.addSimpleFont(fuente);
+    const p = doc.addPage([0, 0, 250, 150], 0, { Font: { F1: f } },
+      'q BT /F1 32 Tf 7 Tr 20 70 Td (RECORTE) Tj ET 0 0 150 150 re f Q');
+    doc.insertPage(-1, p);
+    const pixeles = () => {
+      const pagina = doc.loadPage(0), mapa = pagina.toPixmap(m.Matrix.identity, m.ColorSpace.DeviceRGB, false);
+      try { return mapa.getPixels().slice(); } finally { mapa.destroy(); pagina.destroy(); }
+    };
+    try {
+      const antes = pixeles();
+      expect(antes.some(punto => punto === 0)).toBe(true);
+      expect(quitarTextoInvisible(m, doc, 0)).toEqual([]);
+      expect(pixeles()).toEqual(antes);
+    } finally { p.destroy(); f.destroy(); fuente.destroy(); doc.destroy(); }
   });
 });

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Factura con atributos de presentación</title>
+  <style>
+    div, p { margin: 0 0 8pt; }
+    #preferente { color: #264fbc; }
+    font[title] { color: #196050; }
+    .sin-relleno { padding-left: 0; }
+  </style>
+</head>
+<body text="#6a3818" marginwidth="24" marginheight="10">
+  <div>Factura del taller</div>
+  <p><font color="#aa00aa" face="DejaVu Sans Mono" size="+2">Medida destacada</font></p>
+  <p><font title="Estilo del documento" color="#aa00aa">Estilo del documento</font></p>
+  <p><font id="preferente" title="Prioridad" color="#aa00aa">Selector preferente</font></p>
+  <p><font title="Estilo en línea" color="#aa00aa" style="color: #0050bd">Estilo en línea</font></p>
+  <table border="2" bordercolor="#4c6070" cellpadding="8" cellspacing="6" width="200">
+    <tr><td bgcolor="#d4ead9">Detalle con relleno</td></tr>
+    <tr><td class="sin-relleno">Detalle alineado</td></tr>
+  </table>
+</body>
+</html>

@@ -2,9 +2,24 @@
   cursor: grab;
 }
 
-.miniatura {
+/* Mide lo mismo antes y después de llegar la miniatura: si la fila creciera, la
+   lista saltaría bajo el dedo de quien ya la está ordenando. */
+.hueco-miniatura {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
   width: 3rem;
-  height: auto;
+  height: 4.25rem;
+}
+
+.hueco-miniatura.pendiente {
+  background-color: var(--bs-secondary-bg);
+}
+
+.miniatura {
+  max-width: 100%;
+  max-height: 100%;
   box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.15);
   transition: transform 0.2s ease;
 }
@@ -17,4 +32,18 @@
 
 .cdk-drag-placeholder {
   opacity: 0.4;
+}
+
+@media (max-width: 575.98px) {
+  .acciones-pagina {
+    flex-basis: 100%;
+    /* Con la letra ampliada no caben los cuatro y «Quitar» quedaba fuera. */
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .acciones-pagina .btn {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
 }

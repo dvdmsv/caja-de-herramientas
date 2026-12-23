@@ -1,12 +1,22 @@
+import type { Quad } from 'mupdf';
 import {
-  Rect, aPorcentajes, aProporciones, contiene, desgirar, fusionarRects, girar, puntoAProporciones,
-  seSolapan,
+  Rect, aPorcentajes, aProporciones, contiene, contieneCuadro, cuadroAPorcentajes, desgirar,
+  fusionarRects, girar, puntoAProporciones, seSolapan,
 } from './coordenadas';
 
 const caja = (x: number, y: number, w: number, h: number) =>
   ({ left: x, top: y, right: x + w, bottom: y + h, width: w, height: h }) as DOMRect;
 
 describe('coordenadas del visor', () => {
+  it('gira el contorno oblicuo y sólo abre su menú dentro del cuadrilátero', () => {
+    const cuadro: Quad = [0.2, 0.2, 0.5, 0.5, 0.1, 0.3, 0.4, 0.6];
+    expect(cuadroAPorcentajes([0.1, 0.2, 0.5, 0.6], cuadro, 90)).toEqual({
+      left: '40%', top: '10%', width: '40%', height: '40%',
+      'clip-path': 'polygon(100% 25%, 25% 100%, 0% 75%, 75% 0%)',
+    });
+    expect(contieneCuadro(cuadro, 0.3, 0.4)).toBe(true);
+    expect(contieneCuadro(cuadro, 0.15, 0.5)).toBe(false);
+  });
   it('convierte un rectángulo de pantalla a proporciones', () => {
     const pagina = caja(100, 50, 400, 800);
     expect(aProporciones(caja(200, 250, 100, 80), pagina)).toEqual([0.25, 0.25, 0.5, 0.35]);

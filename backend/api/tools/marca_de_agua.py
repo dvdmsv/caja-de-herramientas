@@ -1,30 +1,21 @@
-"""Herramienta: estampar una marca de agua en todas las páginas de un PDF.
-
-Dos modos: un texto —BORRADOR, CONFIDENCIAL, tu nombre— o una imagen con el
-logotipo. En ambos casos se puede repetir en mosaico por toda la página, que es
-lo que hace que una marca de agua sirva de algo: recortarla deja de ser una
-opción.
-
-Sobre el giro: la página puede venir con `/Rotate` en el archivo, y entonces lo
-que se ve y lo que se escribe no coinciden. Se hace como en `visor.py`: los
-puntos se llevan al espacio sin girar con `derotation_matrix` y al ángulo del
-texto se le suma el de la página. Sin esto, en un PDF con `/Rotate 180` la marca
-sale en la esquina contraria.
-"""
+"""Estampa texto seleccionable o un logo usando las coordenadas visibles de cada página."""
 import io
 import math
 import os
+from unicodedata import normalize
 
 import fitz  # PyMuPDF
-from PIL import Image
 from flask import Blueprint, jsonify
 
 from api import current_session, imaging, params, progreso, vista_previa
+from api.abrir_pdf import abrir
+from api.pdf_geometria import matriz_pagina
 from api.tipografia import COLORES_TEXTO, FAMILIAS, TAMANO_MAXIMO, TAMANO_MINIMO, fuente, limpiar
 from errors import ApiError
 from storage import storage, nombre_seguro
 
 bp = Blueprint('marca_de_agua', __name__, url_prefix='/api/tools')
+M = fitz.mupdf
 
 MODOS = {'texto', 'imagen'}
 
@@ -41,9 +32,11 @@ COLUMNAS_MOSAICO, FILAS_MOSAICO = 3, 4
 # Cuánto de su celda llena cada copia del mosaico. El hueco que queda es lo que
 # evita que se toquen entre ellas.
 APROVECHAMIENTO = 0.9
-
-PPP_MARCA = 200
-
+# Cuerpo y margen del formulario que contiene el texto vectorial.
+CUERPO_MODELO = 32
+ALTURA_MAYUSCULAS = 0.7
+ALTO_TEXTO_EN_CELDA = 1.2
+AUTENTICADO_COMO_PROPIETARIO = 4
 
 @bp.post('/marca-de-agua')
 def marca_de_agua():
@@ -63,10 +56,11 @@ def marca_de_agua():
     mosaico, encima = ajustes['mosaico'], ajustes['encima']
 
     base = os.path.splitext(nombre_seguro(record.name))[0]
-    destino, salida = storage.reserve_output(session_id, f'{base}-con-marca.pdf')
-    _estampar(origen, destino, record.name, marca, modo, opacidad, giro, mosaico, encima)
-
-    return jsonify({'files': [storage.commit_output(session_id, salida).to_json()]}), 201
+    with storage.lote_salidas(session_id) as reservar:
+        destino, salida = reservar(f'{base}-con-marca.pdf')
+        _estampar(origen, destino, record.name, marca, modo, opacidad, giro, mosaico, encima)
+        salida = storage.commit_output(session_id, salida)
+    return jsonify({'files': [salida.to_json()]}), 201
 
 
 @bp.post('/marca-de-agua/previsualizar')
@@ -101,12 +95,12 @@ def _leer_ajustes(session_id: str, datos: dict) -> dict:
         # Debajo del contenido se lee mejor el documento; encima se ve mejor la marca.
         'encima': params.booleano(datos, 'encima', True),
         'marca': _leer_texto(datos) if modo == 'texto'
-                 else _leer_imagen(session_id, datos, opacidad),
+                 else _leer_imagen(session_id, datos),
     }
 
 
 def _leer_texto(datos: dict) -> dict:
-    texto = limpiar(str(datos.get('texto') or '')).replace('\n', ' ').strip()
+    texto = normalize('NFC', limpiar(str(datos.get('texto') or '')).replace('\n', ' ').strip())
     if not texto:
         raise ApiError('Escribe el texto de la marca de agua.', 400)
     if len(texto) > MAXIMO_CARACTERES:
@@ -121,7 +115,7 @@ def _leer_texto(datos: dict) -> dict:
     }
 
 
-def _leer_imagen(session_id: str, datos: dict, opacidad: float) -> dict:
+def _leer_imagen(session_id: str, datos: dict) -> dict:
     """La imagen se sube aparte, como la firma: no es uno de los `file_ids`."""
     imagen_id = datos.get('imagen_id')
     if not isinstance(imagen_id, str) or not imagen_id:
@@ -132,29 +126,24 @@ def _leer_imagen(session_id: str, datos: dict, opacidad: float) -> dict:
         capa = imagen.convert('RGBA')
 
     ancho = params.decimal(datos, 'ancho', ANCHO_POR_DEFECTO, ANCHO_MINIMO, ANCHO_MAXIMO)
-    return {'imagen': _con_opacidad(capa, opacidad), 'ancho': ancho}
-
-
-def _con_opacidad(imagen: Image.Image, opacidad: float) -> Image.Image:
-    """Baja el alfa de la imagen entera.
-
-    Se hace aquí y no en el PDF porque el alfa del propio PNG lo respetan todos
-    los lectores, y así se conserva la transparencia que ya trajera el logotipo.
-    """
-    alfa = imagen.getchannel('A').point(lambda valor: round(valor * opacidad))
-    copia = imagen.copy()
-    copia.putalpha(alfa)
-    return copia
+    return {'imagen': capa, 'ancho': ancho}
 
 
 def _abrir(origen: str, nombre: str):
     try:
-        documento = fitz.open(origen)
+        documento = abrir(origen)
     except Exception as err:
         raise ApiError(f'No se ha podido abrir "{nombre}": {err}', 422) from err
+    if not documento.is_pdf:
+        documento.close()
+        raise ApiError(f'No se ha podido abrir "{nombre}" como PDF.', 422)
     if documento.needs_pass:
         documento.close()
         raise ApiError(f'"{nombre}" está protegido con contraseña. Quítasela primero.', 422)
+    cifrado = documento.xref_get_key(-1, 'Encrypt')[0] != 'null'
+    if cifrado and not documento.authenticate('') & AUTENTICADO_COMO_PROPIETARIO:
+        documento.close()
+        raise ApiError(f'"{nombre}" tiene permisos cifrados. Retíralos primero en Proteger PDF.', 422)
     if documento.page_count == 0:
         documento.close()
         raise ApiError(f'"{nombre}" no tiene páginas.', 422)
@@ -162,41 +151,150 @@ def _abrir(origen: str, nombre: str):
 
 
 def _aplicar(documento, marca, modo, opacidad, giro, mosaico, encima, solo=None) -> None:
-    """Estampa la marca en el documento abierto.
+    pdf = fitz._as_pdf_document(documento)
+    texto = modo == 'texto'
+    if texto:
+        fuentes, comandos, ancho, alto, unidad = _modelo_texto(pdf, marca)
+        proporcion = ALTO_TEXTO_EN_CELDA
+    else:
+        imagen = marca['imagen']
+        objetos = M.pdf_new_dict(pdf, 1)
+        M.pdf_dict_puts(objetos, 'Marca', _modelo_imagen(pdf, imagen))
+        comandos = '/Marca Do\n'
+        ancho, alto = imagen.size
+        unidad, proporcion = 1, alto / ancho
 
-    `solo` limita el trabajo a una página, que es lo que necesita la vista
-    previa: sin eso, enseñar una página de un PDF de doscientas estamparía las
-    doscientas en cada movimiento de un deslizador.
-    """
-    estampa = b''
-    ancho = marca.get('ancho', ANCHO_POR_DEFECTO)
-    crecimiento = (1.0, 1.0)
-    if modo == 'imagen':
-        # En mosaico el logo se encoge a lo que quepa en la celda, igual que el
-        # texto: al 40 % del ancho de la página no cabe en una columna de tres.
-        if mosaico:
-            ancho = _ancho_en_celda(documento[0], marca, giro)
-        # Se rasteriza y se gira una sola vez: las demás páginas y las demás
-        # copias del mosaico reutilizan el mismo recurso del PDF.
-        #
-        # La referencia es siempre la primera página, también cuando se
-        # previsualiza otra: si se midiera sobre la página que se enseña, en un
-        # documento con páginas de distinto tamaño la vista previa mentiría.
-        referencia = documento[0].rect.width * ancho
-        estampa, crecimiento = _a_png(marca['imagen'], referencia, giro)
+    estado = M.pdf_new_dict(pdf, 2)
+    M.pdf_dict_puts(estado, 'ca', M.pdf_new_real(opacidad))
+    M.pdf_dict_puts(estado, 'CA', M.pdf_new_real(opacidad))
+    estados = M.pdf_new_dict(pdf, 1)
+    M.pdf_dict_puts(estados, 'GS', estado)
+    recursos = M.pdf_new_dict(pdf, 2)
+    M.pdf_dict_puts(recursos, 'ExtGState', estados)
+    if texto:
+        M.pdf_dict_puts(recursos, 'Font', fuentes)
+    else:
+        M.pdf_dict_puts(recursos, 'XObject', objetos)
+    recursos = M.pdf_add_object(pdf, recursos)
 
-    paginas = [documento[solo - 1]] if solo else list(documento)
-    xref = 0
-    for pagina in progreso.contando(paginas, len(paginas), 'Estampando páginas'):
-        # En mosaico el cuerpo se recorta a lo que quepa en la celda, y se
-        # calcula por página porque un documento puede mezclar tamaños.
-        tamano = (_tamano_en_celda(pagina, marca, giro)
-                  if mosaico and modo == 'texto' else marca.get('tamano'))
-        for x, y in _posiciones(mosaico):
-            if modo == 'texto':
-                _escribir(pagina, marca, x, y, giro, opacidad, encima, tamano)
-            else:
-                xref = _pegar(pagina, estampa, xref, ancho, crecimiento, x, y, encima)
+    radianes = math.radians(-giro if texto else giro)
+    coseno, seno = math.cos(radianes), math.sin(radianes)
+    crecimiento_x = unidad * abs(coseno) + proporcion * abs(seno)
+    crecimiento_y = unidad * abs(seno) + proporcion * abs(coseno)
+    posiciones = _posiciones(mosaico)
+    columnas, filas = (COLUMNAS_MOSAICO, FILAS_MOSAICO) if mosaico else (1, 1)
+    indices = range(documento.page_count) if solo is None else range(solo - 1, solo)
+    for indice in progreso.contando(indices, len(indices), 'Estampando páginas'):
+        pagina = documento[indice]
+        caja = pagina.rect
+        medida = marca['tamano'] if texto else marca['ancho'] * caja.width
+        if mosaico or texto:
+            medida = min(medida, caja.width * APROVECHAMIENTO / (columnas * crecimiento_x),
+                         caja.height * APROVECHAMIENTO / (filas * crecimiento_y))
+            if texto and medida < TAMANO_MINIMO:
+                accion = 'Acorta el texto o desactiva el mosaico.' if mosaico else 'Acorta el texto.'
+                raise ApiError(f'La marca de texto no cabe en la página {indice + 1}. {accion}', 400)
+        escala = medida / (CUERPO_MODELO if texto else 1)
+        w, h = (ancho * escala, alto * escala) if texto else (medida, medida * proporcion)
+        escala_x = escala if texto else w
+        escala_y = escala if texto else h
+        instrucciones = []
+        for x, y in posiciones:
+            cx, cy = caja.x0 + x * caja.width, caja.y0 + y * caja.height
+            instrucciones.append(
+                f'q /GS gs {_numeros(coseno, seno, -seno, coseno, cx, cy)} cm '
+                f'{_numeros(escala_x, 0, 0, -escala_y, -w / 2, h / 2)} cm\n{comandos}Q\n')
+        _estampar_pagina(pdf, pagina, recursos, ''.join(instrucciones), encima)
+
+
+def _modelo_texto(pdf, marca):
+    # La fuente seleccionada conserva sus métricas. Droid Sans Fallback también
+    # está incluido en MuPDF WASM y cubre los glifos que faltan en las Base 14.
+    principal = fitz.Font(marca['fuente'])
+    alterna = None
+    grupos = []
+    avance = 0.0
+    for caracter in marca['texto']:
+        unicode = ord(caracter)
+        tipografia = principal
+        glifo = principal.has_glyph(unicode)
+        if not glifo:
+            if alterna is None:
+                alterna = fitz.Font('cjk')
+            tipografia = alterna
+            glifo = alterna.has_glyph(unicode)
+        if not glifo:
+            raise ApiError(f'La marca de agua contiene un carácter sin glifo disponible (U+{unicode:04X}).', 400)
+        if not grupos or grupos[-1][0] is not tipografia:
+            grupos.append((tipografia, []))
+        grupos[-1][1].append(f'{glifo:04x}')
+        avance += M.fz_advance_glyph(tipografia.this, glifo, 0)
+    if avance <= 0:
+        raise ApiError('Escribe al menos un carácter con ancho visible para la marca de agua.', 400)
+
+    ancho, alto = (avance + 2) * CUERPO_MODELO, 3 * CUERPO_MODELO
+    with fitz.open() as modelo:
+        hoja = modelo.new_page(width=ancho, height=alto)
+        auxiliar = fitz._as_pdf_document(modelo)
+        pagina = M.pdf_load_object(auxiliar, hoja.xref)
+        fuentes = M.pdf_new_dict(auxiliar, 2)
+        nombres = {}
+        operaciones = [f'BT {_numeros(*marca["color"])} rg 1 0 0 1 '
+                       f'{_numeros(CUERPO_MODELO, alto / 2 - CUERPO_MODELO * ALTURA_MAYUSCULAS / 2)} Tm\n']
+        for tipografia, glifos in grupos:
+            if id(tipografia) not in nombres:
+                nombre = f'F{len(nombres)}'
+                nombres[id(tipografia)] = nombre
+                M.pdf_dict_puts(fuentes, nombre, M.pdf_add_cid_font(auxiliar, tipografia.this))
+            operaciones.append(f'/{nombres[id(tipografia)]} {CUERPO_MODELO} Tf <{"".join(glifos)}> Tj\n')
+        operaciones.append('ET\n')
+        datos = M.fz_new_buffer_from_copied_data(''.join(operaciones).encode('ascii'))
+        M.pdf_dict_puts(pagina, 'Contents', M.pdf_add_stream(auxiliar, datos, M.PdfObj(), 0))
+        M.pdf_dict_puts(M.pdf_dict_gets(pagina, 'Resources'), 'Font', fuentes)
+        # Reduce sólo las fuentes de la marca. Las del PDF de entrada pueden
+        # pertenecer a formularios editables y deben conservar sus glifos.
+        modelo.subset_fonts()
+        fuentes = M.pdf_graft_object(pdf, M.pdf_dict_gets(M.pdf_dict_gets(pagina, 'Resources'), 'Font'))
+        return fuentes, hoja.read_contents().decode('ascii'), ancho, alto, avance
+
+
+def _modelo_imagen(pdf, imagen):
+    buzon = io.BytesIO()
+    imagen.save(buzon, 'PNG', optimize=True)
+    with fitz.open() as modelo:
+        pagina = modelo.new_page(width=imagen.width, height=imagen.height)
+        xref = pagina.insert_image(pagina.rect, stream=buzon.getvalue())
+        auxiliar = fitz._as_pdf_document(modelo)
+        return M.pdf_graft_object(pdf, M.pdf_new_indirect(auxiliar, xref, 0))
+
+
+def _estampar_pagina(pdf, pagina, recursos, instrucciones, encima):
+    caja = pagina.rect
+    formulario = M.pdf_new_xobject(pdf, M.FzRect(*caja), M.FzMatrix(), recursos,
+                                   M.fz_new_buffer_from_copied_data(instrucciones.encode('ascii')))
+    hoja = M.pdf_page_from_fz_page(pagina.this)
+    propios = M.pdf_page_resources(hoja)
+    propios = M.pdf_deep_copy_obj(propios) if M.pdf_is_dict(propios) else M.pdf_new_dict(pdf, 1)
+    objetos = M.pdf_dict_gets(propios, 'XObject')
+    objetos = M.pdf_copy_dict(objetos) if M.pdf_is_dict(objetos) else M.pdf_new_dict(pdf, 1)
+    nombre = 'CajaEstampa'
+    while not M.pdf_is_null(M.pdf_dict_gets(objetos, nombre)):
+        nombre += '_'
+    M.pdf_dict_puts(objetos, nombre, formulario)
+    M.pdf_dict_puts(propios, 'XObject', objetos)
+    M.pdf_dict_puts(hoja.obj(), 'Resources', propios)
+    # La CTM incluye CropBox, Rotate y UserUnit. El recorte de una capa anterior
+    # no debe afectar a la marca añadida por delante.
+    contenido = f'q {_numeros(*~matriz_pagina(pagina))} cm /{nombre} Do Q\n'.encode('ascii')
+    if encima:
+        pagina.wrap_contents()
+        fitz.TOOLS._insert_contents(pagina, b'q\n', overlay=False)
+        contenido = b'\nQ\n' + contenido
+    fitz.TOOLS._insert_contents(pagina, contenido, overlay=encima)
+
+
+def _numeros(*valores):
+    return ' '.join(f'{valor:.7f}' for valor in valores)
 
 
 def _estampar(origen, destino, nombre, marca, modo, opacidad, giro, mosaico, encima) -> None:
@@ -209,147 +307,8 @@ def _estampar(origen, destino, nombre, marca, modo, opacidad, giro, mosaico, enc
 
 
 def _posiciones(mosaico: bool) -> list[tuple[float, float]]:
-    """Dónde va cada copia, en proporciones de la página."""
     if not mosaico:
         return [(0.5, 0.5)]
     return [((columna + 0.5) / COLUMNAS_MOSAICO, (fila + 0.5) / FILAS_MOSAICO)
             for fila in range(FILAS_MOSAICO)
             for columna in range(COLUMNAS_MOSAICO)]
-
-
-# Altura de las mayúsculas en múltiplos del cuerpo. Sirve para centrar el texto
-# en vertical: `insert_text` sitúa la línea base, no el medio de las letras.
-ALTURA_MAYUSCULAS = 0.7
-
-
-def _tamano_en_celda(pagina, marca: dict, giro: float) -> float:
-    """El cuerpo más grande con el que la marca cabe en su celda del mosaico.
-
-    Nunca agranda: si el tamaño pedido ya cabe, se respeta. Sin esto, con el
-    tamaño por defecto las copias se salen de la página y se pisan unas a otras.
-
-    El ancho del texto es proporcional al cuerpo, así que se mide una vez a 1 pt
-    y se escala: sale de una división en vez de una búsqueda a tientas.
-    """
-    ancho_celda = pagina.rect.width / COLUMNAS_MOSAICO * APROVECHAMIENTO
-    alto_celda = pagina.rect.height / FILAS_MOSAICO * APROVECHAMIENTO
-
-    unidad = fitz.get_text_length(marca['texto'], fontname=marca['fuente'], fontsize=1)
-    if unidad <= 0:
-        return marca['tamano']
-
-    # Girado, el texto ocupa una caja mayor: se proyectan su ancho y su alto.
-    radianes = math.radians(giro)
-    coseno, seno = abs(math.cos(radianes)), abs(math.sin(radianes))
-    por_ancho = unidad * coseno + ALTURA_MAYUSCULAS * seno
-    por_alto = unidad * seno + ALTURA_MAYUSCULAS * coseno
-
-    cabe = min(ancho_celda / por_ancho if por_ancho else marca['tamano'],
-               alto_celda / por_alto if por_alto else marca['tamano'])
-    # Por debajo del mínimo no se baja: ilegible no sirve de marca.
-    return max(TAMANO_MINIMO, min(marca['tamano'], cabe))
-
-
-def _crecimiento(proporcion: float, giro: float) -> tuple[float, float]:
-    """Cuánto ocupa la caja de una imagen girada, en múltiplos de su ancho.
-
-    Se calcula en vez de medirlo sobre el mapa de bits para poder decidir el
-    tamaño **antes** de rasterizar. `proporcion` es alto/ancho del original.
-    """
-    radianes = math.radians(giro)
-    coseno, seno = abs(math.cos(radianes)), abs(math.sin(radianes))
-    return coseno + proporcion * seno, seno + proporcion * coseno
-
-
-def _ancho_en_celda(pagina, marca: dict, giro: float) -> float:
-    """La anchura más grande con la que el logo cabe en su celda del mosaico.
-
-    Como con el texto, sólo encoge: si el ancho pedido ya cabía, se respeta.
-    """
-    imagen = marca['imagen']
-    crece_ancho, crece_alto = _crecimiento(imagen.height / imagen.width, giro)
-    caja = pagina.rect
-
-    # Todo en fracciones del ancho de la página, que es la unidad de `ancho`.
-    por_ancho = APROVECHAMIENTO / (COLUMNAS_MOSAICO * crece_ancho)
-    por_alto = (caja.height / caja.width) * APROVECHAMIENTO / (FILAS_MOSAICO * crece_alto)
-    return max(ANCHO_MINIMO, min(marca['ancho'], por_ancho, por_alto))
-
-
-def _escribir(pagina, marca: dict, x: float, y: float, giro: float,
-              opacidad: float, encima: bool, tamano: float | None = None) -> None:
-    """Escribe la marca centrada en (x, y) y girada alrededor de ese mismo punto.
-
-    El giro va con `morph` y no con `rotate` porque `rotate` sólo admite
-    múltiplos de 90, y una marca de agua se quiere en diagonal. El truco está en
-    que el punto fijo del `morph` sea el centro del texto: girar alrededor del
-    inicio de la línea base lo manda a paseo, y la marca acaba descentrada.
-    """
-    caja = pagina.rect
-    cuerpo = tamano if tamano is not None else marca['tamano']
-    ancho = fitz.get_text_length(marca['texto'], fontname=marca['fuente'], fontsize=cuerpo)
-
-    centro = fitz.Point(caja.x0 + x * caja.width,
-                        caja.y0 + y * caja.height) * pagina.derotation_matrix
-    # De dónde arranca la línea base para que las letras queden centradas ahí.
-    inicio = fitz.Point(centro.x - ancho / 2,
-                        centro.y + cuerpo * ALTURA_MAYUSCULAS / 2)
-
-    pagina.insert_text(inicio, marca['texto'], fontname=marca['fuente'],
-                       fontsize=cuerpo, color=marca['color'],
-                       fill_opacity=opacidad,
-                       morph=(centro, fitz.Matrix(_giro_total(pagina, giro))),
-                       overlay=encima)
-
-
-def _giro_total(pagina, giro: float) -> float:
-    """Al giro que pide el usuario se le suma el que ya traía la página."""
-    return (pagina.rotation + giro) % 360
-
-
-def _pegar(pagina, estampa: bytes, xref: int, ancho: float,
-           crecimiento: tuple[float, float], x: float, y: float, encima: bool) -> int:
-    caja = pagina.rect
-    # Al girar, la caja que ocupa la imagen crece pero el dibujo mantiene su
-    # tamaño, así que el ancho pedido es el del logo y no el de su caja. Es lo
-    # mismo que hace `firmar.py`; sin esto una marca en diagonal saldría más
-    # pequeña que el porcentaje elegido.
-    crece_ancho, crece_alto = crecimiento
-    medio_ancho = ancho * caja.width * crece_ancho / 2
-    medio_alto = ancho * caja.width * crece_alto / 2
-
-    centro_x, centro_y = caja.x0 + x * caja.width, caja.y0 + y * caja.height
-    rect = fitz.Rect(centro_x - medio_ancho, centro_y - medio_alto,
-                     centro_x + medio_ancho, centro_y + medio_alto)
-    if pagina.rotation:
-        rect = rect * pagina.derotation_matrix
-    rect.normalize()
-
-    if xref:
-        pagina.insert_image(rect, xref=xref, overlay=encima)
-        return xref
-    return pagina.insert_image(rect, stream=estampa, overlay=encima,
-                               keep_proportion=True) or 0
-
-
-def _a_png(imagen: Image.Image, ancho_pt: float,
-           giro: float) -> tuple[bytes, tuple[float, float]]:
-    """Rasteriza y gira la marca.
-
-    Devuelve el PNG y cuánto mide su caja ya girada en múltiplos del ancho
-    pedido, para que quien la coloque sepa cuánto ocupa de verdad.
-
-    El giro se hace aquí, con Pillow, y no en el PDF: `insert_image` sólo sabe
-    girar en múltiplos de 90, y una marca de agua se quiere en diagonal.
-    """
-    escala = PPP_MARCA / 72
-    ancho_px = max(1, round(ancho_pt * escala))
-    alto_px = max(1, round(ancho_px * imagen.height / imagen.width))
-    escalada = imagen.resize((ancho_px, alto_px), Image.LANCZOS)
-    # Al revés que el ángulo pedido: Pillow gira en sentido contrario al de CSS
-    # y al del propio PDF, igual que en `firmar.py`.
-    girada = escalada.rotate(-giro, resample=Image.BICUBIC, expand=True) if giro else escalada
-
-    buffer = io.BytesIO()
-    girada.save(buffer, 'PNG', optimize=True)
-    return buffer.getvalue(), (girada.width / ancho_px, girada.height / ancho_px)

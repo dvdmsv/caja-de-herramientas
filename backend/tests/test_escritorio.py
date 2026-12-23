@@ -7,6 +7,8 @@ garantía de que sin el token no se llega a nada, ni a la API ni a la página.
 """
 import io
 import os
+import time
+from pathlib import Path
 
 import pytest
 
@@ -135,6 +137,8 @@ def test_programas_de_python_en_el_paquete(monkeypatch):
 
     assert conversion.resolver(['ocrmypdf', '-l', 'spa', 'a.pdf', 'b.pdf']) == [
         r'C:\app\backend.exe', '--programa', 'ocrmypdf', '-l', 'spa', 'a.pdf', 'b.pdf']
+    assert conversion.resolver(['pdf-a-word', 'a.pdf', 'a.docx']) == [
+        r'C:\app\backend.exe', '--programa', 'pdf-a-word', 'a.pdf', 'a.docx']
     assert conversion.resolver(['soffice', '--headless']) == ['soffice', '--headless']
 
 
@@ -148,6 +152,11 @@ def test_fuera_del_paquete_la_orden_no_cambia(monkeypatch):
     monkeypatch.setattr(os, 'name', 'posix')
     for orden in (['ocrmypdf', 'a'], ['pdf2docx', 'convert'], ['gs', '-q'], ['soffice']):
         assert conversion.resolver(orden) == orden
+    orden = conversion.resolver(['pdf-a-word', 'a.pdf', 'a.docx'])
+    assert orden[0] == sys.executable
+    # Con `os.path`: `pathlib` mira `os.name`, que esta prueba acaba de cambiar.
+    assert os.path.isfile(orden[1]) and os.path.basename(orden[1]) == 'escritorio.py'
+    assert orden[2:] == ['--programa', 'pdf-a-word', 'a.pdf', 'a.docx']
 
 
 def test_ghostscript_se_llama_distinto_en_windows(monkeypatch):
@@ -232,6 +241,7 @@ def test_al_arrancar_se_borran_las_sesiones_anteriores_y_nada_mas(entorno):
     cambiar, y lo que no tenga forma de sesión no lo ha creado la aplicación."""
     config, modulo_storage = entorno()
     import escritorio
+    from flask import Flask
 
     raiz = modulo_storage.storage.root
     anterior = os.path.join(raiz, 'b' * 32)
@@ -239,9 +249,53 @@ def test_al_arrancar_se_borran_las_sesiones_anteriores_y_nada_mas(entorno):
     os.makedirs(anterior)
     os.makedirs(ajeno)
 
-    assert escritorio.borrar_sesiones_anteriores() == 1
+    aplicacion = Flask(__name__)
+    aplicacion.config['PLAZO_AL_CERRAR'] = True
+    assert escritorio.preparar_sesiones_anteriores(aplicacion) == 1
     assert not os.path.exists(anterior)
     assert os.path.isdir(ajeno)
+
+
+def test_recupera_una_sesion_vigente_en_una_sola_ventana_y_conserva_los_archivos(cliente):
+    import escritorio
+    from storage import storage
+    from tests.conftest import subida
+
+    ruta = '/api/escritorio/sesiones-anteriores'
+    assert cliente.get(ruta).status_code == 403
+    con_token(cliente)
+    assert cliente.post('/api/escritorio/plazo', json={'plazo': 'horas_2'}).status_code == 200
+    expirada, solo_archivos, primera, segunda, ocupada = ('b' * 32, 'c' * 32, 'd' * 32, 'e' * 32, 'f' * 32)
+    for sesion in (SESION, expirada):
+        alta = cliente.put('/api/session/trabajos/' + '1' * 32, headers={'X-Session-Id': sesion},
+                           json={'herramienta': 'PDF a imagen'})
+        assert alta.status_code == 204
+    original = storage.save_upload(SESION, subida(b'original'))
+    storage.save_upload(solo_archivos, subida(b'sin trabajo'))
+    antigua = time.time() - 3 * 3600
+    os.utime(storage.session_dir(expirada, create=False), (antigua, antigua))
+    assert escritorio.preparar_sesiones_anteriores(cliente.application) == 2
+    assert not Path(storage.session_dir(expirada, create=False)).exists()
+    assert not Path(storage.session_dir(solo_archivos, create=False)).exists()
+
+    actividad = os.path.getmtime(storage.session_dir(SESION, create=False))
+    respuesta = cliente.get(ruta, headers={'X-Session-Id': primera})
+    [anterior] = respuesta.json['sesiones']
+    assert anterior['id'] == SESION and anterior['trabajos'] == 1
+    assert respuesta.headers['Cache-Control'] == 'no-store'
+    assert os.path.getmtime(storage.session_dir(SESION, create=False)) == actividad
+    destino = f'{ruta}/{SESION}/abrir'
+    ajeno = storage.save_upload(ocupada, subida(b'en la otra ventana'))
+    assert cliente.post(destino, headers={'X-Session-Id': ocupada}).status_code == 409
+    assert cliente.post(destino, headers={'X-Session-Id': primera}).json == {'id': SESION}
+    assert cliente.post(destino, headers={'X-Session-Id': primera}).json == {'id': SESION}
+    assert cliente.post(destino, headers={'X-Session-Id': segunda}).status_code == 404
+    assert cliente.get(ruta, headers={'X-Session-Id': segunda}).json == {'sesiones': []}
+    # El identificador se adopta en el cliente y el espacio de la otra ventana queda aparte.
+    historial = cliente.get('/api/session/trabajos', headers={'X-Session-Id': SESION}).json
+    assert historial['trabajos'][0]['herramienta'] == 'PDF a imagen'
+    assert Path(storage.path_of(SESION, original.id)).read_bytes() == b'original'
+    assert Path(storage.path_of(ocupada, ajeno.id)).read_bytes() == b'en la otra ventana'
 
 
 def test_en_la_aplicacion_los_mensajes_no_hablan_de_servidor(monkeypatch):
@@ -589,3 +643,17 @@ def test_waitress_sirve_con_el_socket_ya_abierto():
         assert int(servidor.effective_port) == numero
     finally:
         servidor.close()
+
+
+def test_las_familias_genericas_de_windows_son_las_del_contenedor():
+    """Sin alias, fontconfig daba a cualquier familia que no tuviera la primera
+    letra de la carpeta, Charis SIL: un HTML en sans-serif o Arial salía con
+    remates en la aplicación de Windows."""
+    import re
+    from pathlib import Path
+    script = Path(__file__).resolve().parents[2] / 'escritorio/scripts/traer-dependencias.ps1'
+    alias = dict(re.findall(r'<alias binding="strong">\s*<family>([^<]+)</family>\s*'
+                            r'<prefer><family>([^<]+)</family></prefer>', script.read_text(encoding='utf-8')))
+    assert alias['sans-serif'] == alias['Arial'] == alias['Helvetica'] == 'DejaVu Sans'
+    assert alias['serif'] == alias['Times New Roman'] == 'DejaVu Serif'
+    assert alias['monospace'] == alias['Courier New'] == 'DejaVu Sans Mono'

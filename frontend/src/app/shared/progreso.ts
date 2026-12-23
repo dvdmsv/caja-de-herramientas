@@ -24,6 +24,7 @@ export interface EstadoTrabajo {
   cancelable: boolean;
   hechos?: number;
   total?: number;
+  unidad?: 'bloques';
   /** Segundos que el servidor cree que va a tardar. Sólo en `estimado`. */
   estimado?: number;
 }
@@ -75,7 +76,7 @@ export function avance(estado: EstadoTrabajo | null, transcurridoMs: number): Av
     porcentaje: Math.min(100, Math.round((hechos / total) * 100)),
     indeterminado: false,
     etapa: estado.etapa,
-    detalle: `${hechos} de ${total} · ${transcurrido}`,
+    detalle: `${hechos} de ${total}${estado.unidad ? (total === 1 ? ' bloque' : ' bloques') : ''} · ${transcurrido}`,
   };
 }
 

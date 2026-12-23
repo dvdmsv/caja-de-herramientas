@@ -20,12 +20,15 @@ Y como cualquier reescritura del documento, **invalida una firma que ya tuviera*
 —la regla de siempre: firmar es lo último—.
 """
 import os
+from tempfile import TemporaryDirectory
 
 import fitz  # PyMuPDF
 from flask import Blueprint, jsonify
 
 import config
 from api import current_session, ocrmypdf, params, progreso
+from api.pdfa_enlaces import restaurar_enlaces
+from api.pdfa_texto import restaurar_texto
 from errors import ApiError
 from storage import storage, nombre_seguro
 
@@ -55,8 +58,6 @@ ERRORES = {
 SEGUNDOS_POR_PAGINA = 0.4
 SEGUNDOS_POR_PAGINA_CON_OCR = 0.9
 
-
-
 @bp.post('/pdf-a-pdfa')
 def pdf_a_pdfa():
     session_id = current_session()
@@ -80,12 +81,13 @@ def pdf_a_pdfa():
     estimado = sum(paginas for _, _, paginas in entradas) * por_pagina
 
     resultados = []
-    with progreso.estimando(f'Convirtiendo a PDF/A-{perfil}', estimado):
+    with progreso.estimando(f'Convirtiendo a PDF/A-{perfil}', estimado), storage.lote_salidas(session_id) as reservar:
         for record, origen, _ in entradas:
             base = os.path.splitext(nombre_seguro(record.name))[0]
-            destino, salida = storage.reserve_output(session_id, f'{base}-pdfa.pdf')
+            destino, salida = reservar(f'{base}-pdfa.pdf')
             _convertir(origen, destino, perfil, con_ocr, idioma)
             _comprobar_declaracion(destino, perfil)
+            progreso.comprobar_cancelacion()
             resultados.append(storage.commit_output(session_id, salida).to_json())
 
     return jsonify({'files': resultados}), 201
@@ -107,21 +109,32 @@ def _paginas(ruta: str, nombre: str) -> int:
 
 
 def _convertir(origen: str, destino: str, perfil: str, con_ocr: bool, idioma: str) -> None:
+    with TemporaryDirectory(dir=os.path.dirname(destino)) as temporal:
+        referencia = origen
+        if con_ocr:
+            referencia = os.path.join(temporal, 'reconocido.pdf')
+            # pdfwrite puede perder ToUnicode en el texto invisible de Tesseract.
+            # Guardar el reconocimiento como PDF normal y añadir el texto después.
+            _ejecutar(origen, referencia, ['--output-type', 'pdf', '--language', idioma])
+
+        _ejecutar(origen, destino, ['--output-type', PERFILES[perfil], '--tesseract-timeout', '0'])
+
+        reparado = os.path.join(temporal, 'restaurado.pdf')
+        if (perfil == '1b' or con_ocr) and restaurar_texto(referencia, destino, reparado):
+            os.replace(reparado, destino)
+        if restaurar_enlaces(origen, destino, reparado):
+            os.replace(reparado, destino)
+
+
+def _ejecutar(origen: str, destino: str, opciones: list[str]) -> None:
     opciones = [
-        '--output-type', PERFILES[perfil],
+        *opciones,
         '--optimize', str(OPTIMIZACION),
         '--quiet',
         # Las páginas que ya traen texto se dejan en paz. Sin esto, ocrmypdf se
         # niega a seguir con un código 6 en cuanto encuentra una.
         '--skip-text',
     ]
-    if con_ocr:
-        opciones += ['--language', idioma]
-    else:
-        # Esto es lo que apaga el reconocimiento del todo y deja a ocrmypdf
-        # haciendo sólo lo que aquí se le pide: la conversión a PDF/A.
-        opciones += ['--tesseract-timeout', '0']
-
     ocrmypdf.ejecutar(
         opciones, origen, destino, TIEMPO_LIMITE,
         'La conversión a PDF/A no está disponible en este servidor.',

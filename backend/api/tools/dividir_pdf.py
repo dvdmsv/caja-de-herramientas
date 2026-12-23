@@ -5,11 +5,13 @@ rasterizar, así que el resultado conserva texto, fuentes y calidad.
 """
 import os
 import re
+from unicodedata import decimal
 
 import fitz  # PyMuPDF
 from flask import Blueprint, jsonify
 
 from api import current_session, params, progreso
+from api.abrir_pdf import abrir
 from api.formularios import seleccionar_paginas
 from errors import ApiError
 from storage import storage, nombre_seguro
@@ -22,7 +24,9 @@ MODOS = {'unico', 'por-pagina'}
 MAXIMO_ARCHIVOS = 200
 
 # "12", "3-9", "10-" (hasta el final) o "-4" (desde el principio).
-RANGO = re.compile(r'^(\d*)\s*-\s*(\d*)$')
+RANGO = re.compile(r'(\d*)-(\d*)')
+ESPACIOS = re.compile(r'[\s\ufeff]*')
+SEPARADORES = re.compile(r'[,;\s\ufeff]+')
 
 
 @bp.post('/dividir-pdf')
@@ -74,35 +78,41 @@ def expandir_paginas(texto: str, total: int) -> list[int]:
     Se valida aquí y no en el navegador porque es el servidor quien no debe
     fiarse de lo que le llega.
     """
-    if not isinstance(texto, str) or not texto.strip():
+    if not isinstance(texto, str) or ESPACIOS.fullmatch(texto):
         raise ApiError('Indica qué páginas quieres, por ejemplo "1-3, 7".', 400)
 
-    numeros: list[int] = []
-    for trozo in re.split(r'[,;\s]+', texto.strip()):
+    numeros: dict[int, None] = {}
+    limite = (len(str(total)), str(total))
+    for trozo in SEPARADORES.split(texto):
         if not trozo:
             continue
-        if trozo.isdigit():
-            inicio = fin = int(trozo)
+        if trozo.isdecimal():
+            inicio = fin = _decimal_ordenable(trozo)
         else:
-            partes = RANGO.match(trozo)
-            if not partes or not (partes.group(1) or partes.group(2)):
+            partes = RANGO.fullmatch(trozo)
+            if not partes or not any(partes.groups()):
                 raise ApiError(
                     f'No entiendo "{trozo}". Usa números y rangos, como "1-3, 7, 10-".', 400)
-            inicio = int(partes.group(1)) if partes.group(1) else 1
-            fin = int(partes.group(2)) if partes.group(2) else total
+            desde, hasta = partes.groups()
+            inicio = _decimal_ordenable(desde) if desde else (1, '1')
+            fin = _decimal_ordenable(hasta) if hasta else limite
         if inicio > fin:
             raise ApiError(f'El rango "{trozo}" está del revés.', 400)
-        if inicio < 1 or fin > total:
+        if inicio[1] == '0' or fin > limite:
             raise ApiError(f'El PDF tiene {total} páginas y has pedido "{trozo}".', 400)
-        numeros.extend(range(inicio, fin + 1))
+        # El diccionario conserva la primera aparición incluso al repetir páginas.
+        numeros.update(dict.fromkeys(range(int(inicio[1]), int(fin[1]) + 1)))
 
-    # Una página repetida se queda con su primera aparición: el orden lo marca
-    # quien escribe, pero duplicarla casi nunca es lo que se pretendía.
-    vistas: set[int] = set()
-    unicas = [n for n in numeros if not (n in vistas or vistas.add(n))]
-    if not unicas:
+    if not numeros:
         raise ApiError('No has seleccionado ninguna página.', 400)
-    return unicas
+    return list(numeros)
+
+
+def _decimal_ordenable(texto: str) -> tuple[int, str]:
+    """Compara decimales Unicode, incluidos números que exceden el límite de int."""
+    digitos = texto if texto.isascii() else ''.join(str(decimal(digito)) for digito in texto)
+    normalizado = digitos.lstrip('0') or '0'
+    return len(normalizado), normalizado
 
 
 def _escribir(session_id: str, reservar, nombre: str, origen: str, numeros: list[int]):
@@ -118,7 +128,7 @@ def _escribir(session_id: str, reservar, nombre: str, origen: str, numeros: list
     primero.
     """
     destino, salida = reservar(nombre)
-    with fitz.open(origen) as documento:
+    with abrir(origen) as documento:
         seleccionar_paginas(documento, [n - 1 for n in numeros])
-        documento.save(destino, deflate=True, garbage=3)
+        documento.save(destino, deflate=True, garbage=3, encryption=fitz.PDF_ENCRYPT_KEEP)
     return storage.commit_output(session_id, salida)

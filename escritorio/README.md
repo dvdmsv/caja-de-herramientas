@@ -348,7 +348,10 @@ no cambia nunca:
     (`/api/escritorio/*` en `backend/escritorio.py`, que sólo existe aquí). El
     plazo se aplica al momento (`/api/escritorio/plazo`) y se guarda para el
     arranque (`ESCRITORIO_PLAZO`); los minutos de cada opción sólo los sabe
-    `escritorio.PLAZOS`, y un test cruza sus nombres con Rust y la página. Si
+    `escritorio.PLAZOS`, y un test cruza sus nombres con Rust y la página. Con un
+    plazo por inactividad, una ventana vacía puede abrir desde Trabajos una
+    sesión anterior con trabajos que siga vigente. La elección «Al salir»
+    borra las sesiones al volver a arrancar. Si
     una actualización ha dejado algo, sale también: se borra solo al volver a
     abrir, pero no ocupa sitio sin que se sepa.
   - **Ayuda**: «Copiar información para soporte» (`soporte.rs`: versión,

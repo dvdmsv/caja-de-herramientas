@@ -38,6 +38,7 @@ mod ajustes;
 mod archivos_ventana;
 mod bandeja;
 mod boveda_disco;
+mod esquemas;
 mod guardado;
 mod menu;
 mod parche;

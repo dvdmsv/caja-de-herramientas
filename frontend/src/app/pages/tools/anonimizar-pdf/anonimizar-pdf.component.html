@@ -30,7 +30,7 @@
         [(ngModel)]="patron" [disabled]="ocupado" (ngModelChange)="alCambiarAjuste()">
       <small class="form-text">
         Opcional, para lo que no esté en la lista: un número de expediente, una referencia.
-        {{ local ? 'En Android se usa sintaxis JavaScript Unicode; los patrones exclusivos de Python deben adaptarse. Puedes probarla con el ayudante.' : 'Es una expresión regular de las de siempre.' }}
+        Puedes probar la expresión con el ayudante.
       </small>
 
       <button type="button" class="btn btn-sm btn-link px-0 mt-1"
@@ -82,7 +82,7 @@
     </div>
   } @else if (recuento) {
     <div class="alert mt-4 mb-0" role="status" aria-live="polite"
-      [class.alert-info]="total > 0" [class.alert-secondary]="total === 0">
+      [class.alert-info]="hayAlgo" [class.alert-secondary]="!hayAlgo">
       @if (total > 0) {
         <strong>Se van a tachar {{ total }} {{ total === 1 ? 'cosa' : 'cosas' }}:</strong>
         <ul class="mb-0 mt-1">
@@ -90,9 +90,27 @@
             <li>{{ fila.cuantas }} · {{ nombreDe(fila.tipo) }}</li>
           }
         </ul>
-      } @else {
+      } @else if (!hayAlgo) {
         No se ha encontrado ninguno de los datos que has marcado.
       }
+      @if (fuera.length) {
+        <p class="mb-0" [class.mt-2]="total > 0">
+          {{ total > 0 ? 'También se borran' : 'Se van a borrar' }} de
+          {{ fuera.length > 1 ? 'los metadatos y el índice' : fuera[0] === 'índice' ? 'el índice' : 'los metadatos' }}
+          del documento, donde no se ven al leerlo.
+        </p>
+      }
+    </div>
+  }
+
+  @if (avisos.length) {
+    <div class="alert alert-warning mt-4" role="status">
+      <strong>Hay partes de este PDF que no se revisan:</strong>
+      <ul class="mb-0 mt-1">
+        @for (texto of avisos; track texto) {
+          <li class="text-break">{{ texto }}</li>
+        }
+      </ul>
     </div>
   }
 
@@ -105,22 +123,15 @@
   }
 
   <div class="alert alert-warning d-flex gap-2 mt-4">
-    <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1"></i>
+    <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
     <div>
       <strong>Esto no tiene vuelta atrás.</strong>
       El texto se borra del archivo, no se tapa: no se podrá copiar, ni buscar, ni recuperar
       quitando la barra. Guarda el original si vas a necesitarlo. Y si el PDF está firmado,
       tacharlo invalida la firma, porque reescribe el documento.
       <span class="d-block mt-1">
-        @if (local) {
-          Para nombres y direcciones, utiliza una expresión propia y revisa las coincidencias.
-          No se borran metadatos ni adjuntos. El visor Android todavía no permite tachar a mano.
-        } @else {
-        Los nombres y las direcciones no salen en la lista porque no tienen una forma fija:
-        para ésos está el visor, donde se tacha a mano lo que elijas.
-        Y los metadatos —autor, programa, ubicación de una foto— viven aparte del texto:
-        eso se limpia en «Editar metadatos».
-        }
+        Para nombres y direcciones, puedes tachar a mano en el visor. Usa «Editar metadatos»
+        para limpiar los metadatos.
       </span>
     </div>
   </div>

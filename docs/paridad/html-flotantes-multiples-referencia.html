@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Varias notas flotantes</title>
+<style>
+  body { margin: 0; font: 10pt/14pt sans-serif }
+  section + section { break-before: page }
+  p, aside { margin: 0 }
+  .a { float: left; width: 70pt; height: 83pt; margin-right: 10pt; background: #e4f0fa }
+  .b { float: left; width: 82pt; height: 55pt; margin-right: 10pt; background: #f5e9d8 }
+  .c { float: right; width: 100pt; height: 27pt; margin-left: 12pt; background: #d7eddf; text-align: right }
+  .d { float: right; width: 78pt; height: 27pt; margin-left: 10pt; background: #f8d7dc; text-align: right }
+  .corta-exterior .a { height: 27pt }
+  .corta-exterior .b { height: 83pt }
+  .corta-exterior .c { height: 55pt }
+  .cuatro .a { height: 111pt }
+  .cuatro .c { height: 83pt }
+  .mismo-lado .c { height: 55pt }
+  .mismo-lado .b { float: right; height: 83pt; margin-right: 0; margin-left: 10pt; text-align: right }
+  .derecha { text-align: right }
+  .lineas { white-space: pre-line }
+</style>
+</head>
+<body>
+<section>
+  <aside class="a"><a href="https://ejemplo.es/a">Nota A</a></aside>
+  <aside class="b"><a href="https://ejemplo.es/b">Nota B</a></aside>
+  <aside class="c"><a href="https://ejemplo.es/c">Nota C</a></aside>
+  <p>Movimiento 1 A</p><p class="derecha">Movimiento 1 B</p>
+  <p>Movimiento 2 A</p><p class="derecha">Movimiento 2 B</p>
+  <p>Movimiento 3 A</p><p class="derecha">Movimiento 3 B</p>
+  <p>Movimiento 4 A</p><p class="derecha">Movimiento 4 B</p>
+</section>
+<section class="corta-exterior">
+  <aside class="a"><a href="https://ejemplo.es/a">Nota A</a></aside>
+  <aside class="b"><a href="https://ejemplo.es/b">Nota B</a></aside>
+  <aside class="c"><a href="https://ejemplo.es/c">Nota C</a></aside>
+  <p>Movimiento 1 A</p><p class="derecha">Movimiento 1 B</p>
+  <p>Movimiento 2 A</p><p class="derecha">Movimiento 2 B</p>
+  <p>Movimiento 3 A</p><p class="derecha">Movimiento 3 B</p>
+  <p>Movimiento 4 A</p><p class="derecha">Movimiento 4 B</p>
+</section>
+<section class="cuatro">
+  <aside class="a"><a href="https://ejemplo.es/a">Nota A</a></aside>
+  <aside class="c"><a href="https://ejemplo.es/c">Nota C</a></aside>
+  <aside class="d"><a href="https://ejemplo.es/d">Nota D</a></aside>
+  <aside class="b"><a href="https://ejemplo.es/b">Nota B</a></aside>
+  <p>Movimiento 1 A</p><p class="derecha">Movimiento 1 B</p>
+  <p>Movimiento 2 A</p><p class="derecha">Movimiento 2 B</p>
+  <p>Movimiento 3 A</p><p class="derecha">Movimiento 3 B</p>
+  <p>Movimiento 4 A</p><p class="derecha">Movimiento 4 B</p>
+  <p>Movimiento 5 A</p><p class="derecha">Movimiento 5 B</p>
+</section>
+<section class="mismo-lado">
+  <aside class="c"><a href="https://ejemplo.es/c">Nota C</a></aside>
+  <aside class="d"><a href="https://ejemplo.es/d">Nota D</a></aside>
+  <aside class="b"><a href="https://ejemplo.es/b">Nota B</a></aside>
+  <p>Movimiento 1 A</p><p class="derecha">Movimiento 1 B</p>
+  <p>Movimiento 2 A</p><p class="derecha">Movimiento 2 B</p>
+  <p>Movimiento 3 A</p><p class="derecha">Movimiento 3 B</p>
+  <p>Movimiento 4 A</p><p class="derecha">Movimiento 4 B</p>
+</section>
+<section class="cuatro">
+  <aside class="a"><a href="https://ejemplo.es/a">Nota A</a></aside>
+  <aside class="c"><a href="https://ejemplo.es/c">Nota C</a></aside>
+  <aside class="d"><a href="https://ejemplo.es/d">Nota D</a></aside>
+  <aside class="b"><a href="https://ejemplo.es/b">Nota B</a></aside>
+  <p class="lineas"><a href="https://ejemplo.es/texto">Movimiento 01
+Movimiento 02
+Movimiento 03
+Movimiento 04
+Movimiento 05
+Movimiento 06
+Movimiento 07
+Movimiento 08
+Movimiento 09
+Movimiento 10</a></p>
+</section>
+</body>
+</html>

@@ -310,6 +310,11 @@ Sacar (Traer 'dejavu') @{
 # porque no se sabe dónde se instalará: de gtk\etc\fonts a vendor\letras.
 # LOCAL_APPDATA_FONTCONFIG_CACHE es un valor especial de fontconfig en Windows:
 # la caché va a %LOCALAPPDATA%, que es escribible, y no junto al programa.
+# Los alias reproducen los del contenedor, donde Debian resuelve sans-serif con
+# DejaVu Sans y serif con DejaVu Serif. Sin ellos, fontconfig daba a cualquier
+# familia que no tuviera la primera letra de la carpeta, Charis SIL: un HTML que
+# pedía sans-serif o Arial salía con remates. El contenedor lleva Liberation para
+# Arial, Times y Courier; aquí van a DejaVu, que se parece pero no mide igual.
 $confFuentes = New-Item -ItemType Directory -Force (Join-Path $Destino 'gtk\etc\fonts')
 @'
 <?xml version="1.0"?>
@@ -317,6 +322,42 @@ $confFuentes = New-Item -ItemType Directory -Force (Join-Path $Destino 'gtk\etc\
 <fontconfig>
   <dir prefix="relative">../../../letras</dir>
   <cachedir>LOCAL_APPDATA_FONTCONFIG_CACHE</cachedir>
+  <alias binding="strong">
+    <family>monospace</family>
+    <prefer><family>DejaVu Sans Mono</family></prefer>
+  </alias>
+  <alias binding="strong">
+    <family>sans-serif</family>
+    <prefer><family>DejaVu Sans</family></prefer>
+  </alias>
+  <alias binding="strong">
+    <family>serif</family>
+    <prefer><family>DejaVu Serif</family></prefer>
+  </alias>
+  <alias binding="strong">
+    <family>Arial</family>
+    <prefer><family>DejaVu Sans</family></prefer>
+  </alias>
+  <alias binding="strong">
+    <family>Helvetica</family>
+    <prefer><family>DejaVu Sans</family></prefer>
+  </alias>
+  <alias binding="strong">
+    <family>Times New Roman</family>
+    <prefer><family>DejaVu Serif</family></prefer>
+  </alias>
+  <alias binding="strong">
+    <family>Times</family>
+    <prefer><family>DejaVu Serif</family></prefer>
+  </alias>
+  <alias binding="strong">
+    <family>Courier New</family>
+    <prefer><family>DejaVu Sans Mono</family></prefer>
+  </alias>
+  <alias binding="strong">
+    <family>Courier</family>
+    <prefer><family>DejaVu Sans Mono</family></prefer>
+  </alias>
 </fontconfig>
 '@ | Set-Content (Join-Path $confFuentes 'fonts.conf') -Encoding utf8NoBOM
 

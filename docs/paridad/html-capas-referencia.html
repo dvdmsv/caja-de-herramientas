@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Resumen de impresión</title>
+  <style>
+    @layer base, tema;
+    @layer base.fondo, base.detalle;
+    @import "data:text/css,.importado%7Bcolor%3A%23167878%7D" layer(tema) print;
+    @layer base {
+      #orden, #importado { color: #b24928; }
+      .importante, .en-linea { color: #285584 !important; }
+      .restaurar { color: #59820a; }
+      .variables { --tono: #344a26; --margen: 6mm; }
+      .etiqueta::before { content: "Archivo "; color: #762348 !important; }
+      .vigente { background-color: #d6e0e9; text-align: left; }
+      @layer fondo { #subcapa { color: #a64b34; } }
+      @layer detalle { .subcapa { color: #005988; } }
+    }
+    @layer tema {
+      .orden { color: #24674a; }
+      #importante, .en-linea { color: #bd5914 !important; }
+      #anonima { color: #bd5914; }
+      #restaurar { color: revert-layer; }
+      .variables { --tono: #194f87; }
+    }
+    @layer { .anonima { color: #7a2c6e; } }
+    #importante, .en-linea { color: #94461b !important; }
+    .variables { color: var(--tono); padding-left: var(--margen); }
+    #etiqueta::before { color: #bd5914 !important; }
+    @media screen {
+      @layer base { .etiqueta::before { content: "Solo pantalla"; } }
+    }
+  </style>
+  <style>
+    @layer tema { #externo { color: #b24928; } }
+    .externo { color: #5742a1; }
+  </style>
+</head>
+<body>
+  <h1>Resumen de impresión</h1>
+  <p id="orden" class="orden">Orden de capas</p>
+  <p id="externo" class="externo">Regla sin capa</p>
+  <p id="importante" class="importante">Prioridad importante</p>
+  <p class="en-linea" style="color:#245249 !important">Estilo en línea</p>
+  <p id="subcapa" class="subcapa">Detalle anidado</p>
+  <p id="anonima" class="anonima">Capa anónima</p>
+  <p id="importado" class="importado">Hoja importada</p>
+  <p id="restaurar" class="restaurar">Valor restaurado</p>
+  <p>Texto sin sangría</p>
+  <p class="variables">Variable heredada</p>
+  <p id="etiqueta" class="etiqueta">del informe</p>
+  <table style="width: 240pt">
+    <tr><td class="vigente" align="right" bgcolor="#d4ead9">Alineación y fondo</td></tr>
+  </table>
+</body>
+</html>

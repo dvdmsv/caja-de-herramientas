@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, Subject } from 'rxjs';
 
-import { UsoSesion } from '../../core/api.service';
+import { ApiService, UsoSesion } from '../../core/api.service';
 import { UsoService } from '../../core/uso.service';
 import { UsoSesionComponent } from './uso-sesion.component';
 
@@ -41,4 +41,24 @@ describe('UsoSesionComponent', () => {
   it('sin archivos no hay nada que borrar', () => {
     expect(texto({ ...base, caduca: null, plazo: 7200, al_cerrar: false })).toContain('No tienes archivos guardados');
   });
+});
+
+it('comparte el vaciado solicitado desde dos controles y refresca las colas una sola vez', async () => {
+  const respuesta = new Subject<void>();
+  const limpiarSesion = vi.fn(() => respuesta.asObservable());
+  TestBed.configureTestingModule({ providers: [{ provide: ApiService, useValue: { limpiarSesion } }] });
+  const uso = TestBed.inject(UsoService);
+  const aviso = vi.fn();
+  uso.vaciada.subscribe(aviso);
+
+  const primero = firstValueFrom(uso.vaciar());
+  const segundo = firstValueFrom(uso.vaciar());
+  expect(uso.vaciando()).toBe(true);
+  expect(limpiarSesion).toHaveBeenCalledOnce();
+
+  respuesta.next();
+  respuesta.complete();
+  await Promise.all([primero, segundo]);
+  expect(uso.vaciando()).toBe(false);
+  expect(aviso).toHaveBeenCalledExactlyOnceWith('manual');
 });

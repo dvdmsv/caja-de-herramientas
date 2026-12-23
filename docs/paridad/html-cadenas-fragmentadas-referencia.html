@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Cadenas de un bloque que continúa en varios folios</title>
+<style>
+  @page {
+    font: 9pt sans-serif;
+    @top-left { content: "Primero " string(seccion, first) }
+    @top-center { content: "Inicio " string(seccion, start) }
+    @top-right { content: "Último " string(seccion, last) }
+    @bottom-left { content: "Excepto " string(seccion, first-except) }
+    @bottom-center { content: "Asignaciones " string(seccion, all-once) }
+  }
+  body { margin: 0; font: 10pt/14pt sans-serif }
+  p { margin: 0 }
+  [data-seccion] { string-set: seccion attr(data-seccion) }
+  .salto { break-before: page }
+  .derecha { break-before: right }
+  .nota { float: left; width: 90pt; margin-right: 12pt; background: #e4f0fa }
+  .lineas { white-space: pre-line }
+</style>
+</head>
+<body>
+  <p id="inicio" data-seccion="Base">Inicio del informe.</p>
+  <p>Texto previo</p>
+  <!-- Inicio de la serie -->
+  <section id="serie" data-seccion="Serie">
+    <p>Registro 001</p>
+    <p data-seccion="Revisión">Registro 002</p>
+    <p>Registro 003</p>
+    <p>Registro 004</p>
+    <p>Registro 005</p>
+    <p>Registro 006</p>
+    <p>Registro 007</p>
+    <p>Registro 008</p>
+    <p>Registro 009</p>
+    <p>Registro 010</p>
+    <p>Registro 011</p>
+    <p>Registro 012</p>
+    <p>Registro 013</p>
+    <p>Registro 014</p>
+    <p>Registro 015</p>
+    <p>Registro 016</p>
+    <p>Registro 017</p>
+    <p>Registro 018</p>
+    <p>Registro 019</p>
+    <p>Registro 020</p>
+    <p>Registro 021</p>
+    <p>Registro 022</p>
+    <p>Registro 023</p>
+    <p>Registro 024</p>
+    <p>Registro 025</p>
+    <p>Registro 026</p>
+    <p>Registro 027</p>
+    <p>Registro 028</p>
+    <p>Registro 029</p>
+    <p>Registro 030</p>
+    <p>Registro 031</p>
+    <p>Registro 032</p>
+    <p>Registro 033</p>
+    <p>Registro 034</p>
+    <p>Registro 035</p>
+    <p>Registro 036</p>
+    <p>Registro 037</p>
+    <p>Registro 038</p>
+    <p>Registro 039</p>
+    <p>Registro 040</p>
+    <p>Registro 041</p>
+    <p>Registro 042</p>
+    <p>Registro 043</p>
+    <p>Registro 044</p>
+    <p>Registro 045</p>
+    <p>Registro 046</p>
+    <p>Registro 047</p>
+    <p>Registro 048</p>
+    <p>Registro 049</p>
+    <p>Registro 050</p>
+    <p>Registro 051</p>
+    <p>Registro 052</p>
+    <p>Registro 053</p>
+    <p>Registro 054</p>
+    <p>Registro 055</p>
+    <p>Registro 056</p>
+    <p>Registro 057</p>
+    <p>Registro 058</p>
+    <p>Registro 059</p>
+    <p>Registro 060</p>
+    <p>Registro 061</p>
+    <p>Registro 062</p>
+    <p>Registro 063</p>
+    <p>Registro 064</p>
+    <p>Registro 065</p>
+    <p>Registro 066</p>
+    <p>Registro 067</p>
+    <p>Registro 068</p>
+    <p>Registro 069</p>
+    <p>Registro 070</p>
+    <p>Registro 071</p>
+    <p>Registro 072</p>
+    <p>Registro 073</p>
+    <p>Registro 074</p>
+    <p>Registro 075</p>
+    <p>Registro 076</p>
+    <p>Registro 077</p>
+    <p>Registro 078</p>
+    <p>Registro 079</p>
+    <p>Registro 080</p>
+    <p>Registro 081</p>
+    <p>Registro 082</p>
+    <p>Registro 083</p>
+    <p>Registro 084</p>
+    <p>Registro 085</p>
+    <p>Registro 086</p>
+    <p>Registro 087</p>
+    <p>Registro 088</p>
+    <p>Registro 089</p>
+    <p>Registro 090</p>
+    <p>Registro 091</p>
+    <p>Registro 092</p>
+    <p>Registro 093</p>
+    <p>Registro 094</p>
+    <p>Registro 095</p>
+    <p>Registro 096</p>
+    <p>Registro 097</p>
+    <p>Registro 098</p>
+    <p>Registro 099</p>
+    <p>Registro 100</p>
+    <p>Registro 101</p>
+    <p>Registro 102</p>
+    <p>Registro 103</p>
+    <p>Registro 104</p>
+    <p>Registro 105</p>
+    <p>Registro 106</p>
+    <p>Registro 107</p>
+    <p>Registro 108</p>
+    <p>Registro 109</p>
+    <p><a href="#inicio">Registro 110</a></p>
+  </section>
+  <!-- Fin de la serie -->
+  <p data-seccion="Cierre">Tras el informe</p>
+  <p class="salto"><a href="#serie">Tras el salto</a></p>
+</body>
+</html>

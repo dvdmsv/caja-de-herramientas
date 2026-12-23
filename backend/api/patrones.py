@@ -18,6 +18,7 @@ que pueden dar un falso positivo. Se acota lo que se puede —un teléfono espa�
 empieza por 6, 7, 8 o 9 y tiene nueve cifras— y el resto lo arregla que la
 herramienta enseñe cuántas ha encontrado **antes** de tocar el archivo.
 """
+from bisect import bisect_left
 import re
 
 # Cuánto puede medir la expresión que escribe el usuario. No es una cifra
@@ -216,7 +217,7 @@ def compilar(patron: str):
         raise ValueError(f'La expresión no puede pasar de {MAXIMO_PATRON} caracteres.')
     try:
         return re.compile(patron)
-    except re.error as err:
+    except (re.error, OverflowError, RecursionError) as err:
         raise ValueError(f'La expresión no es válida: {err}.') from err
 
 
@@ -252,13 +253,38 @@ def coincidencias(texto: str, tipos, propio=None) -> list[tuple[int, int, str]]:
     encontradas.sort(key=lambda c: (-(c[1] - c[0]), c[3], c[0]))
     elegidas: list[tuple[int, int, str]] = []
     for inicio, fin, clave, _ in encontradas:
-        if any(inicio < otro_fin and otro_inicio < fin
-               for otro_inicio, otro_fin, _ in elegidas):
+        # Los intervalos elegidos ya están ordenados y no se solapan.
+        indice = bisect_left(elegidas, (inicio,))
+        if ((indice and elegidas[indice - 1][1] > inicio)
+                or (indice < len(elegidas) and elegidas[indice][0] < fin)):
             continue
-        elegidas.append((inicio, fin, clave))
+        elegidas.insert(indice, (inicio, fin, clave))
 
-    elegidas.sort()
     return elegidas
+
+
+def recortar_alternativa(original: str, tipos, propio, seleccion: set[str]) -> str | None:
+    """Quita los datos seleccionados manteniendo el texto y espacios originales."""
+    partes, posiciones = [], []
+    for palabra in re.finditer(r'\S+', original):
+        if partes:
+            partes.append(' ')
+            posiciones.append(posiciones[-1] + 1)
+        partes.append(palabra.group())
+        posiciones.extend(range(palabra.start(), palabra.end()))
+    normalizado = ''.join(partes)
+    tramos = [(posiciones[inicio], posiciones[fin] if normalizado[fin - 1] == ' '
+               else posiciones[fin - 1] + 1)
+              for inicio, fin, _ in coincidencias(normalizado, tipos, propio)
+              if normalizado[inicio:fin] in seleccion]
+    if not tramos:
+        return None
+    partes, desde = [], 0
+    for inicio, fin in tramos:
+        partes.append(original[desde:inicio])
+        desde = fin
+    partes.append(original[desde:])
+    return ''.join(partes)
 
 
 def zonas_de_palabras(palabras, tipos, propio=None) -> list[tuple]:

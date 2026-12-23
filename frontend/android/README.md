@@ -39,7 +39,10 @@ Las diferencias de formatos y visor se documentan abajo y en
 - Firma manuscrita sobre PDF e imágenes, eliminación de fondo y colocación con giro.
 - Extracción de imágenes PDF: original, PNG o JPEG, con filtro por dimensiones.
 - Visor Markdown con temas, tablas, tareas y resaltado; exportación PDF local.
-- Markdown y HTML a PDF con texto seleccionable y opciones de página. La
+- HTML a PDF con el motor de impresión del WebView (131 o posterior), en uno
+  aparte sin JavaScript ni red (`HtmlPdfPlugin.java`). MuPDF queda de respaldo y
+  para el CSS de paginado que Chromium no conoce (`core/local/html-impreso.ts`).
+- Markdown a PDF con texto seleccionable y opciones de página. La
   maquetación MuPDF difiere de WeasyPrint; no se descargan recursos externos.
   En Markdown falta el pie con título; se incluyen portada y numeración.
 - Creación de certificados autofirmados en Android: RSA 2048/4096, PKCS12 cifrado
@@ -90,6 +93,21 @@ Se mantienen entre arranques hasta vaciar el espacio de trabajo, borrar los
 datos de la app o desinstalarla. Las copias exportadas con el selector de Android
 permanecen en el destino elegido. Si se elige un proveedor en la nube, la
 transferencia la realiza ese proveedor, no esta app.
+
+`Saf.java` cubre lo que un proveedor en la nube hace distinto: espera a que
+termine de listar la carpeta (`EXTRA_LOADING`) y, si recibe el documento por una
+tubería, lo vuelve a leer para no dar por guardado uno cortado. Sus pruebas usan
+un proveedor que va en la APK de pruebas y necesitan un emulador:
+
+```bash
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest   # con `:app:`; sin él falla un módulo de Capacitor
+adb shell am instrument -w -e class io.github.dvdmsv.cajadeherramientas.SafAndroidTest \
+  io.github.dvdmsv.cajadeherramientas.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Un WebView puede ser de 32 bits aunque el teléfono sea de 64 (el del OnePlus 6 lo
+es). Python (Pyodide) no cabe junto a una foto de 40 MP: no lo cargues en el mismo
+trabajo que decodifica imágenes grandes.
 
 La app desactiva el backup automático y la transferencia de sus datos privados.
 No incluye anuncios, cuentas ni analítica. La TSA opcional es el único servicio remoto de procesamiento. No pide acceso
@@ -197,6 +215,14 @@ a Google Play. La release **no** se marca como la última, porque
 `releases/latest` es de Windows: de ahí lee su actualizador. Por lo mismo, las
 etiquetas de Windows son `vX.Y.Z` y las notas y el aviso de novedades de Windows
 no cuentan las de Android.
+
+En **Ajustes → Actualizaciones**, una instalación directa puede consultar las
+publicaciones de Android y abrir la descarga de la APK correspondiente a su
+arquitectura. Android confirma la instalación desde el navegador. Si instalaste
+la aplicación desde Google Play, el ajuste abre su ficha en la tienda. La
+consulta al abrir es opcional, se limita a una vez al día y permite saltar una
+versión. La publicación reúne las novedades y los arreglos desde la etiqueta
+Android anterior.
 
 La versión visible sale de la etiqueta (`CAJA_VERSION_NAME`, de serie 0.8.0), y
 el número que Android compara, de la versión: 0.8.0 es 800. El AAB lleva 8000 y
@@ -318,10 +344,10 @@ siete JVM aprobadas. APK firmada de prueba y cuatro ABI verificadas.
 ## Anonimización local desde 0.6.0
 
 Busca DNI, NIE, CIF, IBAN, tarjetas, teléfonos, correo, matrículas y códigos
-postales, con las mismas comprobaciones de control que Windows. Las expresiones
-de los patrones incorporados se generan desde `backend/api/patrones.py`.
-`python3 scripts/android/generar-patrones.py --check` impide que el catálogo y
-el corpus de 698 resultados calculados por Python se queden desactualizados.
+postales. Android empaqueta `backend/api/patrones.py` con CPython 3.12 para
+WebAssembly. Los tipos incorporados, la validación y las expresiones propias
+usan el mismo código que Web y Windows. `python3 scripts/android/generar-patrones.py --check`
+comprueba el corpus de resultados calculados por Python.
 
 La búsqueda y el probador se ejecutan en un worker que se termina si supera
 diez segundos. El tachado conserva el límite de cinco minutos y la cancelación.
@@ -329,15 +355,11 @@ No se modifica el original. Se elimina el contenido antes de dibujar la barra
 negra o el hueco blanco; se verifica que el texto y los flujos antiguos no
 conserven los datos borrados, también en páginas giradas 90, 180 y 270 grados.
 
-Las expresiones propias usan JavaScript Unicode, con compatibilidad para las
-banderas iniciales `(?i)`, `(?m)` y `(?s)` y los escapes del ayudante compartido.
-Esto no equivale al motor `re` completo de Python. No se reconocen datos partidos
-entre renglones, ni imágenes sin capa de texto; esos PDF necesitan OCR. Se limita
-el texto a dos millones de caracteres y las coincidencias a 50000.
+La búsqueda se hace por renglón y los escaneos necesitan OCR previo. El límite
+local es de dos millones de caracteres y 50 000 coincidencias.
 
-Los metadatos y adjuntos quedan intactos. Si hay marcas de tachado pendientes,
-la herramienta pide resolverlas antes para no aplicar marcas ajenas a esta
-operación. El visor Android todavía no permite tachado manual.
+El anonimizado y el visor aplican las zonas elegidas y conservan como anotaciones
+los tachados pendientes. Para revisar metadatos y adjuntos se usa su flujo específico.
 
 Validación de 0.6.0: 85 pruebas locales, 20 pruebas de interfaz móvil sin red,
 371 de Angular y siete JVM. La prueba del patrón atascado comprueba que la

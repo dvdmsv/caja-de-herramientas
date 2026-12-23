@@ -1,98 +1,187 @@
 import type * as MuPDF from 'mupdf';
-import type {PeticionMotor,ResultadoMotor} from './tipos';
-import {abrirPdf,guardarPdf,base} from './pdf';
-import {MAXIMO_PIXELES,CUOTA_LOCAL} from './catalogo';
-const pasos:(readonly [number,number]|null)[]=[null,[85,2200],[75,1800],[65,1500],[55,1200],[45,1000],[35,800],[25,600]];
-const niveles:Record<string,readonly [number,number]|null>={ninguno:null,suave:[85,2200],media:[70,1600],fuerte:[45,1100]};
+import { ErrorMotor, type PeticionMotor, type ResultadoMotor } from './tipos';
+import { abrirPdf, guardarPdf, base } from './pdf';
+import { MAXIMO_PIXELES, CUOTA_LOCAL, PASOS_COMPRESION_PDF as pasos } from './catalogo';
+import { recorrerImagenes } from './imagenes-pdf';
 
-/** Compresión local. La linearización requiere completar el adaptador qpdf. */
-export async function comprimirPdf(m:typeof MuPDF,p:PeticionMotor,avance:(n:number,total:number)=>void):Promise<ResultadoMotor> {
-  if(!p.archivos.length||!/\.pdf$/i.test(p.archivos[0].name))throw new Error('Selecciona un PDF.');
-  const nivel=String(p.opciones['nivel']??'media'),objetivo=Number(p.opciones['objetivo_mb']??0);
-  if(!Object.hasOwn(niveles,nivel)||!Number.isFinite(objetivo)||objetivo<0||objetivo>1000)throw new Error('Los ajustes de compresión no son válidos.');
-  if(p.opciones['web']!==undefined&&typeof p.opciones['web']!=='boolean')throw new Error('La opción web no es válida.');
-  if(p.opciones['web'])throw new Error('La optimización para web está pendiente de integrar qpdf en Android.');
-  const entrada=p.archivos[0];
-  // Validar incluso si el original ya cabe en el tamaño solicitado.
-  const validar=await abrirPdf(m,entrada);validar.destroy();
-  const pasada=async(ajuste:readonly [number,number]|null):Promise<Blob>=>{
-    const doc=await abrirPdf(m,entrada);
+type Ajuste = readonly [calidad: number, ladoMaximo: number];
+const niveles: Record<string, Ajuste | null> = { ninguno: null, suave: [85, 2200], media: [70, 1600], fuerte: [45, 1100] };
+const MINIMO_BYTES = 20 * 1024;
+const MINIMO_LADO = 80;
+
+function mascarasReferenciadas(doc: MuPDF.PDFDocument): Set<number> {
+  const mascaras = new Set<number>();
+  for (let i = 1; i < doc.countObjects(); i++) {
+    const objeto = doc.newIndirect(i);
     try {
-      const total=doc.countObjects();
-      const mascaras=new Set<number>();
-      if(ajuste)for(let i=1;i<total;i++) {
-        const obj=doc.newIndirect(i);
-        try {
-          for(const key of ['SMask','Mask']) {
-            const mask=obj.get(key);
-            try{if(mask.isIndirect()&&mask.isStream())mascaras.add(mask.asIndirect());}finally{mask.destroy();}
-          }
-        }finally{obj.destroy();}
+      if (!objeto.isDictionary()) continue;
+      for (const clave of ['SMask', 'Mask']) {
+        const mascara = objeto.get(clave);
+        try { if (mascara.isIndirect()) mascaras.add(mascara.asIndirect()); }
+        finally { mascara.destroy(); }
       }
-      if(ajuste)for(let i=1;i<total;i++) {
-        if(mascaras.has(i))continue;
-        const obj=doc.newIndirect(i);
-        try {
-          const sub=obj.get('Subtype'),mask=obj.get('SMask'),hard=obj.get('Mask'),stencil=obj.get('ImageMask');
-          let sirve=false;
-          try{sirve=sub.asName()==='Image'&&mask.isNull()&&hard.isNull()&&!stencil.asBoolean();}
-          finally{sub.destroy();mask.destroy();hard.destroy();stencil.destroy();}
-          if(!sirve||!obj.isStream())continue;
-          const raw=obj.readRawStream();let anterior:number;
-          try{anterior=raw.length;}finally{raw.destroy();}
-          if(anterior<20*1024)continue;
-          const image=doc.loadImage(obj);
-          try {
-            const w=image.getWidth(),h=image.getHeight();
-            if(Math.min(w,h)<80)continue;
-            if(w*h>MAXIMO_PIXELES)throw new Error('Una imagen supera 20 megapíxeles.');
-            const original=image.toPixmap();
-            try {
-              const rgb=original.convertToColorSpace(m.ColorSpace.DeviceRGB,false);
-              let reducido:MuPDF.Pixmap|undefined;
-              try {
-                const escala=Math.min(1,ajuste[1]/Math.max(w,h));
-                if(escala<1)reducido=rgb.warp([[0,0],[w,0],[w,h],[0,h]],Math.max(1,Math.round(w*escala)),Math.max(1,Math.round(h*escala)));
-                const pix=reducido??rgb,jpeg=pix.asJPEG(ajuste[0]).slice();
-                if(jpeg.length<anterior) {
-                  obj.put('Width',pix.getWidth());obj.put('Height',pix.getHeight());obj.put('BitsPerComponent',8);
-                  obj.put('ColorSpace','DeviceRGB');obj.put('Filter','DCTDecode');
-                  obj.delete('Decode');obj.delete('DecodeParms');obj.writeRawStream(jpeg);
-                }
-              }finally{reducido?.destroy();rgb.destroy();}
-            }finally{original.destroy();}
-          }finally{image.destroy();}
-        }finally{obj.destroy();}
-        avance(i,total);
-      }
-      const blob=guardarPdf(doc,{'compress-images':true,'compress-fonts':true,'regenerate-id':false});
-      if(blob.size>CUOTA_LOCAL)throw new Error('El resultado supera 250 MB.');
-      return blob.size<entrada.blob.size?blob:entrada.blob;
-    }finally{doc.destroy();}
-  };
-  if(p.slug.endsWith('/paso')) {
-    const paso=Number(p.opciones['paso']);
-    if(!Number.isInteger(paso)||paso<0||paso>=pasos.length)throw new Error('El paso de compresión no es válido.');
-    const blob=await pasada(pasos[paso]);
-    return {archivos:[{name:base(entrada.name)+'-comprimido.pdf',blob}]};
+    } finally { objeto.destroy(); }
   }
-  if(p.slug.endsWith('/minimo')) {
-    const blob=await pasada(pasos.at(-1)!);
-    return {archivos:[],datos:{minimo:blob.size,original:entrada.blob.size}};
-  }
-  const bytes=Math.floor(objetivo*1024*1024);let blob=entrada.blob;
-  if(bytes>0) {
-    if(blob.size>bytes) {
-      let menor=blob;
-      // Recorrer desde el nivel más suave evita asumir monotonicidad del JPEG.
-      for(let i=0;i<pasos.length;i++) {
-        const candidato=await pasada(pasos[i]);
-        if(candidato.size<menor.size)menor=candidato;
-        avance(i+1,pasos.length);
-        if(candidato.size<=bytes){menor=candidato;break;}
-      }
-      blob=menor;
+  return mascaras;
+}
+
+function tieneMascara(imagen: MuPDF.PDFObject): boolean {
+  const alfa = imagen.get('SMaskInData'), stencil = imagen.get('ImageMask');
+  try {
+    if (alfa.asNumber() !== 0 || stencil.asBoolean()) return true;
+    return ['SMask', 'Mask'].some(clave => {
+      const mascara = imagen.get(clave);
+      try { return !mascara.isNull() && mascara.asName() !== 'None'; }
+      finally { mascara.destroy(); }
+    });
+  } finally { alfa.destroy(); stencil.destroy(); }
+}
+
+function jpegCoincide(m: typeof MuPDF, datos: MuPDF.Buffer, ancho: number, alto: number): boolean {
+  const cabecera = new m.Image(datos);
+  try { return cabecera.getWidth() === ancho && cabecera.getHeight() === alto; }
+  finally { cabecera.destroy(); }
+}
+
+function recomprimir(m: typeof MuPDF, doc: MuPDF.PDFDocument, obj: MuPDF.PDFObject, ajuste: Ajuste) {
+  const w = obj.get('Width'), h = obj.get('Height'), filtro = obj.get('Filter'), color = obj.get('ColorSpace');
+  try {
+    const ancho = w.asNumber(), alto = h.asNumber();
+    if (Math.min(ancho, alto) < MINIMO_LADO) return;
+    const grande = ancho * alto > MAXIMO_PIXELES;
+    const codec = filtro.asName();
+    const esJpeg = codec === 'DCTDecode' || codec === 'DCT';
+    const escala = Math.min(1, ajuste[1] / Math.max(ancho, alto));
+    if (grande) {
+      // DCT y Flate pueden reducir durante la lectura de la imagen.
+      if (!esJpeg && codec !== 'FlateDecode' && codec !== 'Fl') return;
+      const divisor = escala <= 1 / 8 ? 8 : escala <= 1 / 4 ? 4 : escala <= 1 / 2 ? 2 : 1;
+      if (Math.ceil(ancho / divisor) * Math.ceil(alto / divisor) > MAXIMO_PIXELES) return;
     }
-  }else blob=await pasada(niveles[nivel]);
-  return {archivos:[{name:base(entrada.name)+'-comprimido.pdf',blob}],resumen:{antes:entrada.blob.size,despues:blob.size},...(bytes?{objetivo:{bytes,logrado:blob.size<=bytes}}:{})};
+    const bruto = obj.readRawStream();
+    try {
+      if (bruto.length < MINIMO_BYTES || (grande && esJpeg && !jpegCoincide(m, bruto, ancho, alto))) return;
+      const imagen = doc.loadImage(obj);
+      try {
+        const mascara = imagen.getMask();
+        if (mascara) { mascara.destroy(); return; }
+        const anchura = Math.max(1, Math.round(ancho * escala)), altura = Math.max(1, Math.round(alto * escala));
+        const gris = color.asName() === 'DeviceGray';
+        const pix = new m.Pixmap(gris ? m.ColorSpace.DeviceGray : m.ColorSpace.DeviceRGB,
+          [0, 0, anchura, altura], false);
+        try {
+          pix.clear(255);
+          const dispositivo = new m.DrawDevice(m.Matrix.identity, pix);
+          try {
+            // Entrega el tamaño final al descodificador y aplica /Decode antes
+            // de sustituir el recurso original por el JPEG nuevo.
+            dispositivo.fillImage(imagen, m.Matrix.scale(anchura, altura), 1);
+            dispositivo.close();
+          } finally { dispositivo.destroy(); }
+          const jpeg = pix.asJPEG(ajuste[0]);
+          if (jpeg.length < bruto.length) {
+            return { jpeg: jpeg.slice(), ancho: anchura, alto: altura, color: gris ? 'DeviceGray' : 'DeviceRGB' };
+          }
+        } finally { pix.destroy(); }
+      } finally {
+        imagen.destroy();
+        if (grande) m.emptyStore();
+      }
+    } finally { bruto.destroy(); }
+  } finally { w.destroy(); h.destroy(); filtro.destroy(); color.destroy(); }
+  return undefined;
+}
+
+function recomprimirImagenes(m: typeof MuPDF, doc: MuPDF.PDFDocument, ajuste: Ajuste,
+                             avance: (n: number, total: number) => void): void {
+  const mascaras = mascarasReferenciadas(doc);
+  recorrerImagenes(doc, obj => {
+    if (mascaras.has(obj.asIndirect()) || !obj.isStream() || tieneMascara(obj)) return;
+    let candidata: ReturnType<typeof recomprimir>;
+    try { candidata = recomprimir(m, doc, obj, ajuste); }
+    catch (error) {
+      if (error instanceof Error && /malloc|realloc|out of memory|cannot allocate/i.test(error.message)) {
+        throw new ErrorMotor(413, 'No hay memoria suficiente para recomprimir una imagen del PDF.');
+      }
+      return; // Conserva los bytes de una imagen que el motor no pueda leer.
+    }
+    if (!candidata) return;
+    obj.writeRawStream(candidata.jpeg);
+    obj.put('Width', candidata.ancho);
+    obj.put('Height', candidata.alto);
+    obj.put('BitsPerComponent', 8);
+    obj.put('ColorSpace', candidata.color);
+    obj.put('Filter', 'DCTDecode');
+    obj.delete('Decode');
+    obj.delete('DecodeParms');
+  }, avance);
+}
+
+/** Compresión local. LocalService añade la linearización mediante el puente qpdf. */
+export async function comprimirPdf(m: typeof MuPDF, peticion: PeticionMotor,
+                                   avance: (n: number, total: number) => void): Promise<ResultadoMotor> {
+  const [entrada] = peticion.archivos;
+  if (!entrada || !/\.pdf$/i.test(entrada.name)) throw new ErrorMotor(400, 'Selecciona un PDF.');
+  const opciones = peticion.opciones;
+  const nivel = opciones['nivel'] === undefined ? 'media' : opciones['nivel'];
+  const objetivo = opciones['objetivo_mb'] === undefined ? 0 : opciones['objetivo_mb'];
+  if (typeof nivel !== 'string' || !Object.hasOwn(niveles, nivel)) {
+    throw new ErrorMotor(400, 'El nivel de compresión no es válido.');
+  }
+  if ((typeof objetivo !== 'number' && typeof objetivo !== 'boolean'
+      && (typeof objetivo !== 'string' || !objetivo.trim())) || !Number.isFinite(Number(objetivo))
+      || Number(objetivo) < 0 || Number(objetivo) > 1000) {
+    throw new ErrorMotor(400, 'El tamaño objetivo no es válido.');
+  }
+  if (opciones['web'] !== undefined && typeof opciones['web'] !== 'boolean') {
+    throw new ErrorMotor(400, 'La opción web no es válida.');
+  }
+  if (opciones['web']) throw new ErrorMotor(503, 'La optimización para web requiere el puente qpdf.');
+
+  // También se valida cuando el original ya cabe y se va a devolver intacto.
+  const validar = await abrirPdf(m, entrada);
+  validar.destroy();
+  const pasada = async (ajuste: Ajuste | null): Promise<Blob> => {
+    const doc = await abrirPdf(m, entrada);
+    try {
+      if (ajuste) recomprimirImagenes(m, doc, ajuste, avance);
+      const blob = guardarPdf(doc, {
+        encrypt: 'keep', 'compress-images': true, 'compress-fonts': true, 'regenerate-id': false,
+      });
+      if (blob.size > CUOTA_LOCAL) throw new ErrorMotor(413, 'El resultado supera 250 MB.');
+      return blob;
+    } finally { doc.destroy(); }
+  };
+  const nombre = base(entrada.name) + '-comprimido.pdf';
+  if (peticion.slug.endsWith('/paso')) {
+    const paso = opciones['paso'];
+    if (paso !== undefined && (typeof paso !== 'number' || !Number.isInteger(paso) || paso < 0 || paso >= pasos.length)) {
+      throw new ErrorMotor(400, 'El paso de compresión no es válido.');
+    }
+    // El servicio mide el peso después de linearizar; recibe siempre la pasada.
+    return { archivos: [{ name: nombre, blob: await pasada(paso === undefined ? niveles[nivel] : pasos[paso]) }] };
+  }
+  const minimo = peticion.slug.endsWith('/minimo');
+  const objetivoMb = Number(objetivo);
+  const porTamano = objetivoMb > 0;
+  const bytes = Math.floor(objetivoMb * 1024 * 1024);
+  let blob = entrada.blob;
+  if (minimo || porTamano) {
+    if (minimo || blob.size > bytes) {
+      for (const [indice, ajuste] of pasos.entries()) {
+        const candidato = await pasada(ajuste);
+        if (candidato.size < blob.size) blob = candidato;
+        avance(indice + 1, pasos.length);
+        if (!minimo && candidato.size <= bytes) break;
+      }
+    }
+  } else {
+    const candidato = await pasada(niveles[nivel]);
+    if (candidato.size < blob.size) blob = candidato;
+  }
+  if (minimo) return { archivos: [], datos: { minimo: blob.size, original: entrada.blob.size } };
+  return {
+    archivos: [{ name: nombre, blob }], resumen: { antes: entrada.blob.size, despues: blob.size },
+    ...(porTamano ? { objetivo: { bytes, logrado: blob.size <= bytes } } : {}),
+  };
 }

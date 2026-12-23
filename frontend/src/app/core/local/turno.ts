@@ -15,6 +15,10 @@
 export class Turno {
   private ultimo: Promise<void> = Promise.resolve();
 
+  esperar(): Promise<void> {
+    return this.ultimo;
+  }
+
   ejecutar<T>(signal: AbortSignal, tarea: () => Promise<T>, cancelada: () => unknown): Promise<T> {
     const anterior = this.ultimo;
     let soltar!: () => void;
@@ -32,6 +36,9 @@ export class Turno {
         listo();
       });
     });
-    return esperar.then(tarea).finally(soltar);
+    return esperar.then(() => {
+      if (signal.aborted) throw cancelada();
+      return tarea();
+    }).finally(soltar);
   }
 }

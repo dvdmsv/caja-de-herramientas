@@ -6,6 +6,9 @@ note hasta que alguien ha trabajado sobre ella. La de abajo dibuja una factura
 con rejilla y comprueba que lo que sale es lo que ponía, y que el recuadro con un
 párrafo dentro —que también es una rejilla— no se cuela como tabla.
 """
+import json
+from pathlib import Path
+
 import fitz
 import pytest
 
@@ -63,6 +66,84 @@ def leer(respuesta, indice=0):
     return storage.path_of(SESION, respuesta.get_json()['files'][indice]['id'])
 
 
+def test_extrae_renglones_que_cruzan_columnas_y_celdas_combinadas_en_dos_paginas(cliente):
+    import json
+    from openpyxl import load_workbook
+
+    ruta = Path(__file__).resolve().parents[2] / 'docs/paridad/tablas-celdas-referencia.pdf'
+    datos = ruta.read_bytes()
+    inspeccion = cliente.post('/api/tools/extraer-tablas/inspeccionar', headers={'X-Session-Id': SESION},
+                              json={'file_ids': [subir(datos)]})
+    assert inspeccion.json == {'total': 2, 'tablas': [
+        {'pagina': pagina, 'filas': 3, 'columnas': 3} for pagina in (1, 2)
+    ]}
+    salida = extraer(cliente, datos, formato='json')
+    assert salida.status_code == 201, salida.json
+    assert json.loads(Path(leer(salida)).read_text(encoding='utf-8'))['tablas'] == [
+        {'pagina': 1, 'indice': 1, 'filas': [['Pedido y total', '', 'Centro'],
+                                           ['A001', 1234.56, 'Grupo Norte'], ['A002', -35.5, '']]},
+        {'pagina': 2, 'indice': 2, 'filas': [['Pedido y total', '', 'Centro'],
+                                           ['A003', 1234.56, 'Grupo Sur'], ['A004', -35.5, '']]},
+    ]
+    salida = extraer(cliente, datos, formato='xlsx')
+    assert salida.status_code == 201, salida.json
+    libro = load_workbook(leer(salida))
+    try:
+        assert libro.sheetnames == ['Página 1', 'Página 2']
+        assert (libro['Página 1']['B2'].data_type, libro['Página 1']['B2'].value) == ('n', 1234.56)
+        assert libro['Página 2']['C2'].value == 'Grupo Sur'
+    finally:
+        libro.close()
+
+
+def test_extrae_las_tablas_compartidas_y_escribe_las_celdas_literalmente(cliente):
+    import json
+    from openpyxl import load_workbook
+
+    ruta = Path(__file__).resolve().parents[2] / 'docs/paridad/tablas-referencia.pdf'
+    respuesta = extraer(cliente, ruta.read_bytes(), formato='json')
+    assert respuesta.status_code == 201, respuesta.json
+    salida = json.loads(Path(leer(respuesta)).read_text(encoding='utf-8'))
+    assert salida['tablas'] == [
+        {'pagina': 1, 'indice': 1, 'filas': [['Código', 'Importe'], ['08001', 1234.56]]},
+        {'pagina': 1, 'indice': 2, 'filas': [['Producto', 'Descuento'], ['=1+2', -35.5]]},
+        {'pagina': 2, 'indice': 3, 'filas': [['Artículo', 'Porcentaje'], ['Partida Z', '45 %']]},
+    ]
+    respuesta = extraer(cliente, ruta.read_bytes(), formato='xlsx')
+    assert respuesta.status_code == 201, respuesta.json
+    libro = load_workbook(leer(respuesta))
+    try:
+        assert libro.sheetnames == ['Página 1 · 1', 'Página 1 · 2', 'Página 2']
+        celda = libro['Página 1 · 2']['A2']
+        assert (celda.value, celda.data_type) == ('=1+2', 's')
+    finally:
+        libro.close()
+
+
+def test_conserva_importes_que_superan_la_precision_de_excel(cliente):
+    import json
+    from openpyxl import load_workbook
+
+    corpus = Path(__file__).resolve().parents[2] / 'docs/paridad'
+    pdf = (corpus / 'tablas-precision-referencia.pdf').read_bytes()
+    esperado = json.loads((corpus / 'tablas-precision-esperado.json').read_text(encoding='utf-8'))
+    respuesta = extraer(cliente, pdf, formato='json')
+    assert respuesta.status_code == 201, respuesta.json
+    assert json.loads(Path(leer(respuesta)).read_text(encoding='utf-8')) == esperado
+
+    respuesta = extraer(cliente, pdf, formato='xlsx')
+    assert respuesta.status_code == 201, respuesta.json
+    libro = load_workbook(leer(respuesta))
+    try:
+        assert libro.sheetnames == ['Página 1']
+        celdas = libro.active.iter_rows(min_col=2, max_col=2)
+        assert [(celda.value, celda.data_type) for celda, in celdas] == [
+            (valor, 's' if isinstance(valor, str) else 'n') for _, valor in esperado['tablas'][0]['filas']
+        ]
+    finally:
+        libro.close()
+
+
 # --- qué es un número y qué es texto -------------------------------------
 
 @pytest.mark.parametrize('texto, valor', [
@@ -73,6 +154,7 @@ def leer(respuesta, indice=0):
     ('1.234,56 €', 1234.56),
     ('€ 12', 12.0),
     ('(120,00)', -120.0),       # el negativo de toda la vida en un balance
+    ('1.000.000.000.000.000,00', 1e15),
 ])
 def test_un_importe_se_convierte_en_numero(texto, valor):
     from api.tablas import a_numero
@@ -87,6 +169,9 @@ def test_un_importe_se_convierte_en_numero(texto, valor):
     '45%',
     '1.234,56 %',   # convertirlo pierde el tanto por ciento; a 0,45, la cifra
     '(1.234,56',    # un paréntesis suelto es un error de lectura, no un negativo
+    '0,1234567890123456',
+    '0,' + '0' * 308 + '1',
+    '€ 1' + '0' * 308,
     'Total',
     '',
     None,
@@ -196,6 +281,63 @@ def test_la_inspeccion_no_escribe_nada(cliente):
     assert cuerpo['tablas'] == [{'pagina': 1, 'filas': 5, 'columnas': 4}]
 
 
+@pytest.mark.parametrize('formato', ['docx', None, ['xlsx'], {'formato': 'xlsx'}])
+def test_extraer_tablas_rechaza_formatos_invalidos_y_la_inspeccion_los_ignora(cliente, formato):
+    opciones = {'file_ids': [subir(factura())], 'formato': formato}
+    cabeceras = {'X-Session-Id': SESION}
+    ruta = '/api/tools/extraer-tablas'
+    respuesta = cliente.post(ruta, headers=cabeceras, json=opciones)
+    assert respuesta.status_code == 400
+    assert respuesta.json['error'] == 'Opción no válida para "formato". Admitidas: csv, json, markdown, xlsx.'
+    assert cliente.post(ruta + '/inspeccionar', headers=cabeceras, json=opciones).json['total'] == 1
+
+
+@pytest.mark.parametrize(('file_ids', 'estado'), [(None, 400), ([], 400), ([1], 400), (['inválido'], 400), (['f'*32], 404)])
+def test_las_dos_rutas_validan_los_identificadores(cliente, file_ids, estado):
+    for subruta in ('', '/inspeccionar'):
+        respuesta = cliente.post('/api/tools/extraer-tablas' + subruta, headers={'X-Session-Id': SESION},
+                                 json={'file_ids': file_ids})
+        assert respuesta.status_code == estado, respuesta.json
+
+
+def test_extraer_tablas_usa_el_primer_pdf_de_la_lista(cliente):
+    opciones = {'file_ids': [subir(factura()), 'f'*32], 'formato': 'json'}
+    ruta = '/api/tools/extraer-tablas'
+    cabeceras = {'X-Session-Id': SESION}
+    assert cliente.post(ruta + '/inspeccionar', headers=cabeceras, json=opciones).json['total'] == 1
+    assert cliente.post(ruta, headers=cabeceras, json=opciones).status_code == 201
+
+
+@pytest.mark.parametrize('subruta', ['', '/inspeccionar'])
+def test_un_pdf_danado_es_un_error_de_documento(cliente, subruta):
+    respuesta = cliente.post('/api/tools/extraer-tablas' + subruta, headers={'X-Session-Id': SESION},
+                             json={'file_ids': [subir(b'%PDF-1.7\ntruncado\n%%EOF\n')]})
+    assert respuesta.status_code == 422, respuesta.json
+    assert respuesta.json['error'] == 'No se ha podido abrir el PDF. Puede estar dañado.'
+
+
+def test_extraer_tablas_distingue_pdf_protegido_vacio_y_recuento_excesivo(cliente):
+    import io
+
+    import pikepdf
+
+    memoria = io.BytesIO()
+    with pikepdf.Pdf.new() as pdf:
+        pdf.save(memoria)
+    with fitz.open(stream=factura(), filetype='pdf') as original, fitz.open() as muchas:
+        for _ in range(301):
+            muchas.insert_pdf(original, links=False, annots=False, widgets=False, final=0)
+        exceso = muchas.tobytes(deflate=True)
+        protegido = original.tobytes(encryption=fitz.PDF_ENCRYPT_AES_256, owner_pw='propietaria', user_pw='lectora')
+
+    ruta = '/api/tools/extraer-tablas/inspeccionar'
+    for datos, estado, mensaje in [(protegido, 422, 'contraseña'), (memoria.getvalue(), 422, 'no tiene páginas'),
+                                   (exceso, 413, 'más de 300 tablas')]:
+        respuesta = cliente.post(ruta, headers={'X-Session-Id': SESION}, json={'file_ids': [subir(datos)]})
+        assert respuesta.status_code == estado, respuesta.json
+        assert mensaje in respuesta.json['error']
+
+
 def test_lo_que_no_es_un_pdf_se_rechaza(cliente):
     from storage import storage
 
@@ -284,3 +426,46 @@ def test_json_se_descarga_renombra_empaqueta_y_borra(entorno):
     ruta = Path(storage.path_of(SESION, archivo['id']))
     assert cliente.delete(f"/api/files/{archivo['id']}", headers=cabeceras).status_code in {200, 204}
     assert not ruta.exists()
+
+
+def test_extrae_el_inventario_exportado_por_calc_con_cabeceras_repetidas(cliente):
+    import json
+
+    ruta = Path(__file__).resolve().parents[2] / 'docs/paridad/tablas-calc-referencia.pdf'
+    respuesta = extraer(cliente, ruta.read_bytes(), formato='json')
+    assert respuesta.status_code == 201, respuesta.json
+    tablas = json.loads(Path(leer(respuesta)).read_bytes())['tablas']
+    assert [(t['pagina'], t['indice'], len(t['filas'])) for t in tablas] == [
+        (1, 1, 6), (2, 2, 6), (3, 3, 6), (4, 4, 6), (5, 5, 6), (6, 6, 39), (7, 7, 21),
+    ]
+    inventario = [
+        ['Inventario mensual', '', '', ''], ['Referencia', 'Descripción', 'Unidades', 'Importe'],
+        ['08001', 'Material de reposición', '12', 1234.56],
+        ['08002', 'Conector industrial resistente al agua', '3', -35.5],
+        ['08003', 'Tornillería', '20', 45.75], ['Total', '', '', 1244.81],
+    ]
+    assert all(t['filas'] == inventario for t in tablas[:5])
+    assert tablas[5]['filas'][:6] == inventario
+    assert tablas[6]['filas'][:2] == inventario[:2]
+    assert tablas[5]['filas'][6:] + tablas[6]['filas'][2:] == [
+        [f'L-{n:03}', f'Artículo de la serie {n:03}', '3', 19.95] for n in range(7, 59)
+    ]
+
+
+MUESTRAS = Path(__file__).resolve().parents[2] / 'docs/paridad/tablas'
+ESPERADAS = json.loads((MUESTRAS / 'esperado.json').read_text(encoding='utf-8'))
+
+
+@pytest.mark.parametrize('nombre', ESPERADAS)
+def test_las_tablas_de_cada_estilo_salen_igual_que_en_android(cliente, nombre):
+    """`tests/local/tablas-regresion.test.ts` compara los mismos PDF con el mismo resultado."""
+    from storage import storage
+
+    respuesta = cliente.post('/api/tools/extraer-tablas', headers={'X-Session-Id': SESION},
+                             json={'file_ids': [subir((MUESTRAS / nombre).read_bytes(), nombre)], 'formato': 'json'})
+    if 'error' in ESPERADAS[nombre]:
+        assert respuesta.status_code == 422
+        return
+    assert respuesta.status_code == 201, respuesta.json
+    salida = Path(storage.path_of(SESION, respuesta.json['files'][0]['id']))
+    assert json.loads(salida.read_text(encoding='utf-8')) == ESPERADAS[nombre]

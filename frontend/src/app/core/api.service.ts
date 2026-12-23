@@ -1,12 +1,21 @@
-import { HttpClient, HttpEvent, HttpEventType } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse, HttpEvent, HttpEventType } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, filter, from, map, switchMap, tap } from 'rxjs';
+import type { Quad } from 'mupdf';
+import { Observable, catchError, concatMap, defer, filter, from, map, of, switchMap } from 'rxjs';
 
 import { EstadoTrabajo } from '../shared/progreso';
+import { guardarComo } from '../shared/guardar-blob';
+import { guardarSegunPreferenciaWeb } from '../shared/guardado-web';
+import { avisoExito } from '../shared/notify';
 import type { Plazo } from './ajustes-escritorio';
-import { origenNativo } from './escritorio';
 import { EscritorioService } from './escritorio.service';
+import { CABECERA_ENTRADA_LOTE, CABECERA_SEGUIMIENTO, type FinDeTrabajo, type LoteReanudable, type TrabajoRecuperado } from './historial-trabajos';
+import { mismaCarpeta, origenDelArchivo, type OrigenArchivo } from './origen-archivo';
+import { CARPETAS_DE_ENTRADA_ANDROID } from './origen-http';
+import { OrigenesDeSesion } from './origenes-de-sesion';
 import { SIN_SERVIDOR } from './plataforma';
+import type { RetencionTrabajo } from './retencion-trabajo';
+import { SessionService } from './session.service';
 
 /** Archivo tal y como lo describe el servidor. */
 export interface ArchivoServidor {
@@ -14,6 +23,8 @@ export interface ArchivoServidor {
   name: string;
   size: number;
   generated: boolean;
+  /** Referencia local de Android. El puente vuelve a comprobar el permiso al guardar. */
+  idCarpetaOriginal?: string;
 }
 
 /** Comparación de peso antes y después, cuando la herramienta la aporta. */
@@ -21,12 +32,24 @@ export interface ArchivoServidor {
 export interface UsoSesion {
   usado: number;
   tope: number;
+  archivo_maximo?: number;
+  imagen_maxima?: number;
+  peticion_maxima?: number;
   /** Desde cuándo se puede borrar, en segundos Unix; `null` si no hay nada guardado. */
   caduca: number | null;
   /** Cuánto dura sin actividad, en segundos. */
   plazo: number;
   /** En la aplicación, si se borran al cerrarla: entonces `caduca` no es lo que cuenta. */
   al_cerrar: boolean;
+  retencion?: RetencionTrabajo;
+}
+
+export interface SesionAnterior {
+  id: string;
+  herramienta: string;
+  inicio: number;
+  trabajos: number;
+  caduca: number;
 }
 
 export interface ResumenTamano {
@@ -171,6 +194,15 @@ export interface MarcaAnonimizado {
    * visor, que es quien pinta esto.
    */
   rect: number[];
+  /** Esquinas superior izquierda, superior derecha, inferior izquierda e inferior derecha. */
+  cuadro?: Quad;
+}
+
+export interface SinRevisar {
+  /** Los nombres de los archivos adjuntos. */
+  adjuntos: string[];
+  /** Cuántas firmas digitales tiene. */
+  firmas: number;
 }
 
 /** Lo que la inspección de "Anonimizar PDF" encuentra, sin tocar el archivo. */
@@ -179,6 +211,10 @@ export interface ZonasAnonimizado {
   total: number;
   recuento: RecuentoAnonimizado[];
   paginas: { pagina: number; marcas: MarcaAnonimizado[] }[];
+  /** «metadatos» o «índice», si algo de lo buscado está también ahí. */
+  fuera_de_pagina?: string[];
+  /** Lo que lleva el documento y no se mira: adjuntos y certificados de firma. */
+  sin_revisar?: SinRevisar;
   /** Algunos textos del documento que casan con la expresión propia, sin repetir. */
   ejemplos?: string[];
 }
@@ -291,57 +327,102 @@ interface RespuestaSubida {
 export class ApiService {
   private readonly escritorio = inject(EscritorioService);
 
-  /** Ruta de entrada entregada por Windows, conservada por ID a través de las herramientas. */
-  private readonly origenes = new Map<string, string>();
+  /** Procedencia de archivos del usuario. Estos datos se conservan sólo en el cliente. */
+  private readonly origenes = new OrigenesDeSesion(inject(SessionService).id,
+    SIN_SERVIDOR ? 'android' : this.escritorio.activo ? 'windows' : 'web');
 
   constructor(private http: HttpClient) {}
 
-  private asociarResultados(ids: unknown, resultados: ArchivoServidor[]): void {
-    if (!this.origenes.size || !Array.isArray(ids) || !ids.length) return;
-    const primero = this.origenes.get(ids[0]);
+  private async asociarResultados(ids: unknown, resultados: ArchivoServidor[]): Promise<void> {
+    if (!Array.isArray(ids) || !ids.length || !ids.every(id => typeof id === 'string') || !resultados.length) return;
+    const revision = this.origenes.revision;
+    const [primero, ...otros] = await this.origenes.leer(ids);
     if (!primero) return;
-    // En una operación que mezcla carpetas el diálogo permite escoger el destino.
-    const carpeta = (ruta?: string) => ruta?.slice(0, Math.max(ruta.lastIndexOf('\\'), ruta.lastIndexOf('/')) + 1);
-    if (ids.every(id => carpeta(this.origenes.get(id)) === carpeta(primero))) {
-      for (const archivo of resultados) this.origenes.set(archivo.id, primero);
-    }
+    const compartida = await Promise.all(otros.map(origen => mismaCarpeta(primero, origen)));
+    if (!compartida.every(Boolean) || this.origenes.revision !== revision) return;
+    await this.origenes.guardar(resultados.map(archivo => [archivo.id, primero]));
   }
 
   /** Sube archivos y va emitiendo el progreso hasta terminar. */
-  subir(archivos: File[]): Observable<ProgresoSubida> {
+  subir(archivos: File[], seguimiento?: string): Observable<ProgresoSubida> {
     const formData = new FormData();
     archivos.forEach(archivo => formData.append('files', archivo));
+    const context = SIN_SERVIDOR ? new HttpContext().set(CARPETAS_DE_ENTRADA_ANDROID, archivos.map(archivo => {
+      const origen = origenDelArchivo(archivo);
+      return origen?.plataforma === 'android' ? origen.idCarpeta : undefined;
+    })) : undefined;
+    const revision = this.origenes.revision;
 
     return this.http
       .post<RespuestaSubida>('/api/files', formData, {
+        headers: seguimiento ? { [CABECERA_SEGUIMIENTO]: seguimiento } : undefined,
+        context,
         observe: 'events',
         reportProgress: true,
       })
       .pipe(
         map(evento => this.aProgreso(evento)),
         filter((estado): estado is ProgresoSubida => estado !== null),
-        tap(estado => {
-          if (estado.tipo !== 'hecho' || !this.escritorio.activo) return;
-          // En un lote parcialmente rechazado sólo es inequívoco un nombre único.
+        concatMap(estado => {
+          if (estado.tipo !== 'hecho' || this.origenes.revision !== revision) return of(estado);
+          const rechazados = new Set(estado.rechazados.map(archivo => archivo.indice));
+          const admitidos = archivos.filter((_, indice) => !rechazados.has(indice));
+          if (admitidos.length !== estado.archivos.length) return of(estado);
+          const origenes: [string, OrigenArchivo][] = [];
           estado.archivos.forEach((subido, indice) => {
-            const candidatos = archivos.length === estado.archivos.length
-              ? [archivos[indice]] : archivos.filter(f => f.name === subido.name);
-            if (candidatos.length !== 1) return;
-            const ruta = origenNativo(candidatos[0]);
-            if (ruta) this.origenes.set(subido.id, ruta);
+            const origen = origenDelArchivo(admitidos[indice]);
+            if (origen) origenes.push([subido.id, origen]);
           });
+          return this.origenes.guardar(origenes).then(() => estado);
         })
       );
   }
 
   /** Ejecuta una herramienta del servidor sobre archivos ya subidos. */
-  ejecutar(slug: string, cuerpo: unknown, trabajo?: string): Observable<Resultado> {
+  ejecutar(slug: string, cuerpo: unknown, trabajo?: string, seguimiento?: string, entradaDeLote?: string): Observable<Resultado> {
     // El identificador del trabajo va en una cabecera y no en el cuerpo: así
     // las veinticinco herramientas siguen recibiendo exactamente sus opciones.
-    const opciones = trabajo ? { headers: { 'X-Trabajo-Id': trabajo } } : {};
-    return this.http.post<Resultado>(`/api/tools/${slug}`, cuerpo, opciones).pipe(
-      tap(r => this.asociarResultados((cuerpo as { file_ids?: unknown } | null)?.file_ids, r?.files ?? []))
+    const headers: Record<string, string> = {};
+    if (trabajo) headers['X-Trabajo-Id'] = trabajo;
+    if (seguimiento) headers[CABECERA_SEGUIMIENTO] = seguimiento;
+    if (seguimiento && entradaDeLote) headers[CABECERA_ENTRADA_LOTE] = entradaDeLote;
+    return this.http.post<Resultado>(`/api/tools/${slug}`, cuerpo, { headers }).pipe(
+      switchMap(async r => {
+        await this.asociarResultados((cuerpo as { file_ids?: unknown } | null)?.file_ids, r?.files ?? []);
+        return r;
+      })
     );
+  }
+
+  historialDeTrabajos(): Observable<TrabajoRecuperado[]> {
+    return defer(() => {
+      const revision = this.origenes.revision;
+      return this.http.get<{ trabajos: TrabajoRecuperado[] }>('/api/session/trabajos').pipe(switchMap(async ({ trabajos }) => {
+        const recuperables = trabajos.filter(trabajo => trabajo.origenes?.length);
+        const salidas = recuperables.flatMap(trabajo => trabajo.archivos);
+        const conocidos = await this.origenes.leer(salidas.map(archivo => archivo.id));
+        const faltan = new Map(salidas.filter((_, i) => !conocidos[i]).map(archivo => [archivo.id, archivo]));
+        for (const trabajo of recuperables) {
+          for (const { documentos, archivos } of trabajo.origenes ?? []) {
+            if (this.origenes.revision !== revision) return trabajos;
+            await this.asociarResultados(documentos, archivos.flatMap(id => faltan.get(id) ?? []));
+          }
+        }
+        return trabajos;
+      }));
+    });
+  }
+
+  iniciarHistorial(id: string, herramienta: string, reanudacion?: LoteReanudable): Observable<void> {
+    return this.http.put<void>(`/api/session/trabajos/${id}`, { herramienta, ...(reanudacion && { reanudacion }) });
+  }
+
+  terminarHistorial(id: string, estado: FinDeTrabajo): Observable<void> {
+    return this.http.patch<void>(`/api/session/trabajos/${id}`, { estado });
+  }
+
+  quitarDelHistorial(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/session/trabajos/${id}`);
   }
 
   /**
@@ -367,7 +448,10 @@ export class ApiService {
   empaquetar(ids: string[], nombre: string): Observable<ArchivoServidor> {
     return this.http
       .post<Resultado>('/api/files/zip', { file_ids: ids, name: nombre })
-      .pipe(tap(r => this.asociarResultados(ids, r.files)), map(respuesta => respuesta.files[0]));
+      .pipe(switchMap(async r => {
+        await this.asociarResultados(ids, r.files);
+        return r.files[0];
+      }));
   }
 
   /**
@@ -401,24 +485,36 @@ export class ApiService {
   descargar(archivo: ArchivoServidor): Observable<void> {
     return this.http
       .get(`/api/files/${archivo.id}/download`, { responseType: 'blob' })
-      .pipe(switchMap(blob => from(this.guardarArchivo(blob, archivo.name, this.origenes.get(archivo.id)))));
+      .pipe(switchMap(async blob => {
+        const origen = SIN_SERVIDOR && archivo.idCarpetaOriginal
+          ? { plataforma: 'android' as const, idCarpeta: archivo.idCarpetaOriginal }
+          : (await this.origenes.leer([archivo.id]))[0];
+        await this.guardarArchivo(blob, archivo.name, origen);
+      }));
   }
 
   /**
-   * En la aplicación de escritorio, con el diálogo «Guardar como» de Windows;
-   * en el navegador, como una descarga. Cerrar el diálogo no es un error.
+   * Guarda en el destino configurado o usa el flujo de descarga de la plataforma.
    * Sirve también para lo que se crea en el propio navegador, como el `.md`
    * del «Visor de Markdown».
    */
-  async guardarArchivo(blob: Blob, nombre: string, origen?: string): Promise<void> {
+  async guardarArchivo(blob: Blob, nombre: string, origen = origenDelArchivo(blob)): Promise<void> {
     if (SIN_SERVIDOR) {
       const { guardarEnAndroid } = await import('./local/android');
-      await guardarEnAndroid(blob, nombre);
+      const guardado = await guardarEnAndroid(blob, nombre, origen?.plataforma === 'android' ? origen.idCarpeta : undefined);
+      if (guardado) avisoExito(`Guardado «${guardado}»`);
       return;
     }
-    if (!(await this.escritorio.guardar(blob, nombre, origen))) {
-      guardarComo(blob, nombre);
+    if (this.escritorio.activo) {
+      if (await this.escritorio.guardar(blob, nombre, origen?.plataforma === 'windows' ? origen.ruta : undefined)) return;
+    } else {
+      const guardado = await guardarSegunPreferenciaWeb(blob, nombre, origen?.plataforma === 'web' ? origen.carpeta : undefined);
+      if (guardado) {
+        avisoExito(`Guardado «${guardado}»`);
+        return;
+      }
     }
+    guardarComo(blob, nombre);
   }
 
   /**
@@ -443,7 +539,21 @@ export class ApiService {
   previsualizar(slug: string, cuerpo: unknown): Observable<string> {
     return this.http
       .post(`/api/tools/${slug}/previsualizar`, cuerpo, { responseType: 'blob' })
-      .pipe(map(blob => URL.createObjectURL(blob)));
+      .pipe(
+        map(blob => URL.createObjectURL(blob)),
+        catchError(async (error: unknown) => {
+          if (!(error instanceof HttpErrorResponse) || !(error.error instanceof Blob)) throw error;
+          const detalle = await error.error.text().then(JSON.parse).catch(() => undefined);
+          if (typeof detalle?.error !== 'string') throw error;
+          throw new HttpErrorResponse({ error: detalle, headers: error.headers, status: error.status,
+            statusText: error.statusText, url: error.url ?? undefined });
+        }),
+      );
+  }
+
+  vistaParaRecortar(id: string): Observable<{ ancho: number; alto: number; imagen: string }> {
+    return this.http.post<{ ancho: number; alto: number; imagen: string }>('/api/tools/editar-imagen/previsualizar',
+      { file_ids: [id] });
   }
 
   /**
@@ -559,6 +669,14 @@ export class ApiService {
     return this.http.get<EspacioDeTrabajo>('/api/escritorio/espacio');
   }
 
+  sesionesAnteriores(): Observable<SesionAnterior[]> {
+    return this.http.get<{ sesiones: SesionAnterior[] }>('/api/escritorio/sesiones-anteriores').pipe(map(datos => datos.sesiones));
+  }
+
+  abrirSesionAnterior(id: string): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>(`/api/escritorio/sesiones-anteriores/${id}/abrir`, {});
+  }
+
   /** Sólo en la aplicación: borra los archivos de trabajo que no están en uso. */
   liberarEspacioDeTrabajo(): Observable<EspacioDeTrabajo & { liberado: number }> {
     return this.http.post<EspacioDeTrabajo & { liberado: number }>('/api/escritorio/liberar', {});
@@ -603,7 +721,7 @@ export class ApiService {
 
   /** Elimina un archivo concreto del servidor. */
   eliminar(id: string): Observable<void> {
-    return this.http.delete<void>(`/api/files/${id}`).pipe(tap(() => this.origenes.delete(id)));
+    return this.http.delete<void>(`/api/files/${id}`).pipe(switchMap(() => this.origenes.eliminar(id)));
   }
 
   /**
@@ -616,14 +734,35 @@ export class ApiService {
     return this.http.post<void>('/api/session/keepalive', {});
   }
 
-  /** Borra todos los archivos de esta sesión. */
   /** Cuánto ocupa la sesión y cuánto le cabe, para poder enseñarlo. */
   usoDeLaSesion(): Observable<UsoSesion> {
-    return this.http.get<UsoSesion>('/api/session/uso');
+    return defer(() => {
+      const inicio = Date.now();
+      return this.http.get<UsoSesion>('/api/session/uso').pipe(switchMap(uso =>
+        // Sólo se espera si la sesión está vacía: en lo demás, la cifra se pinta en el acto.
+        !SIN_SERVIDOR && uso.usado === 0 && uso.caduca === null
+          ? from(this.origenes.limpiar(inicio, false)).pipe(map(() => uso)) : of(uso)));
+    });
   }
 
+  cambiarRetencionLocal(retencion: RetencionTrabajo): Observable<void> {
+    return this.http.post<void>('/api/session/retencion', { retencion });
+  }
+
+  cambiarLimitesLocales(archivo: number, espacio: number): Observable<void> {
+    return this.http.post<void>('/api/session/limites', { archivo, espacio });
+  }
+
+  /** Borra todos los archivos de esta sesión y las referencias a sus carpetas. */
   limpiarSesion(): Observable<void> {
-    return this.http.delete<void>('/api/session').pipe(tap(() => this.origenes.clear()));
+    return defer(() => {
+      const inicio = Date.now();
+      return this.http.delete<void>('/api/session').pipe(switchMap(() => this.origenes.limpiar(inicio)));
+    });
+  }
+
+  olvidarOrigenes(): void {
+    void this.origenes.limpiar();
   }
 
   private aProgreso(evento: HttpEvent<RespuestaSubida>): ProgresoSubida | null {
@@ -636,14 +775,4 @@ export class ApiService {
     }
     return null;
   }
-}
-
-/** Dispara la descarga del blob en el navegador con el nombre original. */
-function guardarComo(blob: Blob, nombre: string): void {
-  const url = URL.createObjectURL(blob);
-  const enlace = document.createElement('a');
-  enlace.href = url;
-  enlace.download = nombre;
-  enlace.click();
-  URL.revokeObjectURL(url);
 }

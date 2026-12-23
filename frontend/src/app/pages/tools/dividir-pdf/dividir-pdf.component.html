@@ -44,20 +44,21 @@
     }
     @if (demasiadasParaVerlas) {
       <p class="text-body-secondary small mt-3 mb-0">
-        <i class="bi bi-info-circle me-1"></i>
+        <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
         Son {{ paginas }} páginas: no se muestran las miniaturas para no atascar el navegador.
         Indica las que quieras en el campo de arriba.
       </p>
     }
     @if (!demasiadasParaVerlas) {
       <div class="paginas mt-3">
-        @for (miniatura of miniaturas; track miniatura; let i = $index) {
+        @for (miniatura of miniaturas; track $index; let i = $index) {
           <button type="button" class="pagina"
             [class.pagina--elegida]="seleccion.has(i + 1)"
             [attr.aria-pressed]="seleccion.has(i + 1)"
+            [attr.aria-label]="'Página ' + (i + 1)"
             [disabled]="ocupado" (click)="alternar(i + 1)">
             @if (miniatura) {
-              <img [src]="miniatura" [alt]="'Página ' + (i + 1)">
+              <img [src]="miniatura" alt="">
             }
             <span class="pagina__numero">{{ i + 1 }}</span>
           </button>

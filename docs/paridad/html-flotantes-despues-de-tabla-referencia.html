@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Flotantes después de una tabla paginada</title>
+  <style>
+    @page {
+      font: 9pt sans-serif;
+      @top-left { content: "Primero " string(seccion, first); }
+      @top-center { content: "Inicio " string(seccion, start); }
+      @top-right { content: "Último " string(seccion, last); }
+    }
+    body { margin: 0; font: 10pt/14pt sans-serif; }
+    h1, p, aside { margin: 0; font: inherit; }
+    section { break-before: page; }
+    .asignacion { string-set: seccion attr(data-seccion); }
+    .derecha { float: right; width: 110pt; margin-left: 12pt; background-color: #efdbbe; }
+    .izquierda { float: left; width: 100pt; margin-right: 14pt; background-color: #d7eddf; }
+    .corto { height: 25pt; }
+    .largo { height: 81pt; }
+    .limpio { clear: both; }
+    section > p > strong { color: #295e86; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: 0; border: 0; text-align: left; font: inherit; }
+  </style>
+</head>
+<body>
+  <h1 class="asignacion" data-seccion="Base" id="cubierta">Cubierta</h1>
+  <section>
+    <table>
+      <thead><tr><th>Cabecera del inventario</th><th>Detalle del registro</th></tr></thead>
+      <tfoot><tr><td>Subtotal de la tabla</td><td>Inventario provisional</td></tr></tfoot>
+      <tbody>
+        <!-- Inicio de filas -->
+        <tr><td><a href="#registro-final">Registro 001</a></td><td>Movimiento ordinario 001</td></tr>
+        <tr><td>Registro 002</td><td>Movimiento ordinario 002</td></tr>
+        <tr><td>Registro 003</td><td>Movimiento ordinario 003</td></tr>
+        <tr><td>Registro 004</td><td>Movimiento ordinario 004</td></tr>
+        <tr><td>Registro 005</td><td>Movimiento ordinario 005</td></tr>
+        <tr><td>Registro 006</td><td>Movimiento ordinario 006</td></tr>
+        <tr><td>Registro 007</td><td>Movimiento ordinario 007</td></tr>
+        <tr><td>Registro 008</td><td>Movimiento ordinario 008</td></tr>
+        <tr><td>Registro 009</td><td>Movimiento ordinario 009</td></tr>
+        <tr><td>Registro 010</td><td>Movimiento ordinario 010</td></tr>
+        <tr><td>Registro 011</td><td>Movimiento ordinario 011</td></tr>
+        <tr><td>Registro 012</td><td>Movimiento ordinario 012</td></tr>
+        <tr><td>Registro 013</td><td>Movimiento ordinario 013</td></tr>
+        <tr><td>Registro 014</td><td>Movimiento ordinario 014</td></tr>
+        <tr><td>Registro 015</td><td>Movimiento ordinario 015</td></tr>
+        <tr><td>Registro 016</td><td>Movimiento ordinario 016</td></tr>
+        <tr><td>Registro 017</td><td>Movimiento ordinario 017</td></tr>
+        <tr><td>Registro 018</td><td>Movimiento ordinario 018</td></tr>
+        <tr><td>Registro 019</td><td>Movimiento ordinario 019</td></tr>
+        <tr><td>Registro 020</td><td>Movimiento ordinario 020</td></tr>
+        <tr><td>Registro 021</td><td>Movimiento ordinario 021</td></tr>
+        <tr><td>Registro 022</td><td>Movimiento ordinario 022</td></tr>
+        <tr><td>Registro 023</td><td>Movimiento ordinario 023</td></tr>
+        <tr><td>Registro 024</td><td>Movimiento ordinario 024</td></tr>
+        <tr><td>Registro 025</td><td>Movimiento ordinario 025</td></tr>
+        <tr><td>Registro 026</td><td>Movimiento ordinario 026</td></tr>
+        <tr><td>Registro 027</td><td>Movimiento ordinario 027</td></tr>
+        <tr><td>Registro 028</td><td>Movimiento ordinario 028</td></tr>
+        <tr><td>Registro 029</td><td>Movimiento ordinario 029</td></tr>
+        <tr><td>Registro 030</td><td>Movimiento ordinario 030</td></tr>
+        <tr><td>Registro 031</td><td>Movimiento ordinario 031</td></tr>
+        <tr><td>Registro 032</td><td>Movimiento ordinario 032</td></tr>
+        <tr><td>Registro 033</td><td>Movimiento ordinario 033</td></tr>
+        <tr><td>Registro 034</td><td>Movimiento ordinario 034</td></tr>
+        <tr><td>Registro 035</td><td>Movimiento ordinario 035</td></tr>
+        <tr><td>Registro 036</td><td>Movimiento ordinario 036</td></tr>
+        <tr><td>Registro 037</td><td>Movimiento ordinario 037</td></tr>
+        <tr><td>Registro 038</td><td>Movimiento ordinario 038</td></tr>
+        <tr><td>Registro 039</td><td>Movimiento ordinario 039</td></tr>
+        <tr><td>Registro 040</td><td>Movimiento ordinario 040</td></tr>
+        <tr><td>Registro 041</td><td>Movimiento ordinario 041</td></tr>
+        <tr><td>Registro 042</td><td>Movimiento ordinario 042</td></tr>
+        <tr><td>Registro 043</td><td>Movimiento ordinario 043</td></tr>
+        <tr><td>Registro 044</td><td>Movimiento ordinario 044</td></tr>
+        <tr><td>Registro 045</td><td>Movimiento ordinario 045</td></tr>
+        <tr><td>Registro 046</td><td>Movimiento ordinario 046</td></tr>
+        <tr><td>Registro 047</td><td>Movimiento ordinario 047</td></tr>
+        <tr><td>Registro 048</td><td>Movimiento ordinario 048</td></tr>
+        <tr><td>Registro 049</td><td>Movimiento ordinario 049</td></tr>
+        <tr><td>Registro 050</td><td>Movimiento ordinario 050</td></tr>
+        <tr><td>Registro 051</td><td>Movimiento ordinario 051</td></tr>
+        <tr><td>Registro 052</td><td>Movimiento ordinario 052</td></tr>
+        <tr><td>Registro 053</td><td>Movimiento ordinario 053</td></tr>
+        <tr><td>Registro 054</td><td>Movimiento ordinario 054</td></tr>
+        <tr><td>Registro 055</td><td>Movimiento ordinario 055</td></tr>
+        <tr><td>Registro 056</td><td>Movimiento ordinario 056</td></tr>
+        <tr><td>Registro 057</td><td>Movimiento ordinario 057</td></tr>
+        <tr><td>Registro 058</td><td>Movimiento ordinario 058</td></tr>
+        <tr><td>Registro 059</td><td>Movimiento ordinario 059</td></tr>
+        <tr><td>Registro 060</td><td>Movimiento ordinario 060</td></tr>
+        <tr><td>Registro 061</td><td>Movimiento ordinario 061</td></tr>
+        <tr><td>Registro 062</td><td>Movimiento ordinario 062</td></tr>
+        <tr><td>Registro 063</td><td>Movimiento ordinario 063</td></tr>
+        <tr><td>Registro 064</td><td>Movimiento ordinario 064</td></tr>
+        <tr><td>Registro 065</td><td>Movimiento ordinario 065</td></tr>
+        <tr><td>Registro 066</td><td>Movimiento ordinario 066</td></tr>
+        <tr><td>Registro 067</td><td>Movimiento ordinario 067</td></tr>
+        <tr><td>Registro 068</td><td>Movimiento ordinario 068</td></tr>
+        <tr><td>Registro 069</td><td>Movimiento ordinario 069</td></tr>
+        <tr><td>Registro 070</td><td>Movimiento ordinario 070</td></tr>
+        <tr><td>Registro 071</td><td>Movimiento ordinario 071</td></tr>
+        <tr><td>Registro 072</td><td>Movimiento ordinario 072</td></tr>
+        <tr><td>Registro 073</td><td>Movimiento ordinario 073</td></tr>
+        <tr><td>Registro 074</td><td>Movimiento ordinario 074</td></tr>
+        <tr><td>Registro 075</td><td>Movimiento ordinario 075</td></tr>
+        <tr><td>Registro 076</td><td>Movimiento ordinario 076</td></tr>
+        <tr><td>Registro 077</td><td>Movimiento ordinario 077</td></tr>
+        <tr><td>Registro 078</td><td>Movimiento ordinario 078</td></tr>
+        <tr><td>Registro 079</td><td>Movimiento ordinario 079</td></tr>
+        <tr><td>Registro 080</td><td>Movimiento ordinario 080</td></tr>
+        <tr><td>Registro 081</td><td>Movimiento ordinario 081</td></tr>
+        <tr><td>Registro 082</td><td>Movimiento ordinario 082</td></tr>
+        <tr><td>Registro 083</td><td>Movimiento ordinario 083</td></tr>
+        <tr><td>Registro 084</td><td>Movimiento ordinario 084</td></tr>
+        <tr><td>Registro 085</td><td>Movimiento ordinario 085</td></tr>
+        <tr><td>Registro 086</td><td>Movimiento ordinario 086</td></tr>
+        <tr><td>Registro 087</td><td>Movimiento ordinario 087</td></tr>
+        <tr><td>Registro 088</td><td>Movimiento ordinario 088</td></tr>
+        <tr><td>Registro 089</td><td>Movimiento ordinario 089</td></tr>
+        <tr><td>Registro 090</td><td>Movimiento ordinario 090</td></tr>
+        <tr><td>Registro 091</td><td>Movimiento ordinario 091</td></tr>
+        <tr><td>Registro 092</td><td>Movimiento ordinario 092</td></tr>
+        <tr><td>Registro 093</td><td>Movimiento ordinario 093</td></tr>
+        <tr><td>Registro 094</td><td>Movimiento ordinario 094</td></tr>
+        <tr><td>Registro 095</td><td>Movimiento ordinario 095</td></tr>
+        <tr><td>Registro 096</td><td>Movimiento ordinario 096</td></tr>
+        <tr><td>Registro 097</td><td>Movimiento ordinario 097</td></tr>
+        <tr><td>Registro 098</td><td>Movimiento ordinario 098</td></tr>
+        <tr><td>Registro 099</td><td>Movimiento ordinario 099</td></tr>
+        <tr id="registro-final"><td>Registro 100</td><td>Movimiento ordinario 100</td></tr>
+        <!-- Fin de filas -->
+      </tbody>
+    </table>
+    <aside class="derecha corto asignacion" data-seccion="Corto primero" id="nota-derecha"><a href="https://ejemplo.es/derecha">Nota derecha</a></aside>
+    <aside class="izquierda largo asignacion" data-seccion="Largo segundo" id="nota-izquierda"><a href="https://ejemplo.es/izquierda">Nota izquierda</a></aside>
+    <p><strong>ALFA</strong> Primer movimiento de entrada indicado en la columna central, junto al recuadro de la derecha y el recuadro de la izquierda.
+      Segundo movimiento de salida que conserva el número de referencia, el origen de la anotación y el detalle del expediente.
+      Tercer movimiento sobre el control de inventario y los acuerdos del equipo que figuran en las notas de la revisión.
+      Cuarto movimiento para el cotejo, con un plazo de entrega compartido y un documento de apoyo en la carpeta de la sección.
+      Quinto movimiento relacionado con el registro del lote y con las observaciones que se incorporaron al cerrar el informe.
+      Sexto movimiento de seguimiento, que recoge los ajustes pendientes y las firmas de los responsables de las dos unidades.
+      Séptimo movimiento con las comprobaciones realizadas después de recibir las últimas entradas y comparar sus justificantes.
+      Octavo movimiento de archivo, con las tareas que quedan al día y un enlace para <a href="#cubierta">volver a la cubierta</a>.
+      Noveno movimiento con las explicaciones remitidas por la dirección y el resumen posterior de la reunión administrativa.
+      Décimo movimiento que documenta el acuerdo de cierre, el alcance revisado y el plazo para remitir el inventario final. OMEGA</p>
+    <p class="limpio">Consultar la <a href="#nota-derecha">nota del folio anterior</a> y la <a href="#nota-izquierda">nota de este folio</a>.</p>
+  </section>
+</body>
+</html>

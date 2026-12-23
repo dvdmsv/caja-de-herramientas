@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Varias notas flotantes en alturas distintas</title>
+<style>
+  body { margin: 0; font: 10pt/14pt sans-serif }
+  section + section { break-before: page }
+  p, aside { margin: 0 }
+  .a { width: 70pt; height: 111pt; background: #e4f0fa }
+  .b { width: 82pt; height: 27pt; background: #f5e9d8 }
+  .c { width: 100pt; height: 69pt; background: #d7eddf }
+  .d { width: 78pt; height: 55pt; background: #f8d7dc }
+  .izq { float: left; margin-right: 10pt }
+  .der { float: right; margin-left: 10pt; text-align: right }
+  .c.izq { margin-right: 12pt }
+  .c.der { margin-left: 12pt }
+  .largas .b { height: 83pt }
+  .libera .a { height: 55pt }
+  .der-texto { text-align: right }
+  .lineas { white-space: pre-line }
+</style>
+</head>
+<body>
+<section>
+  <aside class="a izq"><a href="https://ejemplo.es/a">Nota A</a></aside>
+  <p>Movimiento 1 A</p><p class="der-texto">Movimiento 1 B</p>
+  <aside class="c der"><a href="https://ejemplo.es/c">Nota C</a></aside>
+  <p>Movimiento 2 A</p><p class="der-texto">Movimiento 2 B</p>
+  <aside class="b izq"><a href="https://ejemplo.es/b">Nota B</a></aside>
+  <p>Movimiento 3 A</p><p class="der-texto">Movimiento 3 B</p>
+  <p>Movimiento 4 A</p><p class="der-texto">Movimiento 4 B</p>
+  <p>Movimiento 5 A</p><p class="der-texto">Movimiento 5 B</p>
+</section>
+<section class="largas">
+  <aside class="a der"><a href="https://ejemplo.es/a">Nota A</a></aside>
+  <p>Movimiento 1 A</p><p class="der-texto">Movimiento 1 B</p>
+  <aside class="c izq"><a href="https://ejemplo.es/c">Nota C</a></aside>
+  <p>Movimiento 2 A</p><p class="der-texto">Movimiento 2 B</p>
+  <aside class="b der"><a href="https://ejemplo.es/b">Nota B</a></aside>
+  <p>Movimiento 3 A</p><p class="der-texto">Movimiento 3 B</p>
+  <aside class="d izq"><a href="https://ejemplo.es/d">Nota D</a></aside>
+  <p>Movimiento 4 A</p><p class="der-texto">Movimiento 4 B</p>
+  <p>Movimiento 5 A</p><p class="der-texto">Movimiento 5 B</p>
+  <p>Movimiento 6 A</p><p class="der-texto">Movimiento 6 B</p>
+</section>
+<section class="largas libera">
+  <aside class="a izq"><a href="https://ejemplo.es/a">Nota A</a></aside>
+  <p>Introducción</p>
+  <aside class="b izq"><a href="https://ejemplo.es/b">Nota B</a></aside>
+  <p>Movimiento 1 A</p><p class="der-texto">Movimiento 1 B</p>
+  <p>Movimiento 2 A</p><p class="der-texto">Movimiento 2 B</p>
+  <aside class="c der"><a href="https://ejemplo.es/c">Nota C</a></aside>
+  <p>Movimiento 3 A</p><p class="der-texto">Movimiento 3 B</p>
+  <p>Movimiento 4 A</p><p class="der-texto">Movimiento 4 B</p>
+  <p>Movimiento 5 A</p><p class="der-texto">Movimiento 5 B</p>
+  <p>Movimiento 6 A</p><p class="der-texto">Movimiento 6 B</p>
+</section>
+<section class="largas libera">
+  <aside class="a izq"><a href="https://ejemplo.es/a">Nota A</a></aside>
+  <p>Introducción</p>
+  <aside class="b izq"><a href="https://ejemplo.es/b">Nota B</a></aside>
+  <p class="lineas"><a href="https://ejemplo.es/texto">Movimiento 01
+Movimiento 02
+Movimiento 03
+Movimiento 04
+Movimiento 05
+Movimiento 06</a></p>
+  <aside class="c der"><a href="https://ejemplo.es/c">Nota C</a></aside>
+  <p>Cierre del texto</p>
+</section>
+</body>
+</html>

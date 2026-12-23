@@ -1,4 +1,4 @@
-<div class="visor" [class.visor--oscuro]="oscuro">
+<div class="visor" [class.visor--oscuro]="oscuro" [class.visor--con-pestanas]="documentosAbiertos.length > 0">
 
   <!--
   Barra de herramientas, en tres grupos: a dónde ir, qué hacer con el documento
@@ -10,12 +10,12 @@
   <header class="barra">
     <div class="barra__ir">
       <a class="barra__marca" routerLink="/" title="Volver a las herramientas">
-        <i class="bi bi-arrow-left"></i>
+        <i class="bi bi-arrow-left" aria-hidden="true"></i>
       </a>
 
       <button type="button" class="boton" [class.boton--activo]="panelAbierto"
         [disabled]="!documento" (click)="alternarPanel()" title="Panel lateral">
-        <i class="bi bi-layout-sidebar"></i>
+        <i class="bi bi-layout-sidebar" aria-hidden="true"></i>
       </button>
 
       @if (documento) {
@@ -41,25 +41,25 @@
     @if (documento) {
       <div class="barra__herramientas desplazable-x" role="toolbar" aria-label="Herramientas del visor">
         <button type="button" class="boton" (click)="aplicarZoom(0.8)" title="Alejar">
-          <i class="bi bi-zoom-out"></i>
+          <i class="bi bi-zoom-out" aria-hidden="true"></i>
         </button>
         <span class="zoom">{{ (escala * 100).toFixed(0) }} %</span>
         <button type="button" class="boton" (click)="aplicarZoom(1.25)" title="Acercar">
-          <i class="bi bi-zoom-in"></i>
+          <i class="bi bi-zoom-in" aria-hidden="true"></i>
         </button>
         <button type="button" class="boton" [class.boton--activo]="modoZoom === 'ancho'"
           (click)="ajustar('ancho')" title="Ajustar al ancho">
-          <i class="bi bi-arrows"></i>
+          <i class="bi bi-arrows" aria-hidden="true"></i>
         </button>
         <button type="button" class="boton" [class.boton--activo]="modoZoom === 'pagina'"
           (click)="ajustar('pagina')" title="Ajustar la página entera">
-          <i class="bi bi-aspect-ratio"></i>
+          <i class="bi bi-aspect-ratio" aria-hidden="true"></i>
         </button>
         <button type="button" class="boton" [class.boton--activo]="eligiendoModo"
           (click)="eligiendoModo = !eligiendoModo"
           [title]="'Cómo se leen las páginas: ' + nombresModo[modoLectura].titulo"
           [attr.aria-expanded]="eligiendoModo">
-          <i class="bi {{ nombresModo[modoLectura].icono }}"></i>
+          <i class="bi {{ nombresModo[modoLectura].icono }}" aria-hidden="true"></i>
         </button>
         @if (eligiendoModo) {
           <span class="colores" role="group" aria-label="Cómo se leen las páginas">
@@ -67,41 +67,37 @@
               <button type="button" class="boton" [class.boton--activo]="modoLectura === modo"
                 (click)="elegirModo(modo)" [title]="nombresModo[modo].titulo"
                 [attr.aria-pressed]="modoLectura === modo">
-                <i class="bi {{ nombresModo[modo].icono }}"></i>
+                <i class="bi {{ nombresModo[modo].icono }}" aria-hidden="true"></i>
               </button>
             }
           </span>
         }
         <button type="button" class="boton" [class.boton--activo]="oscuro"
           (click)="alternarOscuro()" title="Modo oscuro">
-          <i class="bi bi-moon-stars"></i>
+          <i class="bi bi-moon-stars" aria-hidden="true"></i>
         </button>
         <button type="button" class="boton" (click)="presentar()"
           title="Presentación a pantalla completa (F5)" aria-label="Presentación">
-          <i class="bi bi-easel"></i>
+          <i class="bi bi-easel" aria-hidden="true"></i>
         </button>
-        @if (!soloLectura) {
         <button type="button" class="boton" (click)="imprimir()" [disabled]="!!imprimiendo"
           title="Imprimir (Ctrl+P)" aria-label="Imprimir">
-          <i class="bi bi-printer"></i>
+          <i class="bi bi-printer" aria-hidden="true"></i>
         </button>
-        }
         <!-- Los atajos sólo sirven con teclado: en táctil no se ofrecen. -->
         <button type="button" class="boton sin-tactil" (click)="ayuda()"
           title="Atajos de teclado (?)" aria-label="Atajos de teclado">
-          <i class="bi bi-keyboard"></i>
+          <i class="bi bi-keyboard" aria-hidden="true"></i>
         </button>
-        <!-- En Android el visor sólo lee (`soloLectura`): marcar y rellenar necesitan guardar en el servidor. -->
-        @if (!soloLectura) {
         <span class="separador"></span>
         <!-- Herramientas de marcado -->
         <button type="button" class="boton" [class.boton--activo]="herramienta === 'leer'"
           (click)="elegirHerramienta('leer')" title="Leer">
-          <i class="bi bi-hand-index"></i>
+          <i class="bi bi-hand-index" aria-hidden="true"></i>
         </button>
         <button type="button" class="boton" [class.boton--activo]="herramienta === 'subrayar'"
           (click)="elegirHerramienta('subrayar')" title="Subrayar el texto que selecciones">
-          <i class="bi bi-highlighter"></i>
+          <i class="bi bi-highlighter" aria-hidden="true"></i>
         </button>
         @if (herramienta === 'subrayar') {
           <span class="colores">
@@ -117,7 +113,7 @@
         }
         <button type="button" class="boton" [class.boton--activo]="herramienta === 'tachar'"
           (click)="elegirHerramienta('tachar')" title="Eliminar del PDF el texto que selecciones">
-          <i class="bi bi-eraser"></i>
+          <i class="bi bi-eraser" aria-hidden="true"></i>
         </button>
         @if (herramienta === 'tachar') {
           <span class="colores">
@@ -131,12 +127,12 @@
           (click)="tacharDatosPersonales()"
           title="Buscar DNI, teléfonos, correos y cuentas, y marcarlos para revisarlos">
           <i class="bi" [class.bi-eye-slash]="!buscandoDatos"
-            [class.bi-hourglass-split]="buscandoDatos"></i>
+            [class.bi-hourglass-split]="buscandoDatos" aria-hidden="true"></i>
         </button>
         <button type="button" class="boton" [class.boton--activo]="herramienta === 'texto'"
           (click)="elegirHerramienta('texto')"
           title="Escribir sobre el documento: pulsa donde esté el hueco">
-          <i class="bi bi-fonts"></i>
+          <i class="bi bi-fonts" aria-hidden="true"></i>
         </button>
         @if (herramienta === 'texto') {
           <span class="escritura">
@@ -169,15 +165,15 @@
         <!-- Anotar: notas, a mano alzada, formas, sellos y la firma. -->
         <button type="button" class="boton" [class.boton--activo]="herramienta === 'nota'"
           (click)="elegirHerramienta('nota')" title="Nota: pulsa donde quieras dejarla">
-          <i class="bi bi-sticky"></i>
+          <i class="bi bi-sticky" aria-hidden="true"></i>
         </button>
         <button type="button" class="boton" [class.boton--activo]="herramienta === 'dibujar'"
           (click)="elegirHerramienta('dibujar')" title="Dibujar a mano alzada">
-          <i class="bi bi-pencil"></i>
+          <i class="bi bi-pencil" aria-hidden="true"></i>
         </button>
         <button type="button" class="boton" [class.boton--activo]="herramienta === 'forma'"
           (click)="elegirHerramienta('forma')" title="Rectángulos, elipses, líneas y flechas">
-          <i class="bi bi-bounding-box-circles"></i>
+          <i class="bi bi-bounding-box-circles" aria-hidden="true"></i>
         </button>
         @if (herramienta === 'forma') {
           <span class="colores" role="group" aria-label="Figura">
@@ -185,14 +181,14 @@
               <button type="button" class="boton" [class.boton--activo]="estiloDibujo.figura === f.figura"
                 [attr.aria-pressed]="estiloDibujo.figura === f.figura" [title]="f.titulo"
                 (click)="cambiarEstiloDibujo({ figura: f.figura })">
-                <i class="bi {{ f.icono }}"></i>
+                <i class="bi {{ f.icono }}" aria-hidden="true"></i>
               </button>
             }
           </span>
         }
         <button type="button" class="boton" [class.boton--activo]="herramienta === 'sello'"
           (click)="elegirHerramienta('sello')" title="Sello: pulsa donde quieras ponerlo">
-          <i class="bi bi-patch-check"></i>
+          <i class="bi bi-patch-check" aria-hidden="true"></i>
         </button>
         @if (herramienta === 'sello') {
           <span class="escritura">
@@ -205,13 +201,13 @@
             <button type="button" class="boton boton--letra" [class.boton--activo]="estiloDibujo.selloConFecha"
               [attr.aria-pressed]="estiloDibujo.selloConFecha"
               (click)="cambiarEstiloDibujo({ selloConFecha: !estiloDibujo.selloConFecha })" title="Con la fecha de hoy">
-              <i class="bi bi-calendar-date"></i>
+              <i class="bi bi-calendar-date" aria-hidden="true"></i>
             </button>
           </span>
         }
         <button type="button" class="boton" [class.boton--activo]="herramienta === 'firma'"
           (click)="elegirHerramienta('firma')" title="Poner tu firma (dibujada o en una imagen)">
-          <i class="bi bi-pen"></i>
+          <i class="bi bi-pen" aria-hidden="true"></i>
         </button>
         @if (herramientaDibujo && herramientaDibujo !== 'firma') {
           <span class="colores" role="group" aria-label="Tinta">
@@ -232,58 +228,64 @@
           <button type="button" class="boton"
             [class.boton--activo]="conFormulario" (click)="alternarFormulario()"
             title="Rellenar los campos del formulario">
-            <i class="bi bi-ui-checks"></i>
+            <i class="bi bi-ui-checks" aria-hidden="true"></i>
           </button>
         }
         <button type="button" class="boton" [class.boton--activo]="menuAlSeleccionar"
           (click)="alternarMenuAlSeleccionar()"
           title="Preguntar qué hacer al seleccionar texto">
-          <i class="bi bi-menu-button-wide"></i>
+          <i class="bi bi-menu-button-wide" aria-hidden="true"></i>
         </button>
-        }
         <span class="separador"></span>
         <!--
         Abrir otro documento. La ventana nueva es un enlace de verdad y no un
         `window.open`: abierta desde código después de una pregunta, el
         navegador la tomaría por emergente y la bloquearía.
         -->
+        @if (!enAndroid) {
         <span class="abrir-otro">
-          <button type="button" class="boton" [class.boton--activo]="preguntandoDonde"
-            (click)="soloLectura ? selector.click() : alternarDondeAbrir()" title="Abrir otro PDF">
-            <i class="bi bi-folder2-open"></i>
+          <button type="button" class="boton" [class.boton--activo]="preguntandoDonde" [disabled]="eligiendoDeCarpeta()"
+            (click)="alternarDondeAbrir()" title="Abrir otro PDF">
+            <i class="bi bi-folder2-open" aria-hidden="true"></i>
           </button>
           @if (preguntandoDonde) {
             <span class="abrir-otro__donde">
               <span class="abrir-otro__pregunta">¿Dónde?</span>
               <button type="button" class="btn btn-sm btn-outline-primary"
               (click)="abrirEnEstaVentana(selector)">Aquí</button>
+              @if (puedeAbrirDesdeCarpeta()) {
+                <button type="button" class="btn btn-sm btn-outline-secondary" (click)="abrirDesdeCarpeta()">
+                  Desde carpeta
+                </button>
+              }
               <a class="btn btn-sm btn-outline-secondary" href="/visor" target="_blank"
               rel="noopener" (click)="cerrarPreguntaDespues()">En otra ventana</a>
             </span>
           }
           <input type="file" accept=".pdf,application/pdf" hidden #selector (change)="alElegirArchivo($event)">
         </span>
+        }
       </div>
 
       <div class="barra__archivo">
-        @if (soloLectura) {
+        <button type="button" class="boton" [disabled]="!cambios.sePuedeDeshacer"
+          (click)="deshacer()" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">
+          <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="boton" [disabled]="!cambios.sePuedeRehacer"
+          (click)="rehacer()" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">
+          <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+        </button>
+        @if (enAndroid && !hayCambios && !resultado) {
           <button type="button" class="btn btn-sm btn-primary" (click)="guardarCopia()">
             <i class="bi bi-floppy guardar__icono" aria-hidden="true"></i>
             <span class="guardar__texto">Guardar copia</span>
           </button>
         } @else {
-        <button type="button" class="boton" [disabled]="!cambios.sePuedeDeshacer"
-          (click)="deshacer()" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">
-          <i class="bi bi-arrow-counterclockwise"></i>
-        </button>
-        <button type="button" class="boton" [disabled]="!cambios.sePuedeRehacer"
-          (click)="rehacer()" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">
-          <i class="bi bi-arrow-clockwise"></i>
-        </button>
         @if (resultado || descargaOriginal) {
           <button type="button" class="btn btn-sm btn-outline-success"
             (click)="descargar()" aria-label="Descargar">
-            <i class="bi bi-download"></i><span class="d-none d-sm-inline ms-1">Descargar</span>
+            <i class="bi bi-download" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Descargar</span>
           </button>
         }
         <button type="button" class="btn btn-sm btn-primary" [disabled]="!puedeGuardar || guardando"
@@ -300,10 +302,53 @@
     }
   </header>
 
+  @if (enAndroid && documentosAbiertos.length) {
+    <div class="documentos-abiertos" role="group" aria-label="Documentos abiertos">
+      <div class="documentos-abiertos__lista desplazable-x d-flex gap-1">
+        @for (pestana of documentosAbiertos; track pestana) {
+          <div class="documento-abierto" [class.documento-abierto--activo]="pestana === documentoActivo">
+            <button type="button" class="documento-abierto__nombre" [disabled]="cargando"
+              [title]="pestana.archivo.name" [attr.aria-pressed]="pestana === documentoActivo"
+              (click)="activarDocumento(pestana)">{{ pestana.archivo.name }}</button>
+            <button type="button" class="boton documento-abierto__cerrar" [disabled]="cargando"
+              [attr.aria-label]="'Cerrar ' + pestana.archivo.name" (click)="cerrarDocumento(pestana)">
+              <i class="bi bi-x" aria-hidden="true"></i>
+            </button>
+          </div>
+        }
+      </div>
+      <div class="abrir-otro position-relative ms-auto">
+        <button type="button" class="boton" [disabled]="cargando || eligiendoDeCarpeta()" [attr.aria-expanded]="preguntandoDonde"
+          (click)="alternarDondeAbrir()" title="Abrir otro PDF" aria-label="Abrir otro PDF">
+          <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>
+        </button>
+        @if (preguntandoDonde) {
+          <div class="abrir-otro__destinos position-absolute top-100 end-0 d-grid gap-2 p-2 text-nowrap border rounded bg-body">
+            <div class="d-flex gap-1">
+              <button type="button" class="btn btn-sm btn-outline-primary"
+                (click)="abrirEnEstaVentana(aqui)">Aquí</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary"
+                (click)="abrirEnOtraPestana(otra)">En otra pestaña</button>
+            </div>
+            @if (puedeAbrirDesdeCarpeta()) {
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="abrirDesdeCarpeta(true)">
+                Desde carpeta en otra pestaña
+              </button>
+            }
+          </div>
+        }
+        <input type="file" accept=".pdf,application/pdf" hidden #aqui aria-label="PDF para sustituir"
+          (change)="alElegirArchivo($event)">
+        <input type="file" accept=".pdf,application/pdf" hidden #otra aria-label="PDF para otra pestaña"
+          (change)="alElegirEnOtraPestana($event)">
+      </div>
+    </div>
+  }
+
   <!-- Cuerpo -->
   <div class="cuerpo">
     @if (documento && panelAbierto) {
-      <app-visor-panel [soloLectura]="soloLectura"
+      <app-visor-panel
         [documento]="documento" [totalPaginas]="medidas.length" [paginaActual]="paginaActual"
         [pestana]="pestana" [indice]="indice" [marcas]="cambios.marcas"
         [textos]="cambios.textos"
@@ -342,18 +387,25 @@
           [class.bienvenida--soltando]="arrastrando"
           (dragover)="$event.preventDefault(); arrastrando = true"
           (dragleave)="arrastrando = false" (drop)="alSoltarArchivo($event)">
-          <i class="bi bi-file-earmark-pdf"></i>
+          <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
           <h1 class="h4 mt-3">Visor de PDF</h1>
           <p class="text-body-secondary">
             <span class="sin-tactil">Arrastra aquí un PDF</span><span class="solo-tactil">Elige un PDF</span>
             para leerlo, buscar dentro, subrayarlo o quitarle páginas.
           </p>
-          <label class="btn btn-primary">
-            Elegir un PDF
-            <input type="file" accept=".pdf,application/pdf" hidden (change)="alElegirArchivo($event)">
-          </label>
+          <div class="d-flex justify-content-center flex-wrap gap-2">
+            <label class="btn btn-primary" [class.disabled]="eligiendoDeCarpeta()">
+              Elegir un PDF
+              <input type="file" accept=".pdf,application/pdf" hidden [disabled]="eligiendoDeCarpeta()" (change)="alElegirArchivo($event)">
+            </label>
+            @if (puedeAbrirDesdeCarpeta()) {
+              <button type="button" class="btn btn-outline-primary" [disabled]="eligiendoDeCarpeta()" (click)="abrirDesdeCarpeta()">
+                Elegir PDF de una carpeta
+              </button>
+            }
+          </div>
           <p class="pista">
-            @if (soloLectura) { El documento se lee en este dispositivo. }
+            @if (enAndroid) { El documento se abre y se edita en este dispositivo. }
             @else { Al abrirlo, se prepara una copia en tu sesión para guardar los cambios. }
           </p>
         </div>

@@ -46,6 +46,23 @@ describe('AppComponent', () => {
     expect(boton.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('el pie dice el plazo que da el servidor, no uno escrito a mano', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const pie = () => (fixture.nativeElement.querySelector('footer').textContent as string).replace(/\s+/g, ' ');
+    expect(pie()).toContain('tras un tiempo sin actividad');
+
+    TestBed.inject(HttpTestingController).expectOne('/api/session/uso')
+      .flush({ usado: 1024, tope: 1024 ** 3, caduca: null, plazo: 86400, al_cerrar: false });
+    fixture.detectChanges();
+    expect(pie()).toContain('se borran del servidor 1 día después de tu última actividad');
+
+    const app = fixture.componentInstance;
+    const uso = { plazo: 7200, al_cerrar: false } as Parameters<typeof app.plazoEnElEquipo>[0] & object;
+    expect(app.plazoEnElEquipo(uso)).toBe(' y se borran tras 2 horas sin usarlos');
+    expect(app.plazoEnElEquipo({ ...uso, al_cerrar: true })).toBe(' y se borran al volver a abrir la aplicación');
+  });
+
   it('hay un botón por sección y ninguna empieza desplegada', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();

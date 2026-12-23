@@ -42,7 +42,7 @@
   </fieldset>
 
   <div class="alert alert-warning d-flex gap-2 mt-4">
-    <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1"></i>
+    <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
     <div>
       <strong>Esto no tiene vuelta atrás.</strong>
       El archivo que sale ya no lleva campos rellenables ni subrayados que se puedan quitar:
@@ -70,7 +70,7 @@
       <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
       {{ reparados.join(', ') }} {{ reparados.length > 1 ? 'tenían' : 'tenía' }} la estructura
       interna dañada y se {{ reparados.length > 1 ? 'han reparado' : 'ha reparado' }} antes de
-      aplanar. Se conservan los campos y las anotaciones, pero échale un vistazo al resultado.
+      aplanar. Comprueba los valores y las anotaciones visibles en el resultado.
     </div>
   }
 

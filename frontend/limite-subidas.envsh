@@ -1,0 +1,15 @@
+#!/bin/sh
+
+# El punto de entrada de nginx lee este archivo antes de procesar las plantillas.
+limite_configurado=$(printf '%s' "${MAX_CONTENT_LENGTH_MB:-200}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+digitos_limite=${limite_configurado#[+-]}
+case "$digitos_limite" in
+    ''|*[!0-9]*) LIMITE_SUBIDA_MB=200 ;;
+    *)
+        case "$limite_configurado" in
+            -*) LIMITE_SUBIDA_MB=1 ;;
+            *) LIMITE_SUBIDA_MB=$(printf '%s' "$digitos_limite" | sed 's/^0*//')
+               LIMITE_SUBIDA_MB=${LIMITE_SUBIDA_MB:-1} ;;
+        esac ;;
+esac
+export LIMITE_SUBIDA_MB

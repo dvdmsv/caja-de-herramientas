@@ -9,10 +9,15 @@ import org.json.JSONObject;
 final class MotorMetadatos {
     static JSONObject ejecutar(File librerias,File trabajo,JSONObject opciones,AtomicBoolean cancelado)throws Exception {
         File ajustes=new File(trabajo,"ajustes.json"),informe=new File(trabajo,"informe.json"),salida=new File(trabajo,"salida.pdf");
+        File entrada = new File(trabajo, "entrada.pdf");
         Files.write(ajustes.toPath(),opciones.toString().getBytes(StandardCharsets.UTF_8));
         if(cancelado.get())throw new IOException("Operación cancelada.");
+        if (!opciones.optBoolean("inspeccionar") && opciones.optBoolean("heic_a_png")) {
+            ImagenesPlugin.convertirParaMetadatos(entrada, salida);
+            if (cancelado.get()) throw new IOException("Operación cancelada.");
+        }
         Process p=new ProcessBuilder(new File(librerias,"libmetadatosrun.so").getAbsolutePath(),
-            new File(trabajo,"entrada.pdf").getAbsolutePath(),salida.getAbsolutePath(),ajustes.getAbsolutePath(),informe.getAbsolutePath()).directory(trabajo).redirectErrorStream(true).start();
+            entrada.getAbsolutePath(),salida.getAbsolutePath(),ajustes.getAbsolutePath(),informe.getAbsolutePath()).directory(trabajo).redirectErrorStream(true).start();
         p.getOutputStream().close();
         Thread drain=new Thread(()->{try(InputStream in=p.getInputStream()){byte[] b=new byte[4096];while(in.read(b)!=-1){}}catch(IOException ignored){}});
         drain.setDaemon(true);drain.start();long desde=System.nanoTime();

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Encabezados con texto de las secciones</title>
+  <style>
+    @page {
+      font: 9pt sans-serif;
+      @top-left { content: "Primero: " string(titulo); }
+      @top-center { content: "Inicio: " string(titulo, start); }
+      @top-right { content: "Último: " string(titulo, last); }
+      @bottom-left { content: "Anterior: " string(titulo, first-except); }
+      @bottom-center { content: "Signos: " string(signos); }
+      @bottom-right { content: "Letra: " string(letra, all-once) " · " counter(page) "/" counter(pages); }
+    }
+    body { counter-reset: seccion; }
+    h1 { font: 14pt sans-serif; margin: 8pt 0; }
+    .nueva { break-before: page; }
+    .fuera { display: none; }
+    .nombre {
+      counter-increment: seccion;
+      string-set: titulo attr(data-ref) " " counter(seccion, upper-roman) " " content(),
+        signos content(before) " / " content(after), letra content(first-letter);
+    }
+    .nombre::before { content: "[" attr(data-ref) "] "; }
+    .nombre::after { content: " [" attr(data-ref) "]"; }
+    h1.fijo { string-set: titulo "Cierre", signos "Archivo"; }
+    @media print { h1.fijo { string-set: titulo "Final", signos "Archivo"; } }
+    @media screen { h1.fijo { string-set: titulo "Solo pantalla" !important; } }
+  </style>
+</head>
+<body>
+  <h1 class="nombre" data-ref="A">Actas <span>iniciales</span><em class="fuera">oculto</em></h1>
+  <p>Texto de la primera página.</p>
+
+  <p class="nueva">Texto antes de los títulos.</p>
+  <h1 class="nombre" data-ref="B">Balance</h1>
+  <h1 class="nombre" data-ref="C">Compras</h1>
+  <h1 style="string-set: titulo 'En línea'">Corrección posterior</h1>
+  <h1 style="string-set: titulo 'Anulada'; string-set: none !important">Corrección omitida</h1>
+
+  <p class="nueva">Continúa el texto sin una sección nueva.</p>
+  <p class="fuera" style="string-set: titulo 'Oculta'">Sección fuera de la impresión.</p>
+
+  <h1 class="nueva fijo">Última sección</h1>
+  <p>Texto de cierre.</p>
+</body>
+</html>

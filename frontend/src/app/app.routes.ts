@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { puente } from './core/escritorio';
 import { SIN_SERVIDOR } from './core/plataforma';
 import { HERRAMIENTAS_LOCALES } from './core/local/catalogo';
 
@@ -276,13 +277,20 @@ const todas: Routes = [
       import('./pages/acerca-de/acerca-de.component').then(m => m.AcercaDeComponent),
   },
   {
-    // Sólo se enlaza en la aplicación de Windows; no es una herramienta.
+    // Los ajustes disponibles dependen del acceso al sistema de archivos.
     path: 'ajustes',
     title: 'Ajustes',
-    loadComponent: () => import('./pages/ajustes/ajustes.component').then(m => m.AjustesComponent),
+    loadComponent: () => SIN_SERVIDOR || !puente()
+      ? import('./pages/ajustes/ajustes-local.component').then(m => m.AjustesLocalComponent)
+      : import('./pages/ajustes/ajustes.component').then(m => m.AjustesComponent),
   },
   {
-    // Sólo se enlaza en la aplicación de Windows; no es una herramienta.
+    path: 'trabajos',
+    title: 'Trabajos',
+    loadComponent: () => import('./pages/trabajos/trabajos.component').then(m => m.TrabajosComponent),
+  },
+  {
+    // Se enlaza cuando el almacenamiento cifrado está disponible.
     path: 'boveda',
     title: 'Bóveda',
     loadComponent: () => import('./pages/boveda/boveda.component').then(m => m.BovedaComponent),
@@ -291,5 +299,4 @@ const todas: Routes = [
 ];
 
 export const routes: Routes = SIN_SERVIDOR ? todas.filter(r =>
-  r.path?.startsWith('herramientas/') ? HERRAMIENTAS_LOCALES.has(r.path.split('/')[1])
-    : !['ajustes', 'boveda'].includes(r.path ?? '')) : todas;
+  !r.path?.startsWith('herramientas/') || HERRAMIENTAS_LOCALES.has(r.path.split('/')[1])) : todas;

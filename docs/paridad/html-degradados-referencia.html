@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Fondos con degradados</title>
+  <style>
+    html, body, p { margin: 0; }
+    .panel { width: 120pt; height: 36pt; }
+    .lineal { background-image: linear-gradient(to right, #dc372c, 25%, #2d6bcc); }
+    .radial { background-image: radial-gradient(ellipse 32pt 16pt at 25% 50%, #9030a0, #dae7de); }
+    .repetido { background-image: repeating-linear-gradient(to right, #f9ad32 0, #f9ad32 7.5pt, #248847 7.5pt, #248847 15pt); }
+    .alfa { background-color: #fcf5e1; background-image: linear-gradient(to right, #2430ac, #2430ac00); }
+  </style>
+</head>
+<body>
+  <div class="panel lineal"><p>Encabezado</p></div>
+  <div class="panel radial"><p>Detalle radial</p></div>
+  <div class="panel repetido"><p>Trama del informe</p></div>
+  <div class="panel alfa"><p>Pie transparente</p></div>
+</body>
+</html>

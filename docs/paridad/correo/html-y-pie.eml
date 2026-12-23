@@ -1,0 +1,21 @@
+From: =?utf-8?B?UMOpcmV6LCBBbmE=?= <ana@ejemplo.es>
+To: turno@ejemplo.es
+Date: Mon, 21 Dec 2026 09:17:00 +0100
+MIME-Version: 1.0
+Subject: Lista rica
+Content-Type: multipart/mixed; boundary=A
+
+--A
+Content-Type: text/html; charset=utf-8
+
+<p>Mensaje <i>principal</i> 17.</p>
+--A
+Content-Type: image/png; name=foto.png
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgcHJ1ZWJhIDE3
+--A
+Content-Type: text/html; charset=utf-8
+
+<p>Segunda parte tras la foto 26.</p>
+--A--

@@ -6,6 +6,7 @@ y seguir viéndose como parte de la página, que es lo que distingue aplanar de
 borrar.
 """
 import os
+from pathlib import Path
 
 import fitz
 import pytest
@@ -226,6 +227,37 @@ def test_un_pdf_que_no_se_puede_guardar_se_repara_y_se_aplana(cliente, tmp_path)
     assert not [n for n in contenido_de_la_sesion() if n.startswith('.reconstruido-')]
 
 
+def test_repara_recuentos_incorrectos_en_dos_niveles_y_conserva_las_hojas(cliente):
+    muestra = Path(__file__).parents[2] / 'docs/paridad/aplanar-recuento-referencia.pdf'
+    respuesta = aplanar(cliente, muestra, anotaciones=False)
+    assert respuesta.get_json()['reparados'] == ['formulario.pdf']
+    salida = salida_de(respuesta)
+    with fitz.open(salida) as documento:
+        assert documento.page_count == 3
+        assert [p.get_text().splitlines()[0] for p in documento] == ['Solicitud de prueba', 'Hoja 2', 'Hoja 3']
+        assert 'Ada Lovelace' in documento[0].get_text()
+        assert documento[0].get_pixmap().pixel(20, 140) == (0, 0, 0)
+    assert inventario(salida)['anotaciones'] == ['Square']
+    assert inventario(salida)['campos'] == []
+
+
+def test_un_fallo_al_leer_los_campos_tambien_se_repara(cliente, tmp_path, monkeypatch):
+    origen = formulario(tmp_path / 'origen.pdf')
+    cargar = fitz.Document.load_page
+    fallos = []
+
+    def carga_incompleta(self, numero):
+        if not fallos:
+            fallos.append(numero)
+            raise RuntimeError('No se puede leer esta página del formulario')
+        return cargar(self, numero)
+
+    monkeypatch.setattr(fitz.Document, 'load_page', carga_incompleta)
+    respuesta = aplanar(cliente, origen)
+    assert respuesta.get_json()['reparados'] == ['formulario.pdf']
+    assert 'Ada Lovelace' in inventario(salida_de(respuesta))['texto']
+
+
 def test_lo_reparado_se_ve_igual_que_el_original(cliente, tmp_path):
     origen = pdf_con_huecos(tmp_path / 'huecos.pdf')
     antes = pixeles(origen)
@@ -373,6 +405,29 @@ def test_un_pdf_firmado_no_se_aplana_sin_pedirlo(cliente, tmp_path):
 
     respuesta = aplanar_ids(cliente, [file_id], firmados=True)
     assert respuesta.status_code == 201, respuesta.get_json()
+
+
+def test_una_firma_heredada_de_un_abuelo_requiere_confirmacion(cliente, tmp_path):
+    import pikepdf as p
+
+    origen = pdf_con_huecos(tmp_path / 'firma.pdf', firma=True)
+    ruta = tmp_path / 'firma-jerarquica.pdf'
+    with p.open(origen) as documento:
+        campos = documento.Root.AcroForm.Fields
+        firma = campos[-1]
+        grupo = documento.make_indirect(p.Dictionary(T=p.String('grupo'), V=firma.V))
+        padre = documento.make_indirect(p.Dictionary(T=p.String('seccion'), Parent=grupo, Kids=p.Array([firma])))
+        grupo.Kids = p.Array([padre])
+        del firma['/V']
+        firma.Parent = padre
+        campos[len(campos) - 1] = grupo
+        documento.save(ruta)
+
+    file_id = subir(ruta)
+    respuesta = aplanar_ids(cliente, [file_id])
+    assert respuesta.status_code == 422
+    assert 'firmado digitalmente' in respuesta.get_json()['error']
+    assert aplanar_ids(cliente, [file_id], firmados=True).status_code == 201
 
 
 def test_un_campo_de_firma_vacio_no_cuenta_como_firmado(cliente, tmp_path):

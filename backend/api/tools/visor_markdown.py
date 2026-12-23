@@ -27,10 +27,9 @@ archivo trae incrustadas.
 import re
 
 from flask import Blueprint, jsonify
-from pygments.formatters import HtmlFormatter
-
 from api import current_session, params
 from api.markdown_html import COLORES_ACENTO, cuerpo_html, leer
+from api.resaltado_markdown import estilos as estilos_resaltado
 from errors import ApiError
 from storage import storage
 
@@ -77,9 +76,6 @@ PALETAS = {
         'sobre_acento': '#ffffff',
     },
 }
-
-# Pygments: el mismo `friendly` que el PDF en claro y uno oscuro en oscuro.
-RESALTADO = {'claro': 'friendly', 'oscuro': 'monokai'}
 
 ESTILOS = """
 * { box-sizing: border-box; }
@@ -208,8 +204,8 @@ def _texto(session_id: str, datos: dict) -> str:
 def documento(texto: str, familia: str = 'sans', acento: str = 'azul', saltos: bool = True,
               tema: str = 'claro') -> str:
     """El documento HTML completo, con su hoja de estilos y su CSP."""
-    cuerpo = ETIQUETAS_PROHIBIDAS.sub('', cuerpo_html(texto, saltos, portada=False))
-    resaltado = HtmlFormatter(style=RESALTADO[tema]).get_style_defs('.resaltado')
+    cuerpo = ETIQUETAS_PROHIBIDAS.sub('', cuerpo_html(texto, saltos, portada=False, en_visor=True))
+    resaltado = estilos_resaltado(tema)
     return (
         '<!doctype html><html lang="es"><head><meta charset="utf-8">'
         f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
