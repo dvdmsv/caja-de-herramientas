@@ -132,6 +132,10 @@ a.tarjeta:focus-visible {
   margin-inline: auto;
 }
 
+.portada__subtitulo {
+  text-wrap: balance; /* sin una última línea de dos palabras */
+}
+
 .buscador {
   position: relative;
   margin-top: 1.5rem;

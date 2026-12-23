@@ -41,6 +41,7 @@ from urllib.parse import quote
 import fitz  # PyMuPDF
 from markdown_it import MarkdownIt
 
+from api import limites
 from api.imagenes_pdf import clave_aparicion, rasterizar_colocacion, rasterizar_enmascarada, recortes_de_imagenes
 from api.pdf_geometria import matriz_pagina
 from api.pdf_notas import enlazar_notas
@@ -336,6 +337,18 @@ def _posicion_decorativa(caja: fitz.Rect, pagina: fitz.Rect) -> tuple | None:
     return lado, *(floor(v / 2 + .5) for v in (caja.x0 - pagina.x0, caja.y0 - origen, caja.width, caja.height))
 
 
+def _imagenes_de(documento: fitz.Document, pagina: fitz.Page) -> list[dict]:
+    """`pagina.get_image_info(xrefs=True)`, que falla entero si no puede leer una imagen."""
+    huellas = {}
+    for xref, *_ in pagina.get_images():
+        try:
+            huellas[fitz.Pixmap(documento, xref).digest] = xref
+        except (RuntimeError, ValueError, fitz.mupdf.FzErrorBase) as error:
+            if limites.es_falta_de_memoria(error):
+                raise
+    return [{**info, 'xref': huellas.get(info['digest'], 0)} for info in pagina.get_image_info(hashes=True)]
+
+
 def _imagenes(documento: fitz.Document, destino: dict) -> dict:
     """Las imágenes de contenido de cada página, como bloques con su altura.
 
@@ -347,7 +360,7 @@ def _imagenes(documento: fitz.Document, destino: dict) -> dict:
     for pagina in documento:
         vistas = []
         caja_pagina = pagina.rect * pagina.derotation_matrix
-        imagenes = pagina.get_image_info(xrefs=True)
+        imagenes = _imagenes_de(documento, pagina)
         recortes_pagina, tenues = recortes_de_imagenes(pagina)
         apariciones = []
         for info in imagenes:
@@ -432,7 +445,9 @@ def _bytes_de_imagen(documento: fitz.Document, pagina: fitz.Page, xref: int, caj
                 mapa = fitz.Pixmap(fitz.csRGB, mapa)
             return mapa.tobytes('png'), 'png'
         return extraida['image'], 'jpg' if extension == 'jpeg' else extension
-    except (RuntimeError, ValueError):
+    except (RuntimeError, ValueError, fitz.mupdf.FzErrorBase) as error:
+        if limites.es_falta_de_memoria(error):
+            raise
         # Una imagen que MuPDF no sabe leer se queda fuera; el resto del libro, no.
         return None, ''
 

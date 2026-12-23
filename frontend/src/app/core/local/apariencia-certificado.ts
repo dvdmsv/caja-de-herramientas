@@ -3,6 +3,7 @@ import {abrirPdf} from './pdf';
 import {prepararFirma} from './firma';
 import type {PeticionMotor,ResultadoMotor} from './tipos';
 import { fechaDeFirma } from './fecha-de-firma';
+import { partirLineas } from './lineas-del-sello';
 
 export async function aparienciaCertificado(m:typeof MuPDF,p:PeticionMotor):Promise<ResultadoMotor> {
   const o=p.opciones,visible=o['visible']??true;
@@ -11,8 +12,11 @@ export async function aparienciaCertificado(m:typeof MuPDF,p:PeticionMotor):Prom
   if(!datos||typeof datos['nombre']!=='string')throw new Error('Selecciona un certificado.');
   for(const clave of ['motivo','lugar'])if(o[clave]!==undefined&&(typeof o[clave]!=='string'||String(o[clave]).length>120))throw new Error('El motivo y el lugar admiten hasta 120 caracteres.');
   const motivo=String(o['motivo']??'').replace(/[\r\n]/g,' '),lugar=String(o['lugar']??'').replace(/[\r\n]/g,' ');
-  const lineas=['Firmado digitalmente por',String(datos['nombre']),String(o['fecha_firma']??fechaDeFirma(new Date())),...(motivo?['Motivo: '+motivo]:[]),...(lugar?['Lugar: '+lugar]:[])];
   const medir=new OffscreenCanvas(1,1).getContext('2d')!;medir.font='16px sans-serif';
+  // 25 veces la letra, como `ANCHO_LINEA` en Flask: un nombre largo en una sola
+  // línea hacía del sello una tira que en la página no se leía.
+  const partir=(texto:string)=>partirLineas(texto,400,t=>medir.measureText(t).width);
+  const lineas=['Firmado digitalmente por',...partir(String(datos['nombre'])),String(o['fecha_firma']??fechaDeFirma(new Date())),...(motivo?partir('Motivo: '+motivo):[]),...(lugar?partir('Lugar: '+lugar):[])];
   const textWidth=Math.ceil(Math.max(...lineas.map(l=>medir.measureText(l).width)))+24;
   const recurso=p.recursos?.['trazo_id'];
   const trazo=recurso?await prepararFirma(m,recurso,o['quitar_fondo']!==false,Number(o['umbral']??240)):undefined;

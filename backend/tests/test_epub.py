@@ -669,3 +669,13 @@ def test_el_pdf_de_un_libro_conserva_enlaces_y_fondos(cliente):
         colores = {tuple(round(canal * 255) for canal in dibujo['fill']) for dibujo in pdf[0].get_drawings() if dibujo.get('fill')}
     # `background: color`, en la hoja y en el propio elemento.
     assert {(34, 68, 102), (51, 51, 51)} <= colores
+
+
+@pytest.mark.parametrize('como', ['danada', 'color-desconocido'])
+def test_una_imagen_ilegible_se_queda_fuera_y_el_libro_no(cliente, como):
+    from tests.conftest import pdf_con_imagen_ilegible
+
+    respuesta = post(cliente, '/api/tools/pdf-a-epub', file_ids=[subir(pdf_con_imagen_ilegible(como), 'ilegible.pdf')])
+    assert respuesta.status_code == 201, respuesta.get_json()
+    with zipfile.ZipFile(io.BytesIO(leer_salida(respuesta))) as paquete:
+        assert [n for n in paquete.namelist() if '/img-' in n] == ['OEBPS/imagenes/img-001.jpg']

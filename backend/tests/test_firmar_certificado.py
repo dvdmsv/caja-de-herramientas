@@ -22,6 +22,10 @@ def cliente(entorno):
 
 @pytest.fixture(params=['rsa', 'p256', 'p384'])
 def p12(request):
+    return hacer_p12(request.param)
+
+
+def hacer_p12(tipo='rsa', titular='Ana López', correo=None):
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec, rsa
@@ -30,8 +34,9 @@ def p12(request):
 
     clave = {'rsa': lambda: rsa.generate_private_key(public_exponent=65537, key_size=2048),
              'p256': lambda: ec.generate_private_key(ec.SECP256R1()),
-             'p384': lambda: ec.generate_private_key(ec.SECP384R1())}[request.param]()
-    nombre = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Ana López')])
+             'p384': lambda: ec.generate_private_key(ec.SECP384R1())}[tipo]()
+    nombre = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, titular),
+                        *([x509.NameAttribute(NameOID.EMAIL_ADDRESS, correo)] if correo else [])])
     certificado = (x509.CertificateBuilder().subject_name(nombre).issuer_name(nombre)
                    .public_key(clave.public_key()).serial_number(x509.random_serial_number())
                    .not_valid_before(datetime(2020, 1, 1, tzinfo=timezone.utc))
@@ -214,3 +219,45 @@ def test_firmar_no_rompe_la_certificacion_del_autor(cliente, p12, permiso, visib
             'file_ids': [id], 'certificado': p12, 'contrasena': CONTRASENA,
             'visible': visible, 'sello_de_tiempo': True})
         assert respuesta.status_code == 422 and motivo in respuesta.get_json()['error'], respuesta.get_json()
+
+
+LARGO = 'FERNANDEZ DE CORDOBA MARTINEZ MARIA DE LOS ANGELES - 12345678Z'
+
+
+@pytest.mark.parametrize('con_trazo', [False, True])
+@pytest.mark.parametrize('titular', [LARGO, 'M' * 64, 'Ana Gil'])
+def test_el_nombre_cabe_entero_en_el_sello(cliente, titular, con_trazo):
+    from PIL import Image
+
+    from storage import storage
+
+    with fitz.open() as documento:
+        documento.new_page()
+        original = documento.tobytes()
+    opciones = {'motivo': 'CONFORMIDAD CON TODAS LAS CLAUSULAS DEL CONTRATO Y SUS ANEXOS', 'ancho': 0.5}
+    if con_trazo:
+        trazo = io.BytesIO()
+        Image.new('L', (60, 30), 0).save(trazo, 'PNG')
+        opciones['trazo_id'] = storage.save_upload(SESION, subida(trazo.getvalue(), 'trazo.png')).id
+
+    firmado = firmar(cliente, original, hacer_p12(titular=titular, correo='ana@example.com'), **opciones)
+    with fitz.open(stream=firmado, filetype='pdf') as documento:
+        pagina = documento[0]
+        caja = next(pagina.widgets()).rect
+        palabras = pagina.get_text('words')
+        texto = ' '.join(palabra[4] for palabra in palabras)
+    assert titular.replace(' ', '') in texto.replace(' ', '')
+    assert 'ANEXOS' in texto and '@' not in texto
+    for x0, y0, x1, y1, *_ in palabras:
+        assert caja.x0 <= x0 and x1 <= caja.x1 and caja.y0 - 1 <= y0 and y1 <= caja.y1 + 1
+
+
+def test_un_porcentaje_en_el_motivo_no_impide_firmar(cliente):
+    with fitz.open() as documento:
+        documento.new_page()
+        original = documento.tobytes()
+    firmado = firmar(cliente, original, hacer_p12(titular='100% GIL (x)s'),
+                     motivo='Descuento del 10% de abril', lugar='%(signer)s')
+    with fitz.open(stream=firmado, filetype='pdf') as documento:
+        texto = documento[0].get_text()
+    assert '100% GIL (x)s' in texto and 'Descuento del 10% de abril' in texto and 'Lugar: %(signer)s' in texto

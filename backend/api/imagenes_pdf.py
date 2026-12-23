@@ -292,6 +292,26 @@ def rasterizar_colocacion(documento: fitz.Document, xref: int, matriz: tuple, ca
     return fitz.Pixmap(pix).tobytes('png')
 
 
+def hay_imagenes_ilegibles(documento: fitz.Document) -> bool:
+    """Si trae alguna imagen que MuPDF no sabe leer.
+
+    Guardar con `clean=True` quita esas imágenes de la página sin avisar, aunque
+    otro lector sí pueda enseñarlas: con ellas se guarda sin esa limpieza.
+    """
+    pdf = fitz._as_pdf_document(documento)
+    for xref in range(1, documento.xref_length()):
+        progreso.comprobar_cancelacion()
+        if documento.xref_get_key(xref, 'Subtype')[1] != '/Image':
+            continue
+        try:
+            M.pdf_load_image(pdf, M.pdf_new_indirect(pdf, xref, 0))
+        except (RuntimeError, M.FzErrorBase) as error:
+            if limites.es_falta_de_memoria(error):
+                raise
+            return True
+    return False
+
+
 def recorrer_imagenes(documento, lado_minimo: int, etapa: str):
     """Enumera las imágenes directas de cada recurso antes de recorrer sus formularios."""
     pdf = fitz._as_pdf_document(documento)

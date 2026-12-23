@@ -25,21 +25,27 @@ une PDF no tiene por qué cargar con una biblioteca de criptografía.
 """
 import base64
 import binascii
+import io
 
 import config
-from api import params
+from api import params, tipografia
 from errors import ApiError
 
 # Un PKCS#12 son entre 3 y 10 kB. Este tope está para cortar en seco un cuerpo
 # absurdo antes de intentar descifrarlo, no para acotar un caso real.
 MAXIMO_CERTIFICADO = 256 * 1024
 
-# El sello se escribe en Helvetica y no en la Courier que pyHanko trae por
-# defecto, que canta muchísimo. Es una de las catorce fuentes base, las mismas
-# que usa `tipografia.py`, así que no se embebe nada. El 0,5 es el ancho medio
-# de un carácter en múltiplos del cuerpo, que es lo que pyHanko usa para repartir
-# las líneas.
-FUENTE_SELLO, ANCHO_MEDIO = 'Helvetica', 0.5
+# La letra del sello. pyHanko usa Courier por defecto, que canta muchísimo. Es una
+# de las catorce fuentes base, las mismas que usa `tipografia.py`, así que no se
+# embebe nada. Las dos son la misma: el nombre para el PDF y el de PyMuPDF, que es
+# quien sabe cuánto mide cada letra.
+FUENTE_SELLO, METRICAS_SELLO = 'Helvetica', 'helv'
+
+# A partir de aquí una línea se parte, en puntos. Los certificados de la FNMT ponen
+# nombre, apellidos y DNI en mayúsculas: en una sola línea el sello era una tira que
+# al encajarla en la página no se leía. Android usa la misma proporción
+# (`apariencia-certificado.ts`).
+ANCHO_LINEA = 200
 
 CUERPO_SELLO = 8
 
@@ -195,16 +201,68 @@ def lienzo_del_trazo(trazo, ancho: float, alto: float):
     return lienzo
 
 
+def ancho_de_linea(texto: str) -> float:
+    """Lo que mide una línea del sello, en puntos."""
+    return tipografia.ancho_de(tipografia.para_fuente_base(texto), METRICAS_SELLO, CUERPO_SELLO)
+
+
+def partir(texto: str) -> list[str]:
+    """El texto en líneas que caben en `ANCHO_LINEA`, cortando entre palabras.
+
+    Una palabra que no cabe entera se corta por donde haga falta: perderla sería peor.
+    """
+    lineas, actual = [], ''
+    for palabra in texto.split():
+        junta = f'{actual} {palabra}' if actual else palabra
+        if ancho_de_linea(junta) <= ANCHO_LINEA:
+            actual = junta
+            continue
+        if actual:
+            lineas.append(actual)
+        actual = ''
+        for letra in palabra:
+            if actual and ancho_de_linea(actual + letra) > ANCHO_LINEA:
+                lineas.append(actual)
+                actual = ''
+            actual += letra
+    return lineas + [actual] if actual else lineas
+
+
+def _fuente_del_sello():
+    """Helvetica midiendo cada letra: la de pyHanko supone que todas miden igual.
+
+    Con esa media, un nombre en mayúsculas se salía del recuadro y se cortaba.
+    """
+    from pyhanko.pdf_utils import generic
+    from pyhanko.pdf_utils.font.api import ShapeResult
+    from pyhanko.pdf_utils.font.basic import SimpleFontEngine, SimpleFontEngineFactory
+
+    class Medida(SimpleFontEngine):
+        def shape(self, txt):
+            # En la codificación que declara la fuente. Como cadena de texto, un
+            # nombre con letras que no tiene salía en UTF-16, o sea ilegible.
+            salida = io.BytesIO()
+            generic.ByteStringObject(txt.encode('cp1252', 'replace')).write_to_stream(salida)
+            return ShapeResult(graphics_ops=salida.getvalue() + b' Tj',
+                               x_advance=ancho_de_linea(txt) / CUERPO_SELLO, y_advance=0)
+
+    class Fabrica(SimpleFontEngineFactory):
+        def create_font_engine(self, writer, obj_stream=None):
+            return Medida(writer, self.name, self.avg_width)
+
+    return Fabrica(FUENTE_SELLO, 0.5)
+
+
 def estilo_de_sello(lineas: list[str], trazo=None, ancho: float = 0):
     """La pinta del recuadro visible: el texto y, de fondo, el trazo a mano.
 
     `trazo` es una imagen de Pillow ya recortada, la misma que estampa
     "Firmar documento", y `ancho` el ancho del recuadro en puntos, que hace
-    falta para repartir el sitio entre el trazo y el texto.
+    falta para repartir el sitio entre el trazo y el texto. El único hueco que
+    rellena pyHanko es `%(ts)s`: cualquier otro `%` tiene que venir doblado.
     """
     from pyhanko import stamp
     from pyhanko.pdf_utils import images, layout, text
-    from pyhanko.pdf_utils.font.basic import SimpleFontEngineFactory
 
     fondo = images.PdfImage(trazo) if trazo is not None else None
 
@@ -220,7 +278,7 @@ def estilo_de_sello(lineas: list[str], trazo=None, ancho: float = 0):
         # («Hora estándar romance») y encogía el texto del sello.
         timestamp_format='%d/%m/%Y %H:%M:%S UTC%:z',
         text_box_style=text.TextBoxStyle(
-            font=SimpleFontEngineFactory(FUENTE_SELLO, ANCHO_MEDIO),
+            font=_fuente_del_sello(),
             font_size=CUERPO_SELLO),
         # Centrado y **estirado** hasta llenar el recuadro. Por defecto pyHanko
         # sólo encoge, y como el tamaño del sello lo decide el usuario
