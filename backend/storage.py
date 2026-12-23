@@ -459,13 +459,13 @@ def start_cleanup_thread(storage: Storage, interval: int, logger) -> None:
 
     def loop():
         while True:
+            time.sleep(interval)  # el primer barrido ya lo ha hecho el arranque
             try:
                 borradas = storage.purge_expired()
                 if borradas:
                     logger.info('Limpieza: %d sesiones caducadas eliminadas.', borradas)
             except Exception:  # el hilo nunca debe morir
                 logger.exception('Fallo en la limpieza de sesiones.')
-            time.sleep(interval)
 
     storage.purge_expired()
     threading.Thread(target=loop, daemon=True, name='storage-cleanup').start()
