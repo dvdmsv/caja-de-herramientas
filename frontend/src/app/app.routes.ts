@@ -11,7 +11,7 @@ import { HERRAMIENTAS_LOCALES } from './core/local/catalogo';
 const todas: Routes = [
   {
     path: '',
-    title: 'Herramientas para PDF e imágenes',
+    title: 'Herramientas para tus archivos',
     loadComponent: () => import('./pages/home/home.component').then(m => m.HomeComponent),
   },
   {

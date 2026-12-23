@@ -1,6 +1,6 @@
-# Caja de herramientas para PDF e imágenes
+# Caja de herramientas para tus archivos
 
-Aplicación web con varias utilidades para trabajar con documentos e imágenes.
+Aplicación web con utilidades para trabajar con PDF, imágenes y documentos.
 El procesado ocurre en el servidor; el navegador sólo sube, ordena y descarga.
 
 - **Frontend**: Angular 22 (componentes independientes) + Bootstrap 5.

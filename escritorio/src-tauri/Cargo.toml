@@ -1,7 +1,7 @@
 [package]
 name = "caja-de-herramientas"
 version = "0.5.0"
-description = "Caja de herramientas para PDF e imágenes, como aplicación de Windows"
+description = "Caja de herramientas para PDF, imágenes y documentos, como aplicación de Windows"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/dvdmsv/caja-de-herramientas"
 edition = "2021"

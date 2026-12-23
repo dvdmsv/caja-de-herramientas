@@ -94,6 +94,8 @@ test('configura la carpeta habitual de Android y guarda junto al original autori
     });
   });
   await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Herramientas para tus archivos', exact: true })).toBeVisible();
+  await expect(page.getByText('sin conexión y en este teléfono')).toBeVisible();
   await page.getByRole('link', { name: 'Ajustes', exact: true }).click();
   await expect(page.getByText('Preguntar cada vez que guardes un archivo.')).toBeVisible();
   await page.getByRole('button', { name: 'Elegir carpeta', exact: true }).click();

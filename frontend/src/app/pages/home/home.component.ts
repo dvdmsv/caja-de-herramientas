@@ -4,6 +4,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
+import { puente } from '../../core/escritorio';
 import { EscritorioService } from '../../core/escritorio.service';
 import { FavoritosService } from '../../core/favoritos.service';
 import { RecientesService } from '../../core/recientes.service';
@@ -24,6 +25,8 @@ import { SIN_SERVIDOR } from '../../core/plataforma';
 })
 export class HomeComponent {
   readonly local = SIN_SERVIDOR;
+  /** En la aplicación de Windows, «sin instalar nada» no sería verdad. */
+  readonly instalada = puente() !== null;
   /** La portada sí anuncia las herramientas que aún no están listas. */
   readonly grupos: Grupo[] = agruparPorCategoria(true);
 
