@@ -3,6 +3,9 @@ import type { EstadoEnHistorial, FinDeTrabajo, LoteReanudable, TrabajoRecuperado
 import { ErrorMotor } from './tipos';
 import { plazoEnSegundos, type RetencionTrabajo } from '../retencion-trabajo';
 
+export const sinEspacio = (): ErrorMotor =>
+  new ErrorMotor(507, 'No queda espacio para guardar los archivos en el teléfono. Libera espacio y vuelve a intentarlo.');
+
 interface RetencionGuardada {
   retencion: RetencionTrabajo;
   actividad: number;
@@ -346,7 +349,7 @@ export class AlmacenLocal {
         limpiar();
         reject(signal?.aborted ? signal.reason : fallo ?? (
           tx.error?.name === 'QuotaExceededError'
-            ? new ErrorMotor(507, 'No queda espacio para guardar los archivos en el teléfono. Libera espacio y vuelve a intentarlo.')
+            ? sinEspacio()
             : new Error('No se han podido guardar los archivos en el teléfono.')
         ));
       };
