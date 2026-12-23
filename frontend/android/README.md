@@ -39,7 +39,10 @@ Las diferencias de formatos y visor se documentan abajo y en
 - Firma manuscrita sobre PDF e imágenes, eliminación de fondo y colocación con giro.
 - Extracción de imágenes PDF: original, PNG o JPEG, con filtro por dimensiones.
 - Visor Markdown con temas, tablas, tareas y resaltado; exportación PDF local.
-- Markdown y HTML a PDF con texto seleccionable y opciones de página. La
+- HTML a PDF con el motor de impresión del WebView (131 o posterior), en uno
+  aparte sin JavaScript ni red (`HtmlPdfPlugin.java`). MuPDF queda de respaldo y
+  para el CSS de paginado que Chromium no conoce (`core/local/html-impreso.ts`).
+- Markdown a PDF con texto seleccionable y opciones de página. La
   maquetación MuPDF difiere de WeasyPrint; no se descargan recursos externos.
   En Markdown falta el pie con título; se incluyen portada y numeración.
 - Creación de certificados autofirmados en Android: RSA 2048/4096, PKCS12 cifrado

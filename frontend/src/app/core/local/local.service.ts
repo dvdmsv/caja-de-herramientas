@@ -5,7 +5,7 @@ import { HERRAMIENTAS_LOCALES, MAXIMO_PIXELES_IMAGEN, OPERACIONES_DE_IMAGEN, PAS
 import type { EstadoTrabajo } from '../../shared/progreso';
 import type { OperacionPdfNativa } from './ghostscript';
 import { DecodificacionHeicNoDisponible, ErrorMotor, type EntradaMotor, type HeicDecodificado, type IndiceHeic,
-  type EstilosHtmlConsultados, type OpcionesMotor, type PeticionMotor, type ResultadoMotor, type SvgRasterizado,
+  type EstilosHtmlConsultados, type HtmlImpreso, type OpcionesMotor, type PeticionMotor, type ResultadoMotor, type SvgRasterizado,
   type SvgVectorizado } from './tipos';
 import { validarFormatoTablas, validarLoteImagenPdf } from './limites';
 import { Turno } from './turno';
@@ -713,6 +713,18 @@ export class LocalService {
             // Si el WebView no puede consultar la cascada, se conserva la maquetación habitual.
           } finally {
             if (!terminado) worker.postMessage(mensaje);
+          }
+          return;
+        }
+        if (data.tipo === 'solicitar-impresion-html' && convierteTexto) {
+          const mensaje: HtmlImpreso = { tipo: 'html-impreso', pdf: null };
+          try {
+            const { imprimirHtml } = await import('./android');
+            mensaje.pdf = await imprimirHtml(data.html, data.ancho, data.alto, vidaWorker.signal);
+          } catch {
+            // Con un WebView antiguo, o si falla, el documento lo maqueta MuPDF.
+          } finally {
+            if (!terminado) worker.postMessage(mensaje, mensaje.pdf ? [mensaje.pdf] : []);
           }
           return;
         }

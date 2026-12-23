@@ -44,6 +44,10 @@ const Imagenes = registerPlugin<{
   heicAJpeg(opciones: { ruta: string }): Promise<{ ruta: string }>;
   heicAPng(opciones: { ruta: string; conservarTamano?: boolean }): Promise<{ ruta: string }>;
 }>('Imagenes');
+const HtmlPdf = registerPlugin<{
+  convertir(opciones: { ruta: string; ancho: number; alto: number }): Promise<{ ruta: string }>;
+  cancelar(): Promise<void>;
+}>('HtmlPdf');
 interface Llegado {
   ruta?: string;
   nombre: string;
@@ -338,6 +342,20 @@ async function transformarHeic(archivo: File, extension: 'jpg' | 'png', senal?: 
         extension === 'png' ? 'image/png' : 'image/jpeg', senal);
     }
     finally { await Filesystem.deleteFile({ path: convertida.ruta }).catch(() => undefined); }
+  }, senal);
+}
+
+/** El documento maquetado por el WebView, en milímetros de papel. `null` si este teléfono no puede. */
+export async function imprimirHtml(html: string, ancho: number, alto: number, senal: AbortSignal): Promise<ArrayBuffer | null> {
+  if (Capacitor.getPlatform() !== 'android') return null;
+  const cancelar = () => { void HtmlPdf.cancelar(); };
+  return enCache(new File([html], 'documento.html', { type: 'text/html' }), async ruta => {
+    senal.addEventListener('abort', cancelar, { once: true });
+    try {
+      const impreso = await HtmlPdf.convertir({ ruta, ancho, alto });
+      try { return await (await leerNativo(impreso.ruta, 'documento.pdf', 'application/pdf', senal)).arrayBuffer(); }
+      finally { await Filesystem.deleteFile({ path: impreso.ruta }).catch(() => undefined); }
+    } finally { senal.removeEventListener('abort', cancelar); }
   }, senal);
 }
 

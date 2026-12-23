@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LlegadasPlugin.class);
         registerPlugin(AtajosPlugin.class);
         registerPlugin(ImagenesPlugin.class);
+        registerPlugin(HtmlPdfPlugin.class);
         registerPlugin(PortapapelesPlugin.class);
         registerPlugin(SoportePlugin.class);
         registerPlugin(ActualizacionesPlugin.class);

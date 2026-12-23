@@ -8,7 +8,7 @@ import { ejecutarPdf } from './pdf';
 import { ejecutarImagen, lienzoDeEntrada } from './imagenes';
 import { generarQr } from './qr';
 import type {
-  ConsultarEstilosHtml, EntradaMotor, EstilosHtmlConsultados, HeicDecodificado, IndiceHeic, PeticionMotor,
+  ConsultarEstilosHtml, EntradaMotor, EstilosHtmlConsultados, HeicDecodificado, HtmlImpreso, ImprimirHtml, IndiceHeic, PeticionMotor,
   RasterizarSvg, ResultadoMotor, SvgRasterizado, SvgVectorizado, VectorizarSvg,
 } from './tipos';
 import { ErrorMotor } from './tipos';
@@ -60,7 +60,18 @@ const solicitarEstilos: ConsultarEstilosHtml = (html, marca, consulta) => new Pr
   postMessage({ tipo: 'solicitar-estilos-html', html, marca, consulta });
 });
 
-addEventListener('message', async ({ data }: MessageEvent<PeticionMotor | HeicDecodificado | SvgRasterizado | SvgVectorizado | EstilosHtmlConsultados>) => {
+const solicitarImpresion: ImprimirHtml = (html, ancho, alto) => new Promise(resolve => {
+  const recibir = ({ data }: MessageEvent<PeticionMotor | HtmlImpreso>) => {
+    if ('tipo' in data && data.tipo === 'html-impreso') {
+      removeEventListener('message', recibir);
+      resolve(data.pdf);
+    }
+  };
+  addEventListener('message', recibir);
+  postMessage({ tipo: 'solicitar-impresion-html', html, ancho, alto });
+});
+
+addEventListener('message', async ({ data }: MessageEvent<PeticionMotor | HeicDecodificado | SvgRasterizado | SvgVectorizado | EstilosHtmlConsultados | HtmlImpreso>) => {
   if ('tipo' in data) return;
   try {
     const avance = (hechos: number, total: number) => postMessage({ tipo: 'progreso', hechos, total });
@@ -102,7 +113,7 @@ addEventListener('message', async ({ data }: MessageEvent<PeticionMotor | HeicDe
       if (data.slug === 'anonimizar-pdf' || data.slug === 'anonimizar-pdf/inspeccionar') {
         const { anonimizar } = await import('./anonimizar');
         resultado = await anonimizar(m, data, avance, data.slug.endsWith('/inspeccionar') ? avisarPreparado : undefined);
-      } else resultado = data.slug.startsWith('limpiar-metadatos') ? await (await import('./metadatos-pdf')).metadatosPdf(m, data, avance) : data.slug.startsWith('marca-de-tiempo') ? await (await import('./marca-tiempo')).fechaVisible(m, data, avance) : data.slug.startsWith('firmar-certificado/') ? await (await import('./apariencia-certificado')).aparienciaCertificado(m, data) : data.slug.startsWith('pdf-a-pdfa/') ? await (await import('./pdfa')).comprobarPdfa(m, data) : data.slug === 'ocr-pdf' ? await (await import('./ocr-pdf')).ocrPdf(m, data, avance) : data.slug === 'pdf-a-word' ? await (await import('./pdf-a-word')).pdfWord(m, data, avance) : data.slug.startsWith('pdf-a-epub') ? await (await import('./pdf-a-epub')).pdfEpub(m, data, avance) : data.slug.startsWith('extraer-tablas') ? await (await import('./extraer-tablas')).extraerTablas(m, data, avance) : data.slug === 'correo-a-pdf' ? await (await import('./correo')).correoPdf(m, data, avance) : ['comprimir-pdf', 'comprimir-pdf/minimo', 'comprimir-pdf/paso'].includes(data.slug) ? await (await import('./comprimir-pdf')).comprimirPdf(m, data, avance) : data.slug === 'comparar-pdf' ? await (await import('./comparar-pdf')).compararPdf(m, data, avance) : ['markdown-a-pdf', 'html-a-pdf'].includes(data.slug) ? await (await import('./documentos-texto')).convertirTexto(m, data, avance, { rasterizar: solicitarSvg, vectorizar: solicitarSvgVectorial, estilos: solicitarEstilos }) : ['firmar', 'firmar/preparar', 'firmar/previsualizar'].includes(data.slug) ? await firmarLocal(m, data, avance, solicitarHeic) : data.slug === 'leer-codigo/inspeccionar' ? await leerCodigos(m, data, avance, solicitarHeic) : data.slug === 'epub-a-pdf' ? await convertirEpub(m, data, avance) : OPERACIONES_DE_IMAGEN.has(data.slug)
+      } else resultado = data.slug.startsWith('limpiar-metadatos') ? await (await import('./metadatos-pdf')).metadatosPdf(m, data, avance) : data.slug.startsWith('marca-de-tiempo') ? await (await import('./marca-tiempo')).fechaVisible(m, data, avance) : data.slug.startsWith('firmar-certificado/') ? await (await import('./apariencia-certificado')).aparienciaCertificado(m, data) : data.slug.startsWith('pdf-a-pdfa/') ? await (await import('./pdfa')).comprobarPdfa(m, data) : data.slug === 'ocr-pdf' ? await (await import('./ocr-pdf')).ocrPdf(m, data, avance) : data.slug === 'pdf-a-word' ? await (await import('./pdf-a-word')).pdfWord(m, data, avance) : data.slug.startsWith('pdf-a-epub') ? await (await import('./pdf-a-epub')).pdfEpub(m, data, avance) : data.slug.startsWith('extraer-tablas') ? await (await import('./extraer-tablas')).extraerTablas(m, data, avance) : data.slug === 'correo-a-pdf' ? await (await import('./correo')).correoPdf(m, data, avance) : ['comprimir-pdf', 'comprimir-pdf/minimo', 'comprimir-pdf/paso'].includes(data.slug) ? await (await import('./comprimir-pdf')).comprimirPdf(m, data, avance) : data.slug === 'comparar-pdf' ? await (await import('./comparar-pdf')).compararPdf(m, data, avance) : ['markdown-a-pdf', 'html-a-pdf'].includes(data.slug) ? await (await import('./documentos-texto')).convertirTexto(m, data, avance, { rasterizar: solicitarSvg, vectorizar: solicitarSvgVectorial, estilos: solicitarEstilos, imprimir: solicitarImpresion }) : ['firmar', 'firmar/preparar', 'firmar/previsualizar'].includes(data.slug) ? await firmarLocal(m, data, avance, solicitarHeic) : data.slug === 'leer-codigo/inspeccionar' ? await leerCodigos(m, data, avance, solicitarHeic) : data.slug === 'epub-a-pdf' ? await convertirEpub(m, data, avance) : OPERACIONES_DE_IMAGEN.has(data.slug)
         ? await ejecutarImagen(m, data, avance, solicitarHeic) : await ejecutarPdf(m, data, avance);
     }
     postMessage({ tipo: 'resultado', resultado });

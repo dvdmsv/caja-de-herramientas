@@ -278,6 +278,12 @@ export interface EstilosHtmlConsultados {
   tipo: 'estilos-html-consultados';
   estilos: EstilosHtml | null;
 }
+/** Maqueta el documento con el WebView. Las medidas son del papel, en milímetros. */
+export type ImprimirHtml = (html: string, ancho: number, alto: number) => Promise<ArrayBuffer | null>;
+export interface HtmlImpreso {
+  tipo: 'html-impreso';
+  pdf: ArrayBuffer | null;
+}
 export interface ResultadoMotor {
   datos?: Record<string, unknown>;
   archivos: EntradaMotor[];

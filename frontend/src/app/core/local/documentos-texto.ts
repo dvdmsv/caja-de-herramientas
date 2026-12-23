@@ -6,7 +6,7 @@ import { estilosImpresion } from './markdown-impresion';
 import { guardarPdf, corregirUnicode, escribirIndice, base } from './pdf';
 import { CUOTA_LOCAL } from './catalogo';
 import { decodificarHtml } from './codificacion-html';
-import { ErrorMotor, type ConsultarEstilosHtml, type PeticionMotor, type RasterizarSvg, type ResultadoMotor, type VectorizarSvg } from './tipos';
+import { ErrorMotor, type ConsultarEstilosHtml, type ImprimirHtml, type PeticionMotor, type RasterizarSvg, type ResultadoMotor, type VectorizarSvg } from './tipos';
 import { base64 } from './transferencia-nativa';
 import { cssParaImpresion, estiloParaImpresion, fondosParaMuPdf, leerCssDatos, medioDeImpresion } from './html-impresion';
 import { adaptarSvgHtml } from './html-svg';
@@ -24,6 +24,7 @@ import { prepararCadenasDeTablas } from './html-cadenas-tabla';
 import { prepararPaginacionDeFlotantes } from './html-flotantes';
 import { extraerElementosMargen, prepararElementosMargen } from './html-elementos-margen';
 import { paginasNombradasHtml } from './html-paginas';
+import { PROHIBIDAS_AL_IMPRIMIR, prepararImpresion, rematarImpreso } from './html-impreso';
 
 type Nodo = DefaultTreeAdapterMap['node'];
 type Elemento = DefaultTreeAdapterMap['element'];
@@ -43,21 +44,24 @@ function hojaIncrustada(nodo: DefaultTreeAdapterMap['element']): DefaultTreeAdap
   return hoja;
 }
 
-function arbolSaneado(html: string, titulos?: Set<string>, imprimir = false) {
-  const tree=parse(html);
+function arbolSaneado(html: string, titulos?: Set<string>, imprimir = false, quitar = prohibidas) {
+  const paraWebView = quitar !== prohibidas;
+  // Sin JavaScript, el contenido de <noscript> se ve: tiene que sanearse como lo demás.
+  const tree = parse(html, { scriptingEnabled: !paraWebView });
   const prefijo = titulos ? `titulo-${crypto.randomUUID()}-` : '';
   const visitar=(n:Nodo):void=>{
     if('childNodes' in n) {
       n.childNodes = n.childNodes.flatMap<DefaultTreeAdapterMap['childNode']>(hijo => {
         if (!('tagName' in hijo)) return [hijo];
         const elemento = hijo.tagName === 'link' ? hojaIncrustada(hijo) : hijo;
-        if (!elemento || prohibidas.has(elemento.tagName)) return [];
+        if (!elemento || quitar.has(elemento.tagName)) return [];
         if (imprimir && elemento.tagName === 'img' && !elemento.attrs.some(a => a.name === 'src' && /^\s*data:image\//i.test(a.value))) {
           // Una imagen que no está dentro del documento no se pide: queda su texto alternativo.
           const alternativo = elemento.attrs.find(a => a.name === 'alt')?.value;
           return alternativo ? [{ nodeName: '#text', value: alternativo, parentNode: hijo.parentNode }] : [];
         }
-        if (imprimir && elemento.tagName === 'style') {
+        // El WebView resuelve él mismo `@media`, y con el CSS tal y como venía.
+        if (imprimir && !paraWebView && elemento.tagName === 'style') {
           const media = elemento.attrs.find(a => a.name === 'media')?.value ?? '';
           const tipo = elemento.attrs.find(a => a.name === 'type')?.value ?? 'text/css';
           if (!medioDeImpresion(media) || tipo.split(';')[0].trim() !== 'text/css') return [];
@@ -73,7 +77,7 @@ function arbolSaneado(html: string, titulos?: Set<string>, imprimir = false) {
       for(const child of n.childNodes)visitar(child);
     }
     if('tagName' in n) {
-      if (imprimir) {
+      if (imprimir && !paraWebView) {
         const estilo = n.attrs.find(a => a.name === 'style');
         if (estilo) estilo.value = estiloParaImpresion(estilo.value);
       }
@@ -199,7 +203,7 @@ function dibujarPie(m: typeof MuPDF, dispositivo: MuPDF.Device, caja: MuPDF.Rect
 
 export async function convertirTexto(m: typeof MuPDF, p: PeticionMotor, avance: (hechos: number, total: number) => void,
                                     puentes: { rasterizar?: RasterizarSvg; vectorizar?: VectorizarSvg;
-                                      estilos?: ConsultarEstilosHtml } = {}): Promise<ResultadoMotor> {
+                                      estilos?: ConsultarEstilosHtml; imprimir?: ImprimirHtml } = {}): Promise<ResultadoMotor> {
   const markdown=p.slug==='markdown-a-pdf',o=p.opciones;
   const entero=(k:string,d:number,min:number,max:number)=>{
     const n=Number(o[k]??d);if(!Number.isInteger(n)||n<min||n>max)throw new Error(`El valor de ${k} no es válido.`);return n;
@@ -246,6 +250,23 @@ export async function convertirTexto(m: typeof MuPDF, p: PeticionMotor, avance: 
     }
     if (contenido.length > CUOTA_LOCAL) {
       throw new ErrorMotor(413, 'El documento maquetado supera el límite de almacenamiento.');
+    }
+    if (!markdown && puentes.imprimir) {
+      const preparado = prepararImpresion(arbolSaneado(contenido, undefined, true, PROHIBIDAS_AL_IMPRIMIR), ancho, alto, margen);
+      const pdf = preparado.mejorMuPdf ? null : await puentes.imprimir(preparado.html, ancho, alto);
+      if (pdf) {
+        const doc = new m.PDFDocument(pdf);
+        try {
+          if (doc.countPages() > 1000) throw new ErrorMotor(413, `"${entrada.name}" pasa de 1000 páginas convertido. Pártelo en varios archivos.`);
+          rematarImpreso(doc, preparado);
+          const blob = guardarPdf(doc);
+          bytes += blob.size;
+          if (bytes > CUOTA_LOCAL) throw new Error('Los resultados superan 250 MB.');
+          archivos.push({ name: base(entrada.name) + '.pdf', blob });
+        } finally { doc.destroy(); }
+        avance(i + 1, p.archivos.length);
+        continue;
+      }
     }
     const arbol = arbolSaneado(contenido, markdown ? marcas : undefined, true);
     if (markdown) partirPalabrasLargas(arbol);
