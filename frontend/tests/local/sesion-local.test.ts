@@ -262,6 +262,37 @@ it('Firma manuscrita solicita por separado el trazo y el fondo HEIC a tamaño co
   await trabajo;
 });
 
+it('firma dos veces y decodifica también el HEIC de la segunda', async () => {
+  const [fondo, trazo, otra] = await Promise.all(['fondo', 'trazo', 'otra'].map(async nombre => {
+    const { files: [archivo] } = await cargar(new File([nombre], nombre + '.heic', { type: 'image/heic' }));
+    return archivo;
+  }));
+  puente.heicAPng.mockClear().mockImplementation(async (archivo: File) =>
+    new File(['píxeles'], archivo.name.replace('.heic', '.png'), { type: 'image/png' }));
+  const mensajes: (PeticionMotor | HeicDecodificado)[] = [];
+  let worker: Worker;
+  vi.stubGlobal('Worker', class {
+    constructor() { worker = this as unknown as Worker; }
+    postMessage(mensaje: PeticionMotor | HeicDecodificado) { mensajes.push(mensaje); }
+    terminate() {}
+  });
+  const trabajo = peticion('/api/tools/firmar', { file_ids: [fondo.id], firmas: [{ firma_id: trazo.id }, { firma_id: otra.id, pagina: 2 }] });
+  await vi.waitFor(() => expect(mensajes).toHaveLength(1));
+  expect(mensajes[0]).toMatchObject({ slug: 'firmar', indicesHeic: [0, 'firma_id', 'firma_id_2'],
+    archivos: [{ name: 'fondo.heic' }], recursos: { firma_id: { name: 'trazo.heic' }, firma_id_2: { name: 'otra.heic' } } });
+  expect(puente.heicAPng).not.toHaveBeenCalled();
+  for (const [orden, [indice, nombre]] of ([['firma_id', 'trazo'], [0, 'fondo'], ['firma_id_2', 'otra']] as const).entries()) {
+    worker!.onmessage!(new MessageEvent('message', { data: { tipo: 'solicitar-heic', indice } }));
+    await vi.waitFor(() => expect(mensajes).toHaveLength(orden + 2));
+    expect(puente.heicAPng).toHaveBeenLastCalledWith(expect.objectContaining({ name: nombre + '.heic' }),
+      expect.any(AbortSignal), true);
+    expect(mensajes.at(-1)).toMatchObject({ tipo: 'heic-decodificado', indice,
+      entrada: { name: nombre + '.png', origen: { name: nombre + '.heic' } } });
+  }
+  worker!.onmessage!(new MessageEvent('message', { data: { tipo: 'resultado', resultado: { archivos: [] } } }));
+  await trabajo;
+});
+
 it('Imagen a PDF rechaza 201 entradas antes de abrirlas o decodificarlas', async () => {
   const leer = vi.spyOn(AlmacenLocal.prototype, 'leer');
   await expect(peticion('/api/tools/imagen-a-pdf', { file_ids: Array(201).fill('a'.repeat(32)) }))

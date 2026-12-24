@@ -3471,6 +3471,54 @@ test('coloca una firma TIFF con el recorte vigente y guarda el fondo transparent
   expect(peticiones).toEqual([]);
 });
 
+test('pone dos firmas, cada una en su página', async ({ page }) => {
+  await page.goto('/herramientas/firmar');
+  const doc = new m.PDFDocument();
+  for (let n = 0; n < 2; n++) doc.insertPage(-1, doc.addPage([0, 0, 300, 200], n * 90, doc.addObject({}), ''));
+  const selectores = page.locator('app-file-queue input[type=file]');
+  await selectores.nth(0).setInputFiles({ name: 'contrato.pdf', mimeType: 'application/pdf',
+    buffer: Buffer.from(doc.saveToBuffer().asUint8Array()) });
+  doc.destroy();
+  const color = async (nombre: string, rgb: [number, number, number]) => {
+    const pix = new m.Pixmap(m.ColorSpace.DeviceRGB, [0, 0, 40, 20], false);
+    const datos = pix.getPixels();
+    for (let i = 0; i < datos.length; i++) datos[i] = rgb[i % 3];
+    const buffer = Buffer.from(pix.asPNG());
+    pix.destroy();
+    await selectores.nth(1).setInputFiles({ name: nombre, mimeType: 'image/png', buffer });
+  };
+  const boton = (name: string) => page.getByRole('button', { name, exact: true });
+  await color('ana.png', [255, 0, 0]);
+  await expect(page.getByRole('img', { name: 'Firma', exact: true })).toBeVisible();
+  await page.locator('#pagina').selectOption({ index: 0 });
+  await boton('Añadir otra firma').click();
+  await expect(boton('Firmar el documento')).toBeDisabled();
+  await color('luis.png', [0, 0, 255]);
+  await expect(page.getByRole('img', { name: 'Firma 2', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Firma 1', exact: true })).toBeVisible();
+  await expect(boton('Añadir otra firma')).toHaveCount(0);
+  await page.locator('#pagina').selectOption({ index: 1 });
+  await expect(page.getByRole('img', { name: 'Firma 1', exact: true })).toHaveCount(0);
+  await boton('Firmar el documento').click();
+  const [descarga] = await Promise.all([page.waitForEvent('download'), boton('Descargar contrato-firmado.pdf').click()]);
+  const firmado = m.PDFDocument.openDocument(await readFile((await descarga.path())!), 'application/pdf');
+  try {
+    const vistos = [0, 1].map(n => {
+      const hoja = firmado.loadPage(n);
+      const pix = hoja.toPixmap(m.Matrix.identity, m.ColorSpace.DeviceRGB, false);
+      const punto = (x: number, y: number) => {
+        const inicio = pix.getStride() * Math.floor(pix.getHeight() * y) + Math.floor(pix.getWidth() * x) * 3;
+        return [...pix.getPixels().subarray(inicio, inicio + 3)];
+      };
+      const colores = [punto(.5, .8), punto(.8, .8)];
+      pix.destroy(); hoja.destroy();
+      return colores;
+    });
+    const blanco = [255, 255, 255];
+    expect(vistos).toEqual([[[255, 0, 0], blanco], [blanco, [0, 0, 255]]]);
+  } finally { firmado.destroy(); }
+});
+
 test('firma un HEIC de 27 MP con el tamaño original y una vista previa orientada sin API', async ({ page }) => {
   const peticiones: string[] = [];
   await page.route('**/api/**', route => { peticiones.push(route.request().url()); return route.abort(); });

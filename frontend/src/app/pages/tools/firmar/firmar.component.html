@@ -10,33 +10,51 @@
     (itemsChange)="alQuitarDocumento()">
   </app-file-queue>
 
-  <h2 class="h6 mb-2 mt-4">2. Tu firma</h2>
+  <h2 class="h6 mb-2 mt-4" id="tu-firma" tabindex="-1">{{ firmas.length > 1 ? '2. Las firmas' : '2. Tu firma' }}</h2>
+  @if (firmas.length > 1) {
+    <div class="cual mb-3" role="group" aria-label="Qué firma estás poniendo">
+      @for (una of firmas; track una; let indice = $index) {
+        <button type="button" class="btn btn-outline-primary" [class.active]="indice === activa"
+          [attr.aria-pressed]="indice === activa" [attr.id]="indice === activa ? 'firma-elegida' : null"
+          [disabled]="ocupado" (click)="elegir(indice)">Firma {{ indice + 1 }}</button>
+      }
+      <button type="button" class="btn btn-outline-secondary cual-quitar" [disabled]="ocupado"
+        (click)="quitarFirma()">
+        <i class="bi bi-trash me-1" aria-hidden="true"></i>Quitar esta firma
+      </button>
+    </div>
+    @if (!firma.cola.length && firmas[activa ? 0 : 1].cola[0]?.id) {
+      <button type="button" class="btn btn-outline-secondary mb-3" [disabled]="ocupado" (click)="usarLaMisma()">
+        <i class="bi bi-files me-1" aria-hidden="true"></i>Usar la misma firma
+      </button>
+    }
+  }
   <ul class="nav nav-pills gap-2 mb-3">
     <li class="nav-item">
-      <button type="button" class="nav-link" [class.active]="modoFirma === 'subir'"
-        (click)="modoFirma = 'subir'">
+      <button type="button" class="nav-link" [class.active]="firma.modo === 'subir'"
+        (click)="firma.modo = 'subir'">
         <i class="bi bi-upload me-1" aria-hidden="true"></i>Subir una imagen
       </button>
     </li>
     <li class="nav-item">
-      <button type="button" class="nav-link" [class.active]="modoFirma === 'dibujar'"
-        (click)="modoFirma = 'dibujar'">
+      <button type="button" class="nav-link" [class.active]="firma.modo === 'dibujar'"
+        (click)="firma.modo = 'dibujar'">
         <i class="bi bi-pencil me-1" aria-hidden="true"></i>Dibujarla
       </button>
     </li>
     @if (boveda.disponible) {
       <li class="nav-item">
-        <button type="button" class="nav-link" [class.active]="modoFirma === 'boveda'"
-          (click)="modoFirma = 'boveda'">
+        <button type="button" class="nav-link" [class.active]="firma.modo === 'boveda'"
+          (click)="firma.modo = 'boveda'">
           <i class="bi bi-safe2 me-1" aria-hidden="true"></i>De la bóveda
         </button>
       </li>
     }
   </ul>
 
-  @if (modoFirma === 'subir') {
+  @if (firma.modo === 'subir') {
     <app-file-queue
-      [items]="firmas"
+      [items]="firma.cola"
       [accept]="aceptaFirma"
       [multiple]="false"
       [deshabilitado]="ocupado"
@@ -46,43 +64,52 @@
     </app-file-queue>
   }
 
-  @if (modoFirma === 'dibujar') {
-    <app-pizarra [deshabilitado]="ocupado"
-      (firmada)="alDibujar($event)">
-    </app-pizarra>
+  @if (firma.modo === 'dibujar') {
+    <!-- Una pizarra por firma: con la misma, el trazo de una quedaría puesto para la otra. -->
+    @for (una of [firma]; track una) {
+      <app-pizarra [deshabilitado]="ocupado"
+        (firmada)="alDibujar($event)">
+      </app-pizarra>
+    }
   }
 
-  @if (modoFirma === 'boveda') {
+  @if (firma.modo === 'boveda') {
     <app-elegir-firma [deshabilitado]="ocupado" (elegida)="alElegirDeLaBoveda($event)"></app-elegir-firma>
   }
 
-  @if (firmas.length > 0 && !firmaDeLaBoveda) {
+  @if (firma.cola.length > 0 && !firma.deLaBoveda) {
     <div class="mt-2">
-      <app-guardar-firma [archivo]="firmas[0].file" [deshabilitado]="ocupado"></app-guardar-firma>
+      <app-guardar-firma [archivo]="firma.cola[0].file" [deshabilitado]="ocupado"></app-guardar-firma>
     </div>
   }
 
-  @if (firmas.length > 0) {
+  @if (firma.cola.length > 0) {
     <div class="row g-3 mt-1">
       <div class="col-12 col-md-auto">
         <div class="form-check mb-0">
           <input class="form-check-input" type="checkbox" id="quitar-fondo" [disabled]="ocupado"
-            [(ngModel)]="quitarFondo" (change)="alCambiarFondo()">
+            [(ngModel)]="firma.quitarFondo" (change)="alCambiarFondo()">
           <label class="form-check-label" for="quitar-fondo">Quitar el fondo blanco</label>
         </div>
         <p class="form-text mt-0">Para fotos de una firma sobre papel.</p>
       </div>
-      @if (quitarFondo) {
+      @if (firma.quitarFondo) {
         <div class="col-12 col-md">
           <label for="umbral" class="form-label mb-1">
-            Cuánto se quita: <span class="text-body-secondary">{{ umbral }}</span>
+            Cuánto se quita: <span class="text-body-secondary">{{ firma.umbral }}</span>
           </label>
           <input type="range" class="form-range" id="umbral" min="200" max="255" step="5"
-            [disabled]="ocupado" [(ngModel)]="umbral" (change)="alCambiarFondo()">
+            [disabled]="ocupado" [(ngModel)]="firma.umbral" (change)="alCambiarFondo()">
           <p class="form-text mt-0">Bájalo si desaparece parte del trazo; súbelo si queda papel.</p>
         </div>
       }
     </div>
+  }
+
+  @if (firmas.length < maximoFirmas && firma.imagen) {
+    <button type="button" class="btn btn-outline-primary mt-2" [disabled]="ocupado" (click)="anadirFirma()">
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Añadir otra firma
+    </button>
   }
 
   @if (preparandoFondo && !fondo) {
@@ -90,29 +117,32 @@
   }
   @if (fondo) {
     <h2 class="h6 mb-2 mt-4">3. Dónde va</h2>
-    @if (firmaPreparada) {
+    @if (firma.imagen) {
       <p class="text-body-secondary small">
         <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
         Arrastra la firma para moverla, las esquinas para cambiar el tamaño y el tirador de arriba
         para girarla.
+        @if (firmas.length > 1) {
+          Toca la otra para cambiar de firma.
+        }
       </p>
     }
-    @if (!firmaPreparada) {
+    @if (!firma.imagen) {
       <p class="text-body-secondary small">
-        @if (preparando) {
+        @if (firma.preparando) {
           <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
         }
-        {{ preparando ? 'Preparando la firma…' : 'Sube o dibuja tu firma para colocarla.' }}
+        {{ firma.preparando ? 'Preparando la firma…' : 'Sube o dibuja tu firma para colocarla.' }}
       </p>
     }
-    <app-lienzo-firma [fondo]="fondo" [firma]="firmaPreparada" [colocacion]="colocacion"
-      [deshabilitado]="ocupado || preparandoFondo" (colocada)="alCambiarLista()">
+    <app-lienzo-firma [fondo]="fondo" [estampas]="firmas" [activa]="activa" [pagina]="paginaActual"
+      [deshabilitado]="ocupado || preparandoFondo" (elegida)="elegir($event)" (colocada)="alCambiarLista()">
     </app-lienzo-firma>
     <div class="row g-3 align-items-end mt-1">
       @if (paginas > 1) {
         <div class="col-6 col-md-3">
           <label for="pagina" class="form-label mb-1">Página</label>
-          <select class="form-select" id="pagina" [disabled]="ocupado || todas" [ngModel]="paginaActual"
+          <select class="form-select" id="pagina" [disabled]="ocupado || firma.todas" [ngModel]="paginaActual"
             (ngModelChange)="cambiarPagina($event)">
             @for (numero of numerosDePagina; track numero) {
               <option [ngValue]="numero">
@@ -126,18 +156,18 @@
         <div class="col-6 col-md-3">
           <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" id="todas" [disabled]="ocupado"
-              [(ngModel)]="todas" (change)="alCambiarLista()">
+              [(ngModel)]="firma.todas" (change)="alCambiarTodas()">
             <label class="form-check-label" for="todas">En todas las páginas</label>
           </div>
         </div>
       }
       <div class="col-12 col-md">
         <label for="tamano" class="form-label mb-1">
-          Tamaño: <span class="text-body-secondary">{{ (colocacion.ancho * 100).toFixed(0) }} %</span>
+          Tamaño: <span class="text-body-secondary">{{ (firma.colocacion.ancho * 100).toFixed(0) }} %</span>
         </label>
         <input type="range" class="form-range" id="tamano" min="5" max="100" step="1"
-          [disabled]="ocupado" [ngModel]="colocacion.ancho * 100"
-          (ngModelChange)="colocacion.ancho = $event / 100" (change)="alCambiarLista()">
+          [disabled]="ocupado" [ngModel]="firma.colocacion.ancho * 100"
+          (ngModelChange)="firma.colocacion.ancho = $event / 100" (change)="alCambiarLista()">
         </div>
         <div class="col-12 col-md-auto">
           <button type="button" class="btn btn-outline-secondary" [disabled]="ocupado"

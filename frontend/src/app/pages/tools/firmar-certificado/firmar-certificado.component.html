@@ -268,7 +268,7 @@
         {{ dibujandoSello ? 'Dibujando el sello…' : 'Elige tu certificado para ver cómo va a quedar.' }}
       </p>
     }
-    <app-lienzo-firma [fondo]="fondo" [firma]="apariencia" [colocacion]="colocacion"
+    <app-lienzo-firma [fondo]="fondo" [estampas]="[{ imagen: apariencia, colocacion: colocacion }]"
       [giratorio]="false" [deshabilitado]="ocupado"
       (colocada)="alCambiarLista()">
     </app-lienzo-firma>

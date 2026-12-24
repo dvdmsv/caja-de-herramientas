@@ -4,6 +4,7 @@ import { AlmacenLocal, metadatos } from './almacen';
 import { HERRAMIENTAS_LOCALES, MAXIMO_PIXELES_IMAGEN, OPERACIONES_DE_IMAGEN, PASOS_COMPRESION_PDF } from './catalogo';
 import type { EstadoTrabajo } from '../../shared/progreso';
 import type { OperacionPdfNativa } from './ghostscript';
+import { CLAVES_FIRMA, firmasDe } from './firmas';
 import { DecodificacionHeicNoDisponible, ErrorMotor, type EntradaMotor, type HeicDecodificado, type IndiceHeic,
   type EstilosHtmlConsultados, type HtmlImpreso, type OpcionesMotor, type PeticionMotor, type ResultadoMotor, type SvgRasterizado,
   type SvgVectorizado } from './tipos';
@@ -577,11 +578,14 @@ export class LocalService {
 
   private async recursos(o: OpcionesMotor, signal?: AbortSignal, conservarFirma = false): Promise<Record<string, EntradaMotor>> {
     const recursos: Record<string, EntradaMotor> = {};
-    for (const clave of ['imagen_id', 'firma_id', 'trazo_id']) {
-      const id = o[clave];
+    const ids: [string, unknown][] = ['imagen_id', 'trazo_id'].map(clave => [clave, o[clave]]);
+    // Sólo «Firmar documento» puede llevar varias.
+    const firmas = conservarFirma ? firmasDe(o) : [o];
+    firmas.forEach((firma, n) => ids.push([CLAVES_FIRMA[n], firma['firma_id']]));
+    for (const [clave, id] of ids) {
       if (typeof id === 'string' && id) {
         const entrada = await this.almacen.leer(id);
-        recursos[clave] = esHeic(entrada) && !(conservarFirma && clave === 'firma_id')
+        recursos[clave] = esHeic(entrada) && !(conservarFirma && CLAVES_FIRMA.some(firma => firma === clave))
           ? await decodificarHeic(entrada, true, signal) : entrada;
       }
     }
@@ -618,8 +622,12 @@ export class LocalService {
     if (OPERACIONES_DE_IMAGEN.has(peticion.slug) || peticion.slug === 'leer-codigo/inspeccionar'
         || OPERACIONES_DE_FIRMA_MANUSCRITA.has(peticion.slug)) {
       const indicesHeic: IndiceHeic[] = peticion.archivos.flatMap((entrada, indice) => esHeic(entrada) ? [indice] : []);
-      const firma = peticion.recursos?.['firma_id'];
-      if (OPERACIONES_DE_FIRMA_MANUSCRITA.has(peticion.slug) && firma && esHeic(firma)) indicesHeic.push('firma_id');
+      if (OPERACIONES_DE_FIRMA_MANUSCRITA.has(peticion.slug)) {
+        indicesHeic.push(...CLAVES_FIRMA.filter(clave => {
+          const firma = peticion.recursos?.[clave];
+          return !!firma && esHeic(firma);
+        }));
+      }
       if (indicesHeic.length) peticion = { ...peticion, indicesHeic };
     }
     signal.throwIfAborted();
@@ -730,9 +738,9 @@ export class LocalService {
         }
         if (data.tipo === 'solicitar-heic' && peticion.indicesHeic?.includes(data.indice)) {
           const indice: IndiceHeic = data.indice;
-          const original = indice === 'firma_id' ? peticion.recursos?.[indice] : peticion.archivos[indice];
+          const original = typeof indice === 'string' ? peticion.recursos?.[indice] : peticion.archivos[indice];
           if (!original) { limpiar(); reject(new ErrorMotor(422, 'Falta la imagen HEIC.')); return; }
-          informar(indice === 'firma_id' ? 'Decodificando trazo HEIC'
+          informar(typeof indice === 'string' ? 'Decodificando trazo HEIC'
             : 'Decodificando imagen HEIC' + posicion(indice + 1, peticion.archivos.length));
           const mensaje: HeicDecodificado = { tipo: 'heic-decodificado', indice, entrada: null };
           try {

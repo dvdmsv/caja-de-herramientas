@@ -11,12 +11,14 @@ import { ResultListComponent } from '../../../shared/result-list/result-list.com
 import { ToolControlsComponent } from '../../../shared/tool-controls/tool-controls.component';
 import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component';
 import { avisoError, mensajeDeError } from '../../../shared/notify';
-import { COLOCACION_INICIAL, Colocacion } from '../../../shared/firma/colocacion';
 import { LienzoFirmaComponent } from '../../../shared/firma/lienzo-firma.component';
 import { PizarraComponent } from '../../../shared/firma/pizarra.component';
 import { BovedaService } from '../../../core/boveda.service';
 import { ElegirFirmaComponent } from '../../../shared/boveda/elegir-firma.component';
 import { GuardarFirmaComponent } from '../../../shared/boveda/guardar-firma.component';
+import {
+  FirmaColocada, MAXIMO_FIRMAS, copiarImagen, dondeNace, nuevaFirma, paraEnviar, queFalta,
+} from './firma-colocada';
 
 /** Espera antes de repreparar la firma mientras se mueve el umbral. */
 const ESPERA_UMBRAL = 350;
@@ -45,43 +47,39 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
     return 'Documento firmado';
   }
 
-  /** Cola propia: la heredada `archivos` lleva el documento. */
-  firmas: ArchivoEnCola[] = [];
-  modoFirma: 'subir' | 'dibujar' | 'boveda' = 'subir';
-  /** La firma de la cola salió de la bóveda: no se ofrece volver a guardarla. */
-  firmaDeLaBoveda = false;
+  /** Una o dos, cada una con su cola: la heredada `archivos` lleva el documento. */
+  firmas: FirmaColocada[] = [nuevaFirma(1)];
+  /** Cuál se está editando: a ella van la imagen, la página y el tamaño. */
+  activa = 0;
+  protected readonly maximoFirmas = MAXIMO_FIRMAS;
   protected readonly boveda = inject(BovedaService);
 
-  colocacion: Colocacion = { ...COLOCACION_INICIAL };
   paginas = 0;
+  /** La página que se ve, que es la de la firma elegida salvo que vaya en todas. */
   paginaActual = 1;
   /** Se calcula al abrir el documento: un getter daría un array nuevo cada vez. */
   numerosDePagina: number[] = [];
-  todas = false;
-  quitarFondo = true;
-  umbral = 240;
 
-  /** Página del documento y firma ya procesada, como URL para los `<img>`. */
+  /** Página del documento, como URL para el `<img>`. */
   fondo = '';
-  firmaPreparada = '';
-  preparando = false;
   preparandoFondo = false;
 
   private documento: DocumentoPdf | null = null;
   private generacionFondo = 0;
   private idImagen?: string;
   private solicitudFondo?: Subscription;
-  private solicitudFirma?: Subscription;
-  private temporizador?: ReturnType<typeof setTimeout>;
   private falloFondo = false;
-  private falloFirma = false;
   private destruido = false;
   private readonly pdf = inject(PdfService);
 
   ngOnDestroy(): void {
     this.destruido = true;
     this.cancelarDocumento();
-    this.cancelarFirma();
+    this.firmas.forEach(firma => this.cancelarFirma(firma));
+  }
+
+  get firma(): FirmaColocada {
+    return this.firmas[this.activa];
   }
 
   // --- documento --------------------------------------------------------
@@ -90,8 +88,10 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
     const archivo = nuevos[0]?.file;
     if (archivo) {
       this.cancelarDocumento();
-      this.colocacion = { ...COLOCACION_INICIAL };
-      this.todas = false;
+      this.firmas.forEach((firma, indice) => {
+        firma.colocacion = dondeNace(indice ? this.firmas[0].colocacion : undefined);
+        firma.todas = false;
+      });
       this.contarPaginas(0);
       if (archivo.name.toLowerCase().endsWith('.pdf')) void this.abrirDocumento(archivo);
     }
@@ -144,6 +144,7 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
   private contarPaginas(total: number): void {
     this.paginas = total;
     this.paginaActual = Math.max(1, total);
+    this.firmas.forEach(firma => (firma.pagina = this.paginaActual));
     this.numerosDePagina = Array.from({ length: total }, (_, i) => i + 1);
   }
 
@@ -161,8 +162,15 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
 
   async cambiarPagina(numero: number): Promise<void> {
     this.paginaActual = Number(numero);
+    this.firma.pagina = this.paginaActual;
     this.alCambiarLista();
     await this.renderizar();
+  }
+
+  /** Al dejar de ir en todas se queda en la página que se está viendo. */
+  alCambiarTodas(): void {
+    this.firma.pagina = this.paginaActual;
+    this.alCambiarLista();
   }
 
   private async renderizar(): Promise<void> {
@@ -188,32 +196,67 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
     avisoError(mensaje);
   }
 
-  // --- firma ------------------------------------------------------------
+  // --- las firmas -------------------------------------------------------
+
+  /** Pasa a editar otra firma y enseña su página. */
+  elegir(indice: number): void {
+    this.activa = indice;
+    if (!this.firma.todas && this.firma.pagina !== this.paginaActual) {
+      this.paginaActual = this.firma.pagina;
+      void this.renderizar();
+    }
+  }
+
+  anadirFirma(): void {
+    if (this.firmas.length >= MAXIMO_FIRMAS) return;
+    this.firmas.push(nuevaFirma(this.paginaActual, this.firmas[0].colocacion));
+    this.elegir(this.firmas.length - 1);
+    this.alCambiarLista();
+    this.enfocar('firma-elegida');
+  }
+
+  quitarFirma(): void {
+    if (this.firmas.length < 2) return;
+    this.cancelarFirma(this.firma);
+    this.firmas.splice(this.activa, 1);
+    this.elegir(0);
+    this.alCambiarLista();
+    this.enfocar('tu-firma');
+  }
+
+  /** El botón pulsado desaparece: sin esto, el foco del teclado volvería al principio de la página. */
+  private enfocar(id: string): void {
+    setTimeout(() => document.getElementById(id)?.focus());
+  }
+
+  usarLaMisma(): void {
+    copiarImagen(this.firmas[this.activa ? 0 : 1], this.firma);
+    this.alCambiarLista();
+    this.prepararFirma(this.firma);
+  }
 
   alAgregarFirma(nuevos: ArchivoEnCola[], deLaBoveda = false): void {
-    this.firmaDeLaBoveda = deLaBoveda;
-    this.cancelarFirma();
-    this.olvidarResultadoDeFirma();
+    const firma = this.firma;
+    firma.deLaBoveda = deLaBoveda;
+    this.cancelarFirma(firma);
+    this.alCambiarLista();
     this.subir(nuevos, () => {
-      if (nuevos.includes(this.firmas[0])) this.prepararFirma();
+      if (nuevos.includes(firma.cola[0])) this.prepararFirma(firma);
     });
   }
 
   alQuitarFirma(): void {
-    this.olvidarResultadoDeFirma();
-    if (this.firmas.length === 0) {
-      this.cancelarFirma();
+    this.alCambiarLista();
+    if (this.firma.cola.length === 0) {
+      this.cancelarFirma(this.firma);
     }
   }
 
   /** La firma dibujada entra por el mismo camino que una subida. */
   alDibujar(archivo: File): void {
-    this.firmas.length = 0;
-    const nuevos = aCola([archivo]);
-    this.firmas.push(...nuevos);
     // Un trazo dibujado ya es transparente: no hay fondo que recortar.
-    this.quitarFondo = false;
-    this.alAgregarFirma(nuevos);
+    this.firma.quitarFondo = false;
+    this.alAgregarFirma(this.ponerEnCola(archivo));
   }
 
   /**
@@ -222,36 +265,41 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
    * PNG dibujado ya es transparente.
    */
   alElegirDeLaBoveda(archivo: File): void {
-    this.firmas.length = 0;
+    this.firma.quitarFondo = archivo.type !== 'image/png';
+    this.alAgregarFirma(this.ponerEnCola(archivo), true);
+  }
+
+  private ponerEnCola(archivo: File): ArchivoEnCola[] {
     const nuevos = aCola([archivo]);
-    this.firmas.push(...nuevos);
-    this.quitarFondo = archivo.type !== 'image/png';
-    this.alAgregarFirma(nuevos, true);
+    this.firma.cola.splice(0, this.firma.cola.length, ...nuevos);
+    return nuevos;
   }
 
   alCambiarFondo(): void {
+    const firma = this.firma;
     this.alCambiarLista();
-    this.cancelarFirma();
-    if (!this.firmas[0]?.id) return;
-    this.preparando = true;
-    this.temporizador = setTimeout(() => this.prepararFirma(), ESPERA_UMBRAL);
+    this.cancelarFirma(firma);
+    if (!firma.cola[0]?.id) return;
+    firma.preparando = true;
+    firma.temporizador = setTimeout(() => this.prepararFirma(firma), ESPERA_UMBRAL);
   }
 
-  private prepararFirma(): void {
-    const id = this.firmas[0]?.id;
-    if (this.destruido || !id) {
+  private prepararFirma(firma: FirmaColocada): void {
+    const id = firma.cola[0]?.id;
+    // Se ha podido quitar mientras se subía.
+    if (this.destruido || !id || !this.firmas.includes(firma)) {
       return;
     }
-    this.preparando = true;
-    this.solicitudFirma = this.api.prepararFirma(id, this.quitarFondo, this.umbral).subscribe({
+    firma.preparando = true;
+    firma.solicitud = this.api.prepararFirma(id, firma.quitarFondo, firma.umbral).subscribe({
       next: url => {
-        this.preparando = false;
-        this.olvidarFirma();
-        this.firmaPreparada = url;
+        firma.preparando = false;
+        this.olvidarFirma(firma);
+        firma.imagen = url;
       },
       error: err => {
-        this.preparando = false;
-        this.falloFirma = true;
+        firma.preparando = false;
+        firma.fallo = true;
         avisoError(mensajeDeError(err, 'No se ha podido preparar la firma.'));
       },
     });
@@ -260,7 +308,7 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
   // --- ejecución --------------------------------------------------------
 
   override get listo(): boolean {
-    return super.listo && !this.preparandoFondo && !!this.fondo && !!this.firmas[0]?.id && !!this.firmaPreparada;
+    return super.listo && !this.preparandoFondo && !!this.fondo && !queFalta(this.firmas);
   }
 
   override get motivoBloqueo(): string | null {
@@ -270,41 +318,24 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
     if (this.preparandoFondo || !this.fondo) {
       return this.falloFondo ? 'Elige un documento que pueda previsualizarse.' : 'Preparando la vista del documento…';
     }
-    if (!this.firmas[0]?.id) {
-      return 'Añade tu firma: dibújala o sube una foto de ella.';
-    }
-    return this.firmaPreparada ? null : this.falloFirma
-      ? 'Ajusta el recorte del fondo o elige otra firma.' : 'Preparando la firma…';
+    return queFalta(this.firmas);
   }
 
   protected override opciones(): Record<string, unknown> {
-    return {
-      firma_id: this.firmas[0]?.id,
-      x: this.colocacion.x,
-      y: this.colocacion.y,
-      ancho: this.colocacion.ancho,
-      rotacion: this.colocacion.rotacion,
-      pagina: this.paginaActual,
-      todas: this.todas,
-      quitar_fondo: this.quitarFondo,
-      umbral: this.umbral,
-    };
+    return { firmas: this.firmas.map(paraEnviar) };
   }
 
   protected override alReiniciar(): void {
     super.alReiniciar();
-    this.firmas = [];
+    this.firmas.forEach(firma => this.cancelarFirma(firma));
+    this.firmas = [nuevaFirma(1)];
+    this.activa = 0;
     this.contarPaginas(0);
     this.cancelarDocumento();
-    this.cancelarFirma();
   }
 
   centrar(): void {
-    this.colocacion = { ...COLOCACION_INICIAL };
-    this.alCambiarLista();
-  }
-
-  private olvidarResultadoDeFirma(): void {
+    this.firma.colocacion = dondeNace(this.activa ? this.firmas[0].colocacion : undefined);
     this.alCambiarLista();
   }
 
@@ -320,13 +351,13 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
     this.olvidarFondo();
   }
 
-  private cancelarFirma(): void {
-    clearTimeout(this.temporizador);
-    this.solicitudFirma?.unsubscribe();
-    this.solicitudFirma = undefined;
-    this.preparando = false;
-    this.falloFirma = false;
-    this.olvidarFirma();
+  private cancelarFirma(firma: FirmaColocada): void {
+    clearTimeout(firma.temporizador);
+    firma.solicitud?.unsubscribe();
+    firma.solicitud = undefined;
+    firma.preparando = false;
+    firma.fallo = false;
+    this.olvidarFirma(firma);
   }
 
   private olvidarFondo(): void {
@@ -336,10 +367,10 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
     this.fondo = '';
   }
 
-  private olvidarFirma(): void {
-    if (this.firmaPreparada) {
-      URL.revokeObjectURL(this.firmaPreparada);
-      this.firmaPreparada = '';
+  private olvidarFirma(firma: FirmaColocada): void {
+    if (firma.imagen) {
+      URL.revokeObjectURL(firma.imagen);
+      firma.imagen = '';
     }
   }
 }
