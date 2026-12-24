@@ -1,3 +1,26 @@
 .nav-pills .nav-link {
   border: 1px solid var(--bs-border-color);
 }
+
+.cual {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.cual-quitar {
+  margin-inline-start: auto;
+}
+
+/* Móvil (`ESTRECHA`): las dos firmas se reparten una fila y quitar baja a la suya.
+   En una sola no caben a 320 px, y «Quitar» quedaba pegado a la que se elige. */
+@media (max-width: 575.98px) {
+  .cual .btn {
+    flex: 1 1 40%;
+  }
+
+  .cual-quitar {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+}

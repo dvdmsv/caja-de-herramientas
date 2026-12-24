@@ -554,6 +554,8 @@ def barrer(carpeta):
     prueba('efecto-escaner/prev a 40 MP', '/api/tools/efecto-escaner/previsualizar', foto_grande)
     prueba('firmar/prev a 40 MP', '/api/tools/firmar/previsualizar', foto_grande)
     prueba('firmar/preparar a 40 MP', '/api/tools/firmar/preparar', {'firma_id': foto_grande['file_ids'][0]})
+    prueba('firmar con dos firmas', '/api/tools/firmar', {'file_ids': [pdf], 'firmas': [
+        {'firma_id': codigo, 'x': .3}, {'firma_id': foto_grande['file_ids'][0], 'x': .7, 'todas': True}]})
     prueba('efecto-escaner', '/api/tools/efecto-escaner',
            {'file_ids': [foto], 'modo': 'blanco-y-negro', 'intensidad': 50})
     prueba('efecto-escaner/prev', '/api/tools/efecto-escaner/previsualizar',

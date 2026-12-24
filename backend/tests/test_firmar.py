@@ -122,3 +122,98 @@ def test_firma_respeta_la_posicion_visible_en_un_pdf_recortado(cliente, giro, un
             assert x1 - x0 == pytest.approx(imagen.width * .37, abs=2)
             assert imagen.getpixel(((3 * x0 + x1) // 4, int(centro_y))) == (255, 0, 0)
             assert imagen.getpixel(((x0 + 3 * x1) // 4, int(centro_y))) == (0, 0, 255)
+
+
+def _color(color, ancho=40, alto=20) -> str:
+    memoria = io.BytesIO()
+    Image.new('RGB', (ancho, alto), color).save(memoria, 'PNG')
+    return subir(memoria.getvalue(), f'{color}.png')
+
+
+def _pdf(paginas=3, giro=0) -> str:
+    with fitz.open() as documento:
+        for _ in range(paginas):
+            pagina = documento.new_page(width=280, height=180)
+            pagina.set_cropbox(fitz.Rect(20, 25, 250, 160))
+            pagina.set_rotation(giro)
+        return subir(documento.tobytes(), 'contrato.pdf')
+
+
+def _paginas(respuesta) -> list[Image.Image]:
+    from storage import storage
+    assert respuesta.status_code == 201, respuesta.get_json()
+    [archivo] = respuesta.get_json()['files']
+    with fitz.open(storage.path_of(SESION, archivo['id'])) as documento:
+        return [Image.frombytes('RGB', (p.width, p.height), p.samples) for p in (pagina.get_pixmap() for pagina in documento)]
+
+
+def _en(imagen, x, y):
+    return imagen.getpixel((int(imagen.width * x), int(imagen.height * y)))
+
+
+ROJO, AZUL, BLANCO = (255, 0, 0), (0, 0, 255), (255, 255, 255)
+
+
+@pytest.mark.parametrize('giro', [0, 90, 180, 270])
+def test_dos_firmas_cada_una_en_su_sitio(cliente, giro):
+    firmas = [{'firma_id': _color('red'), 'x': .25, 'y': .3, 'ancho': .2, 'pagina': 2, 'quitar_fondo': False},
+              {'firma_id': _color('blue'), 'x': .75, 'y': .7, 'ancho': .2, 'pagina': 2, 'quitar_fondo': False}]
+    primera, segunda, tercera = _paginas(peticion(cliente, '', file_ids=[_pdf(giro=giro)], firmas=firmas))
+    assert (_en(segunda, .25, .3), _en(segunda, .75, .7)) == (ROJO, AZUL)
+    for otra in (primera, tercera):
+        assert otra.getextrema() == ((255, 255),) * 3
+
+
+def test_una_firma_en_todas_las_paginas_y_otra_solo_en_la_ultima(cliente):
+    firmas = [{'firma_id': _color('red'), 'x': .25, 'y': .5, 'ancho': .2, 'todas': True, 'quitar_fondo': False},
+              {'firma_id': _color('blue'), 'x': .75, 'y': .5, 'ancho': .2, 'pagina': 3, 'quitar_fondo': False}]
+    paginas = _paginas(peticion(cliente, '', file_ids=[_pdf()], firmas=firmas))
+    assert [_en(pagina, .25, .5) for pagina in paginas] == [ROJO] * 3
+    assert [_en(pagina, .75, .5) for pagina in paginas] == [BLANCO, BLANCO, AZUL]
+
+
+def test_la_misma_imagen_dos_veces_con_su_propio_fondo(cliente):
+    """El amarillo claro es fondo para una y tinta para la otra."""
+    firma = _color('red')
+    clara = _color('#ffffe0')
+    una = _paginas(peticion(cliente, '', file_ids=[_pdf(1)], firmas=[
+        {'firma_id': firma, 'x': .25, 'y': .5, 'ancho': .2}, {'firma_id': firma, 'x': .75, 'y': .5, 'ancho': .2}]))[0]
+    assert (_en(una, .25, .5), _en(una, .75, .5)) == (ROJO, ROJO)
+
+    documento = _pdf(1)
+    clara_entera = {'firma_id': clara, 'x': .25, 'y': .5, 'ancho': .2, 'quitar_fondo': False}
+    una = _paginas(peticion(cliente, '', file_ids=[documento], firmas=[clara_entera]))[0]
+    assert _en(una, .25, .5) == (255, 255, 224)
+    respuesta = peticion(cliente, '', file_ids=[documento], firmas=[clara_entera, {**clara_entera, 'quitar_fondo': True}])
+    assert respuesta.status_code == 422
+
+
+def test_dos_firmas_sobre_una_imagen_la_segunda_encima(cliente):
+    from storage import storage
+    fondo = _color('white', 200, 100)
+    respuesta = peticion(cliente, '', file_ids=[fondo], firmas=[
+        {'firma_id': _color('red'), 'x': .3, 'y': .5, 'ancho': .4, 'quitar_fondo': False},
+        {'firma_id': _color('blue'), 'x': .5, 'y': .5, 'ancho': .2, 'quitar_fondo': False}])
+    [archivo] = respuesta.get_json()['files']
+    with Image.open(storage.path_of(SESION, archivo['id'])).convert('RGB') as imagen:
+        assert (_en(imagen, .2, .5), _en(imagen, .45, .5), _en(imagen, .8, .5)) == (ROJO, AZUL, BLANCO)
+
+
+def test_una_firma_en_la_lista_da_lo_mismo_que_suelta(cliente):
+    documento, opciones = _pdf(), dict(firma_id=_color('red'), x=.4, y=.6, ancho=.3, rotacion=30, pagina=2, quitar_fondo=False)
+    suelta = _paginas(peticion(cliente, '', file_ids=[documento], **opciones))
+    en_lista = _paginas(peticion(cliente, '', file_ids=[documento], firmas=[opciones]))
+    assert [p.tobytes() for p in suelta] == [p.tobytes() for p in en_lista]
+
+
+def test_lo_que_no_vale_se_rechaza_sin_dejar_archivos(cliente):
+    from storage import storage
+    documento, firma = _pdf(2), _color('red')
+    buena = {'firma_id': firma}
+    ocupado = storage.tamano_sesion(SESION)
+    for firmas in ([], [buena] * 3, 'a', None, {}, [buena, 'a'], [buena, {}], [buena, {'firma_id': 5}],
+                   [buena, {'firma_id': documento}], [buena, {'firma_id': firma, 'pagina': 3}],
+                   [buena, {'firma_id': firma, 'x': 'a'}], [buena, {'firma_id': firma, 'todas': 1}]):
+        respuesta = peticion(cliente, '', file_ids=[documento], firmas=firmas)
+        assert respuesta.status_code == 400, (firmas, respuesta.get_json())
+    assert storage.tamano_sesion(SESION) == ocupado

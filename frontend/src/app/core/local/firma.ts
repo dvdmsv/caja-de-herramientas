@@ -4,6 +4,7 @@ import { codificarImagen, formatoImagen } from './formatos-imagen';
 import { liberarLienzo, lienzoDeEntrada, lienzoImagenCompleta, miniatura, redondear, tipoOriginal } from './imagenes';
 import { abrirPdf, base, guardarPdf } from './pdf';
 import { estampar, numerosPdf } from './marca';
+import { CLAVES_FIRMA, firmasDe } from './firmas';
 import { ErrorMotor, type EntradaMotor, type IndiceHeic, type OpcionesMotor, type PeticionMotor, type ResultadoMotor } from './tipos';
 
 const PPP_FIRMA = 300;
@@ -11,7 +12,9 @@ const LADO_MAXIMO_ESTAMPA = 16_384;
 const RAMPA_FONDO = 30;
 const LADO_VISTA = 700;
 
-type Colocacion = { x: number; y: number; ancho: number; giro: number };
+type Colocacion = { x: number; y: number; ancho: number; giro: number; pagina: number; todas: boolean };
+/** Devuelve la firma de ese puesto. De una en una: una foto de 40 MP ocupa 160 MB. */
+type Preparar = (puesto: number) => Promise<OffscreenCanvas>;
 
 function cajaRotada(ancho: number, alto: number, giro: number): [number, number] {
   const normalizado = ((-giro % 360) + 360) % 360;
@@ -114,64 +117,80 @@ async function previsualizar(m: typeof MuPDF, entrada: EntradaMotor, preparada: 
   } finally { liberarLienzo(fondo); }
 }
 
-async function firmarPdf(m: typeof MuPDF, entrada: EntradaMotor, firma: OffscreenCanvas,
-                        colocacion: Colocacion, pagina: number, todas: boolean): Promise<EntradaMotor> {
+async function firmarPdf(m: typeof MuPDF, entrada: EntradaMotor, colocaciones: Colocacion[],
+                        preparar: Preparar): Promise<EntradaMotor> {
   const doc = await abrirPdf(m, entrada);
   try {
     const total = doc.countPages();
-    if (!todas && pagina > total) throw new ErrorMotor(400, `El PDF tiene ${total} páginas y has pedido la ${pagina}.`);
-    const indices = todas ? Array.from({ length: total }, (_, n) => n) : [pagina - 1];
-    const referencia = doc.loadPage(indices[0]);
-    const [izquierda, , derecha] = referencia.getBounds();
-    referencia.destroy();
-    const anchoIdeal = Math.max(1, redondear((derecha - izquierda) * colocacion.ancho * (PPP_FIRMA / 72)));
-    const altoIdeal = Math.max(1, redondear(anchoIdeal * (firma.height / firma.width)));
-    const { ancho, alto, anchoCaja, altoCaja } = dimensionesEstampa(anchoIdeal, altoIdeal, colocacion.giro);
-    const estampa = new OffscreenCanvas(anchoCaja, altoCaja);
-    let png: Blob;
-    try {
-      const ctx = estampa.getContext('2d')!;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.translate(anchoCaja / 2, altoCaja / 2);
-      ctx.rotate(colocacion.giro * Math.PI / 180);
-      ctx.drawImage(firma, -ancho / 2, -alto / 2, ancho, alto);
-      png = await estampa.convertToBlob({ type: 'image/png' });
-    } finally { liberarLienzo(estampa); }
-    const imagen = new m.Image(await png.arrayBuffer());
-    try {
-      const recurso = doc.addImage(imagen);
-      try {
-        for (const n of indices) {
-          const page = doc.loadPage(n);
-          const [x0, y0, x1, y1] = page.getBounds();
-          page.destroy();
-          const referencia = (x1 - x0) * colocacion.ancho;
-          const w = referencia * anchoCaja / ancho, h = referencia * altoCaja / ancho;
-          const cx = x0 + colocacion.x * (x1 - x0), cy = y0 + colocacion.y * (y1 - y0);
-          const caja = numerosPdf([w, 0, 0, -h, cx - w / 2, cy + h / 2]);
-          estampar(m, doc, n, `q ${caja} cm /Im Do Q`, { XObject: { Im: recurso } });
-        }
-      } finally { recurso.destroy(); }
-    } finally { imagen.destroy(); }
+    for (const { todas, pagina } of colocaciones) {
+      if (!todas && pagina > total) throw new ErrorMotor(400, `El PDF tiene ${total} páginas y has pedido la ${pagina}.`);
+    }
+    for (const [puesto, colocacion] of colocaciones.entries()) {
+      const firma = await preparar(puesto);
+      try { await estamparEnPdf(m, doc, firma, colocacion); }
+      finally { liberarLienzo(firma); }
+    }
     return { name: `${base(entrada.name)}-firmado.pdf`, blob: guardarPdf(doc) };
   } finally { doc.destroy(); }
 }
 
-async function firmarImagen(m: typeof MuPDF, entrada: EntradaMotor, preparada: EntradaMotor | null, firma: OffscreenCanvas,
-                            colocacion: Colocacion): Promise<EntradaMotor> {
+async function estamparEnPdf(m: typeof MuPDF, doc: MuPDF.PDFDocument, firma: OffscreenCanvas,
+                             colocacion: Colocacion): Promise<void> {
+  const indices = colocacion.todas ? Array.from({ length: doc.countPages() }, (_, n) => n) : [colocacion.pagina - 1];
+  const referencia = doc.loadPage(indices[0]);
+  const [izquierda, , derecha] = referencia.getBounds();
+  referencia.destroy();
+  const anchoIdeal = Math.max(1, redondear((derecha - izquierda) * colocacion.ancho * (PPP_FIRMA / 72)));
+  const altoIdeal = Math.max(1, redondear(anchoIdeal * (firma.height / firma.width)));
+  const { ancho, alto, anchoCaja, altoCaja } = dimensionesEstampa(anchoIdeal, altoIdeal, colocacion.giro);
+  const estampa = new OffscreenCanvas(anchoCaja, altoCaja);
+  let png: Blob;
+  try {
+    const ctx = estampa.getContext('2d')!;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.translate(anchoCaja / 2, altoCaja / 2);
+    ctx.rotate(colocacion.giro * Math.PI / 180);
+    ctx.drawImage(firma, -ancho / 2, -alto / 2, ancho, alto);
+    png = await estampa.convertToBlob({ type: 'image/png' });
+  } finally { liberarLienzo(estampa); }
+  const imagen = new m.Image(await png.arrayBuffer());
+  try {
+    const recurso = doc.addImage(imagen);
+    try {
+      for (const n of indices) {
+        const page = doc.loadPage(n);
+        const [x0, y0, x1, y1] = page.getBounds();
+        page.destroy();
+        const referencia = (x1 - x0) * colocacion.ancho;
+        const w = referencia * anchoCaja / ancho, h = referencia * altoCaja / ancho;
+        const cx = x0 + colocacion.x * (x1 - x0), cy = y0 + colocacion.y * (y1 - y0);
+        const caja = numerosPdf([w, 0, 0, -h, cx - w / 2, cy + h / 2]);
+        estampar(m, doc, n, `q ${caja} cm /Im Do Q`, { XObject: { Im: recurso } });
+      }
+    } finally { recurso.destroy(); }
+  } finally { imagen.destroy(); }
+}
+
+async function firmarImagen(m: typeof MuPDF, entrada: EntradaMotor, preparada: EntradaMotor | null,
+                            colocaciones: Colocacion[], preparar: Preparar): Promise<EntradaMotor> {
   const destino = await lienzoImagenCompleta(m, entrada, preparada);
   try {
     const ctx = destino.getContext('2d')!;
-    const ancho = Math.max(1, redondear(destino.width * colocacion.ancho));
-    const alto = Math.max(1, redondear(ancho * firma.height / firma.width));
-    const [anchoCaja, altoCaja] = cajaRotada(ancho, alto, colocacion.giro);
-    const x = redondear(colocacion.x * destino.width - anchoCaja / 2) + anchoCaja / 2;
-    const y = redondear(colocacion.y * destino.height - altoCaja / 2) + altoCaja / 2;
-    ctx.translate(x, y);
-    ctx.rotate(colocacion.giro * Math.PI / 180);
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(firma, -ancho / 2, -alto / 2, ancho, alto);
-    ctx.resetTransform();
+    for (const [puesto, colocacion] of colocaciones.entries()) {
+      const firma = await preparar(puesto);
+      try {
+        const ancho = Math.max(1, redondear(destino.width * colocacion.ancho));
+        const alto = Math.max(1, redondear(ancho * firma.height / firma.width));
+        const [anchoCaja, altoCaja] = cajaRotada(ancho, alto, colocacion.giro);
+        const x = redondear(colocacion.x * destino.width - anchoCaja / 2) + anchoCaja / 2;
+        const y = redondear(colocacion.y * destino.height - altoCaja / 2) + altoCaja / 2;
+        ctx.translate(x, y);
+        ctx.rotate(colocacion.giro * Math.PI / 180);
+        ctx.drawImage(firma, -ancho / 2, -alto / 2, ancho, alto);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+      } finally { liberarLienzo(firma); }
+    }
     const original = entrada.origen?.name ?? entrada.name;
     const formatoOriginal = formatoImagen(tipoOriginal(original));
     const formato = formatoOriginal ?? formatoImagen('PNG')!;
@@ -189,24 +208,34 @@ export async function firmarLocal(m: typeof MuPDF, peticion: PeticionMotor,
     if (!entrada || /\.pdf$/i.test(entrada.name)) throw new ErrorMotor(400, 'Selecciona una imagen.');
     return previsualizar(m, entrada, indicesHeic?.includes(0) ? await solicitarHeic(0) : entrada);
   }
-  const firma = peticion.recursos?.['firma_id'];
-  if (!firma || /\.pdf$/i.test(firma.name)) throw new ErrorMotor(400, 'Sube o dibuja una firma en formato de imagen.');
-  const canvas = await prepararFirma(m, firma, casilla(opciones, 'quitar_fondo', true),
-    numero(opciones, 'umbral', 240, 200, 255, true), indicesHeic?.includes('firma_id') ? await solicitarHeic('firma_id') : firma);
+  const firmas = firmasDe(opciones);
+  const colocaciones = peticion.slug === 'firmar/preparar' ? [] : firmas.map((firma): Colocacion => ({
+    x: numero(firma, 'x', .5, 0, 1), y: numero(firma, 'y', .8, 0, 1),
+    ancho: numero(firma, 'ancho', .25, .05, 1), giro: numero(firma, 'rotacion', 0, -180, 180),
+    pagina: numero(firma, 'pagina', 1, 1, 100000, true), todas: casilla(firma, 'todas', false),
+  }));
+  const imagenes = firmas.map((_, puesto) => {
+    const imagen = peticion.recursos?.[CLAVES_FIRMA[puesto]];
+    if (!imagen || /\.pdf$/i.test(imagen.name)) throw new ErrorMotor(400, 'Sube o dibuja una firma en formato de imagen.');
+    return imagen;
+  });
+  const preparar: Preparar = async puesto => {
+    const clave = CLAVES_FIRMA[puesto], imagen = imagenes[puesto];
+    return prepararFirma(m, imagen, casilla(firmas[puesto], 'quitar_fondo', true),
+      numero(firmas[puesto], 'umbral', 240, 200, 255, true), indicesHeic?.includes(clave) ? await solicitarHeic(clave) : imagen);
+  };
+  // La primera se prepara antes de abrir el documento: su foto y la del documento, enteras, no caben a la vez.
+  const primera = await preparar(0);
   try {
     if (peticion.slug === 'firmar/preparar') {
-      return { archivos: [{ name: 'firma.png', blob: await canvas.convertToBlob({ type: 'image/png' }) }] };
+      return { archivos: [{ name: 'firma.png', blob: await primera.convertToBlob({ type: 'image/png' }) }] };
     }
     if (!entrada) throw new ErrorMotor(400, 'Selecciona un documento.');
-    const colocacion = {
-      x: numero(opciones, 'x', .5, 0, 1), y: numero(opciones, 'y', .8, 0, 1),
-      ancho: numero(opciones, 'ancho', .25, .05, 1), giro: numero(opciones, 'rotacion', 0, -180, 180),
-    };
-    const todas = casilla(opciones, 'todas', false);
+    const siguiente: Preparar = async puesto => puesto ? preparar(puesto) : primera;
     const archivo = /\.pdf$/i.test(entrada.name)
-      ? await firmarPdf(m, entrada, canvas, colocacion, numero(opciones, 'pagina', 1, 1, 100000, true), todas)
-      : await firmarImagen(m, entrada, indicesHeic?.includes(0) ? await solicitarHeic(0) : entrada, canvas, colocacion);
+      ? await firmarPdf(m, entrada, colocaciones, siguiente)
+      : await firmarImagen(m, entrada, indicesHeic?.includes(0) ? await solicitarHeic(0) : entrada, colocaciones, siguiente);
     avance(1, 1);
     return { archivos: [archivo] };
-  } finally { liberarLienzo(canvas); }
+  } finally { liberarLienzo(primera); }
 }

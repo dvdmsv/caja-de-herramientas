@@ -2,27 +2,33 @@
   (pointercancel)="soltar()">
   <img class="pagina" [src]="fondo" alt="Página del documento">
 
-  @if (firma) {
-    <div class="marco"
-      [class.marco--quieto]="deshabilitado"
-      [style.left.%]="colocacion.x * 100"
-      [style.top.%]="colocacion.y * 100"
-      [style.width.%]="colocacion.ancho * 100"
-      [style.transform]="transformacion"
-      (pointerdown)="empezar($event, 'mover')">
-      <img class="estampa" [src]="firma" alt="Firma">
-      @if (!deshabilitado) {
-        @for (esquina of esquinas; track esquina) {
-          <span class="tirador tirador--{{ esquina }}"
-          (pointerdown)="empezar($event, 'escalar')"></span>
+  <!-- En un solo bucle: si la elegida se pintara aparte, tocar la otra cambiaría
+       el elemento a mitad del gesto y se perdería el arrastre. -->
+  @for (estampa of estampas; track $index; let indice = $index) {
+    @if (seVe(estampa, pagina)) {
+      <div class="marco"
+        [class.marco--quieto]="deshabilitado"
+        [class.marco--otra]="indice !== activa"
+        [style.left.%]="estampa.colocacion.x * 100"
+        [style.top.%]="estampa.colocacion.y * 100"
+        [style.width.%]="estampa.colocacion.ancho * 100"
+        [style.transform]="transformacion(estampa.colocacion)"
+        (pointerdown)="empezar($event, 'mover', indice)">
+        <img class="estampa" [src]="estampa.imagen"
+          [alt]="estampas.length > 1 ? 'Firma ' + (indice + 1) : 'Firma'">
+        @if (!deshabilitado && indice === activa) {
+          @for (esquina of esquinas; track esquina) {
+            <span class="tirador tirador--{{ esquina }}"
+            (pointerdown)="empezar($event, 'escalar', indice)"></span>
+          }
+          @if (giratorio) {
+            <span class="tirador tirador--giro"
+              (pointerdown)="empezar($event, 'rotar', indice)">
+              <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+            </span>
+          }
         }
-        @if (giratorio) {
-          <span class="tirador tirador--giro"
-            (pointerdown)="empezar($event, 'rotar')">
-            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-          </span>
-        }
-      }
-    </div>
+      </div>
+    }
   }
 </div>

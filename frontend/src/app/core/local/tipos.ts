@@ -3,7 +3,8 @@ export interface OpcionesMotor {
   [clave: string]: unknown;
   file_ids?: string[];
 }
-export type IndiceHeic = number | 'firma_id';
+export type ClaveFirma = 'firma_id' | 'firma_id_2';
+export type IndiceHeic = number | ClaveFirma;
 
 export interface PeticionMotor {
   slug: string;

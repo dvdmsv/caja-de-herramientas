@@ -90,12 +90,12 @@ const CATALOGO: Herramienta[] = [
   {
     slug: 'firmar',
     nombre: 'Firmar documento',
-    descripcion: 'Coloca tu firma donde quieras sobre un PDF o una imagen.',
+    descripcion: 'Coloca una o dos firmas donde quieras sobre un PDF o una imagen.',
     icono: 'bi-vector-pen',
     categoria: 'PDF',
     acepta: `.pdf,${IMAGENES_PARA_FIRMA}`,
     varios: false,
-    palabras: ['firma', 'rubrica', 'autografa', 'dibujar'],
+    palabras: ['firma', 'rubrica', 'autografa', 'dibujar', 'dos firmas'],
     disponible: true,
   },
   {

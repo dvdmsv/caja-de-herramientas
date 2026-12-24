@@ -90,7 +90,7 @@ Cómo está hecha, cómo compilarla y cómo publicar una versión, en
 | Aplanar PDF | Fija los formularios y las anotaciones dentro de la página | campos, anotaciones, varios documentos de una vez |
 | Anonimizar PDF | Busca DNI, NIE, CIF, teléfonos, correos, cuentas y matrículas, y los borra del documento entero | qué tipos buscar, expresión propia con ayudante, barra negra o hueco en blanco |
 | PDF con OCR | Reconoce el texto de un escaneado | español, inglés o ambos |
-| Firmar documento | Coloca tu firma sobre un PDF o una imagen | posición libre, tamaño, giro, página |
+| Firmar documento | Coloca una o dos firmas sobre un PDF o una imagen | posición libre, tamaño, giro y página de cada una |
 | Firmar con certificado | Firma un PDF con tu certificado digital | con el certificado del equipo (AutoFirma) o un `.p12`, visible o invisible, sello de tiempo |
 | Comprobar firmas | Dice quién firmó un PDF y si lo han tocado después | ninguna: se comprueba al subirlo |
 | Convertir a PDF/A | Deja el PDF en el formato de archivado que piden las sedes y los registros | PDF/A-1b o 2b; reconocer el texto de paso |
@@ -1121,6 +1121,7 @@ la vida de los archivos.
 | `POST` | `/api/tools/<slug>` | ejecutar una herramienta |
 | `GET` | `/api/tools/convertir-imagen/formatos` | formatos de imagen disponibles |
 | `GET` | `/api/tools/pdf-a-imagen/formatos` | los mismos, sin PDF |
+| `POST` | `/api/tools/firmar` | con `firmas: [{firma_id, x, y, ancho, rotacion, pagina, todas, quitar_fondo, umbral}]`, una o dos; una sola también puede ir suelta en el cuerpo |
 | `POST` | `/api/tools/firmar/preparar` | la firma con el fondo ya recortado, en PNG |
 | `POST` | `/api/tools/limpiar-metadatos/inspeccionar` | qué metadatos lleva un archivo, sin tocarlo |
 | `POST` | `/api/tools/marca-de-agua/previsualizar` | cómo va a quedar una página, en JPEG |
