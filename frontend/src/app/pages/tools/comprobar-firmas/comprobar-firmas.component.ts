@@ -5,7 +5,7 @@ import { FirmaEncontrada, InformeFirmas } from '../../../core/api.service';
 import { ArchivoEnCola, FileQueueComponent } from '../../../shared/file-queue/file-queue.component';
 import { PaginaHerramienta } from '../../../shared/pagina-herramienta';
 import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component';
-import { avisoError, mensajeDeError } from '../../../shared/notify';
+import { avisoFallo } from '../../../shared/notify';
 
 /**
  * Comprobar las firmas digitales de un PDF.
@@ -43,7 +43,7 @@ export class ComprobarFirmasComponent extends PaginaHerramienta {
       error: err => {
         this.comprobando = false;
         this.informes = [];
-        avisoError(mensajeDeError(err, 'No se han podido comprobar las firmas.'));
+        avisoFallo(err, 'No se han podido comprobar las firmas.');
       },
     });
   }

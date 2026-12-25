@@ -41,6 +41,7 @@ public class OfficeService extends Service {
 
     private void convertir(Bundle datos,Messenger respuesta) {
         String error=null;
+        Rastro rastro=null;
         try {
             File dir=new File(datos.getString("directorio","")).getCanonicalFile();
             File raiz=new File(getCacheDir(),"ghostscript").getCanonicalFile();
@@ -64,13 +65,13 @@ public class OfficeService extends Service {
             Office office=new Office(LibreOfficeKit.getLibreOfficeKitHandle());
             office.setMessageCallback((type,payload)->{if(type==20||type==21)office.setDocumentPassword(payload,null);});
             Document doc=office.documentLoad(documento.toURI().toASCIIString());
-            if(doc==null)throw new IOException("No se ha podido abrir el documento Office. Comprueba que no esté protegido ni dañado.");
+            if(doc==null)throw new Rastro.MotorFallido("office.abrir","No se ha podido abrir el documento Office. Comprueba que no esté protegido ni dañado.");
             try{doc.saveAs(salida.toURI().toASCIIString(),"pdf","{\"ExportBookmarks\":{\"type\":\"boolean\",\"value\":\"true\"}}");}
             finally{doc.destroy();}
-            if(!salida.isFile()||salida.length()==0||salida.length()>250L*1024*1024)throw new IOException("Office no ha generado un PDF válido dentro del límite de tamaño.");
+            if(!salida.isFile()||salida.length()==0||salida.length()>250L*1024*1024)throw new Rastro.MotorFallido("office.exportar","Office no ha generado un PDF válido dentro del límite de tamaño.");
             try(InputStream in=new FileInputStream(salida)){byte[] b=new byte[5];if(in.read(b)!=5||!java.util.Arrays.equals(b,new byte[]{37,80,68,70,45}))throw new IOException("Office no ha generado un PDF válido.");}
-        }catch(Throwable e){error=e.getMessage()==null?"No se ha podido convertir el documento Office.":e.getMessage();}
-        try{Message result=Message.obtain(null,MotorOffice.RESULTADO);Bundle b=new Bundle();if(error!=null)b.putString("error",error);result.setData(b);respuesta.send(result);}catch(Exception ignored){}
+        }catch(Throwable e){error=e.getMessage()==null?"No se ha podido convertir el documento Office.":e.getMessage();rastro=Rastro.interno(e);}
+        try{Message result=Message.obtain(null,MotorOffice.RESULTADO);Bundle b=new Bundle();if(error!=null)b.putString("error",error);if(rastro!=null){b.putString("tipo",rastro.tipo);b.putStringArrayList("puntos",new java.util.ArrayList<>(rastro.puntos));}result.setData(b);respuesta.send(result);}catch(Exception ignored){}
         new Handler(Looper.getMainLooper()).postDelayed(()->android.os.Process.killProcess(android.os.Process.myPid()),500);
     }
 }

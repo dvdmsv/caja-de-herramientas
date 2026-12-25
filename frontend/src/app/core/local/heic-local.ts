@@ -136,7 +136,7 @@ export async function lienzoHeic(m: typeof MuPDF, blob: Blob, maximo: number): P
     } finally { heif.heif_image_handle_release(foto); }
   } catch (error) {
     if (error instanceof ErrorMotor) throw error;
-    throw new ErrorMotor(422, 'No se ha podido abrir la foto HEIC. Puede estar dañada o usar una variante incompatible.');
+    throw new ErrorMotor(422, 'No se ha podido abrir la foto HEIC. Puede estar dañada o usar una variante incompatible.', error);
   } finally {
     heif.heif_context_free(contexto);
     // La memoria de WebAssembly no encoge: tras una foto grande se suelta el motor entero.

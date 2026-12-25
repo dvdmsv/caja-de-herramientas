@@ -17,7 +17,7 @@ import fitz  # PyMuPDF
 from flask import Blueprint, current_app, jsonify
 
 import config
-from api import conversion, current_session, params, progreso
+from api import conversion, current_session, params, progreso, rastro
 from api.abrir_pdf import abrir
 from api.docx_tablas import ajustar_rejillas_docx
 from api.pdf_estructura import enderezar
@@ -127,4 +127,5 @@ def _ejecutar(origen: str, destino: str, nombre: str) -> None:
     current_app.logger.warning('pdf2docx salió con %s: %s', resultado.returncode,
                                (resultado.stderr or '').strip()[:500])
     raise ApiError(f'No se ha podido convertir "{nombre}" a Word: puede estar dañado o tener '
-                   'una estructura que la conversión no sabe reconstruir.', 422)
+                   'una estructura que la conversión no sabe reconstruir.', 422,
+                   rastro.de_programa('pdf2docx', resultado.returncode))

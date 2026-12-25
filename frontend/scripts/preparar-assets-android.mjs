@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { copyFile, readFile, writeFile, readdir, mkdir } from 'node:fs/promises';
+import { copyFile, readFile, writeFile, readdir, mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -10,6 +10,16 @@ const python = existsSync(pythonBackend) ? pythonBackend : enWindows ? 'python' 
 const rutaResaltado = join('dist/android/browser/assets/pyodide', 'resaltado-markdown.zip');
 execFileSync(python, ['../scripts/android/preparar-resaltado.py', rutaResaltado], { stdio: 'inherit' });
 if (process.argv.includes('--solo-resaltado')) process.exit(0);
+
+// Se compila siempre con mapas porque activarlos cambia los nombres de los
+// archivos: así `scripts/descifrar-informe.mjs` puede recompilar una revisión y
+// dar con los mismos nombres de un informe de fallos. En la APK no van: ocupan
+// varias veces lo que la aplicación.
+if (!process.env.CAJA_CONSERVAR_MAPAS) {
+  for (const archivo of await readdir('dist/android/browser', { recursive: true })) {
+    if (/\.m?js\.map$/.test(archivo)) await rm(join('dist/android/browser', archivo));
+  }
+}
 
 const piezas = ['tesseract.js', 'tesseract.js-core', 'xml-js', 'xlsx', 'docx', 'buffer', 'postal-mime', '@kenjiuno/msgreader', 'mupdf', '@capacitor/core', '@capacitor/android', '@capacitor/app',
   '@capacitor/filesystem', 'fflate', 'qrcode', 'zxing-wasm', 'markdown-it', 'parse5', 'pdfjs-dist', '@jsquash/avif',

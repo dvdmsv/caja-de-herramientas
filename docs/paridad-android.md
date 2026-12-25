@@ -54,6 +54,10 @@ La columna «Teléfono» es lo que se hizo en un teléfono físico (OnePlus 6, A
 
 La salida `--json` incluye todas las rutas del backend, también archivos, sesión, visor y bóveda.
 
+El informe voluntario de fallos es el mismo que en la Web y Windows: igual botón, igual texto y las mismas reglas
+sobre qué errores lo ofrecen (`core/informe-fallos.ts`). En Android 8 a 10 no se detectan los cierres por bloqueo,
+memoria o código nativo. **Sin probar aún en un teléfono real.**
+
 ## Criterios de aceptación
 
 - Prueba del motor real y de todas las opciones de la pantalla.

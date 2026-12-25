@@ -19,6 +19,7 @@
  * a lo del navegador en vez de dejar al usuario sin su archivo.
  */
 
+import type { CierreNativo } from './cierres';
 import type { CambiosAjustes, EstadoAjustes } from './ajustes-escritorio';
 import { AccionMenu, AjustesMenu } from './menu-contextual';
 import type { AvisoActualizacion } from './novedades';
@@ -34,6 +35,9 @@ export const EVENTO_ABIERTOS = 'escritorio:archivos-abiertos';
 
 /** El evento con el que main.rs avisa de que hay una versión nueva. */
 export const EVENTO_ACTUALIZACION = 'escritorio:actualizacion';
+
+/** El que manda si el motor (el servidor local) se cae con la aplicación abierta. */
+export const EVENTO_MOTOR = 'escritorio:motor-caido';
 
 export function puente(ventana: unknown = globalThis): PuenteTauri | null {
   const internos = (ventana as { __TAURI_INTERNALS__?: Partial<PuenteTauri> }).__TAURI_INTERNALS__;
@@ -213,9 +217,16 @@ export async function abrirCarpetaDeDatos(tauri: PuenteTauri): Promise<void> {
   await tauri.invoke('abrir_carpeta_de_datos');
 }
 
-/** El texto de «Copiar información para soporte». */
-export async function informacionDeSoporte(tauri: PuenteTauri): Promise<string> {
-  return String(await tauri.invoke('informacion_de_soporte'));
+/** El sistema y los ajustes avanzados cambiados, para el informe de fallos. */
+export async function informacionDeSoporte(tauri: PuenteTauri): Promise<string[]> {
+  const lineas = await tauri.invoke('informacion_de_soporte');
+  return Array.isArray(lineas) ? lineas.map(String) : [];
+}
+
+/** Cómo acabó la vez anterior (`cierres.rs`), una sola vez; `null` si acabó bien. */
+export async function cierreInesperado(tauri: PuenteTauri): Promise<CierreNativo> {
+  const cierre = await tauri.invoke('cierre_inesperado');
+  return cierre === 'aplicacion' || cierre === 'motor' ? { cierre } : null;
 }
 
 /**

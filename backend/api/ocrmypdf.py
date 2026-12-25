@@ -14,7 +14,7 @@ reparte trabajo con multiprocessing y este servidor atiende con hilos.
 """
 from flask import current_app
 
-from api import conversion
+from api import conversion, rastro
 from errors import ApiError
 
 # Qué significa cada código de salida de ocrmypdf, en cristiano. Los que no
@@ -55,4 +55,6 @@ def ejecutar(opciones: list[str], origen: str, destino: str, tiempo_limite: int,
     # qué ha fallado es la última línea, y el principio sólo dice por dónde iba.
     current_app.logger.warning('ocrmypdf salió con %s: %s', resultado.returncode,
                                (resultado.stderr or '').strip()[-1500:])
-    raise ApiError(mensaje, codigo)
+    # El 8 (contraseña) y el 6 (ya tiene texto) los arregla quien lo usa.
+    causa = None if resultado.returncode in (6, 8) else rastro.de_programa('ocrmypdf', resultado.returncode)
+    raise ApiError(mensaje, codigo, causa)

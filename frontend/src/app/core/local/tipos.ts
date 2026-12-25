@@ -295,8 +295,9 @@ export interface ResultadoMotor {
 
 /** Un error del contrato que debe conservar su código al cruzar el worker. */
 export class ErrorMotor extends Error {
-  constructor(readonly estado: 400 | 403 | 404 | 409 | 413 | 422 | 503 | 507, mensaje: string) {
-    super(mensaje);
+  /** `origen`, el error de una biblioteca que lo ha provocado: va en el informe de fallos. */
+  constructor(readonly estado: 400 | 403 | 404 | 409 | 413 | 422 | 503 | 507, mensaje: string, origen?: unknown) {
+    super(mensaje, { cause: origen });
   }
 }
 

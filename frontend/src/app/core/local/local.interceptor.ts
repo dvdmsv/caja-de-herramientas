@@ -1,6 +1,7 @@
 import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { causaInterna } from '../informe-fallos';
 import { SIN_SERVIDOR } from '../plataforma';
 import { LocalService } from './local.service';
 import { sinEspacio } from './almacen';
@@ -22,7 +23,7 @@ export const localInterceptor: HttpInterceptorFn = (req, next) => {
       subscriber.error(error instanceof HttpErrorResponse ? error : new HttpErrorResponse({
         status: error instanceof ErrorMotor ? error.estado : 422,
         url: req.url,
-        error: { error: error instanceof Error && error.message || 'No se ha podido completar la operación.' },
+        error: { error: error instanceof Error && error.message || 'No se ha podido completar la operación.', causa: causaInterna(error) },
       }));
     });
     return () => controller.abort();

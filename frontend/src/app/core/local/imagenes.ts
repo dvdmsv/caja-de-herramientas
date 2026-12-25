@@ -122,7 +122,7 @@ async function decodificarTiff(m: typeof MuPDF, blob: Blob, maximo: number): Pro
     return await bitmapMuPdf(m, await vistaTiffClasica(blob), maximo);
   } catch (error) {
     if (error instanceof ErrorMotor) throw error;
-    throw new ErrorMotor(422, 'No se ha podido abrir el TIFF.');
+    throw new ErrorMotor(422, 'No se ha podido abrir el TIFF.', error);
   }
 }
 
@@ -500,7 +500,7 @@ export async function ejecutarImagen(m: typeof MuPDF, { slug, archivos, opciones
       if (original === 'PDF') throw new ErrorMotor(400, `«${origen}» es un PDF, elige una imagen.`);
       let canvas = await lienzoImagenCompleta(m, archivo, preparada).catch(error => {
         if (!(error instanceof ErrorMotor) || error.estado !== 422) throw error;
-        throw new ErrorMotor(422, `No se ha podido leer "${origen}". ${error.message}`);
+        throw new ErrorMotor(422, `No se ha podido leer "${origen}". ${error.message}`, error.cause);
       });
       try {
         if (slug === 'editar-imagen/previsualizar') {

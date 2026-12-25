@@ -25,6 +25,7 @@ const COMANDOS: &[&str] = &[
     "elegir_carpeta_de_guardado",
     "abrir_carpeta_de_datos",
     "informacion_de_soporte",
+    "cierre_inesperado",
     "reiniciar",
     "elegir_carpeta",
     "elegir_destino",

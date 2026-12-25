@@ -1,4 +1,5 @@
 import Swal from 'sweetalert2';
+import { esInformable } from '../core/informe-fallos';
 import { ErrorDeGuardado } from './preferencia-guardado';
 
 /**
@@ -43,6 +44,32 @@ export function avisoInfo(texto: string): void {
 
 export function avisoError(texto: string): void {
   Swal.fire({ icon: 'error', title: 'Algo ha fallado', text: texto, confirmButtonText: 'Entendido' });
+}
+
+/** Quien enseña el informe (`InformeService`); lo registra al arrancar. */
+let verInforme: (() => void) | undefined;
+
+export function ofrecerInforme(abrir: () => void): void {
+  verInforme = abrir;
+}
+
+/**
+ * Como `avisoError`, y con «Ver informe» si el fallo no es de los que arregla
+ * quien lo usa (`esInformable`): ahí la persona puede contarlo si quiere.
+ */
+export function avisoFallo(err: unknown, respaldo: string): void {
+  avisoErrorConInforme(mensajeDeError(err, respaldo), esInformable(err));
+}
+
+export function avisoErrorConInforme(texto: string, conInforme: boolean): void {
+  if (!conInforme || !verInforme) {
+    avisoError(texto);
+    return;
+  }
+  void Swal.fire({
+    icon: 'error', title: 'Algo ha fallado', text: texto, confirmButtonText: 'Entendido',
+    showDenyButton: true, denyButtonText: 'Ver informe',
+  }).then(({ isDenied }) => { if (isDenied) verInforme?.(); });
 }
 
 export function aviso(texto: string): void {

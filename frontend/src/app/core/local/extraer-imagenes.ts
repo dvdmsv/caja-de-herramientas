@@ -64,7 +64,7 @@ export async function extraerImagenes(m: typeof MuPDF, entrada: EntradaMotor | u
   const datos = await blob.arrayBuffer();
   let doc: MuPDF.PDFDocument;
   try { doc = new m.PDFDocument(datos); }
-  catch { throw new ErrorMotor(422, `No se ha podido abrir "${nombre}".`); }
+  catch (error) { throw new ErrorMotor(422, `No se ha podido abrir "${nombre}".`, error); }
   try {
     if (doc.needsPassword()) throw new ErrorMotor(422, `"${nombre}" está protegido con contraseña. Quítasela primero.`);
     return await extraerRecursos(m, doc, nombre, formato, minimo, avance);

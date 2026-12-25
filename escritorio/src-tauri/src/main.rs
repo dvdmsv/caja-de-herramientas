@@ -38,8 +38,10 @@ mod ajustes;
 mod archivos_ventana;
 mod bandeja;
 mod boveda_disco;
+mod cierres;
 mod esquemas;
 mod guardado;
+mod marca_cierre;
 mod menu;
 mod parche;
 mod parche_plan;
@@ -172,6 +174,7 @@ fn main() {
         .manage(Actualizacion::default())
         .manage(Servidor::default())
         .manage(bandeja::Bandeja::default())
+        .manage(cierres::Cierres::default())
         // La X: con «seguir junto al reloj», la última ventana se esconde.
         .on_window_event(|ventana, evento| {
             if let WindowEvent::CloseRequested { api, .. } = evento {
@@ -197,6 +200,7 @@ fn main() {
             elegir_carpeta_de_guardado,
             abrir_carpeta_de_datos,
             informacion_de_soporte,
+            cierre_inesperado,
             reiniciar,
             elegir_carpeta,
             elegir_destino,
@@ -230,6 +234,7 @@ fn main() {
                     return Ok(());
                 }
             }
+            cierres::empezar(app.handle());
             // Antes que el backend, y sin esperar a nada: lo que haya dejado
             // una actualización no sirve de un arranque a otro.
             let fallo = parche::limpiar_restos(app.handle());
@@ -262,6 +267,7 @@ fn main() {
             app.state::<Destinos>().0.lock().unwrap().remove(&label);
         }
         RunEvent::Exit => {
+            cierres::acabar(app);
             #[cfg(windows)]
             portapapeles::vaciar_si_sigue();
             // El job ya lo mataría al salir; esto es por no depender sólo de él.
@@ -472,6 +478,8 @@ async fn instalar(app: AppHandle, nueva: tauri_plugin_updater::Update) {
                 progreso(descargado, total);
             },
             move || {
+                // El plugin cierra el proceso con `process::exit` al lanzar el instalador.
+                cierres::acabar(&para_fin);
                 pintar(&para_fin, serde_json::json!({ "fase": "instalando", "version": version_fin }), ProgressBarState {
                     status: Some(ProgressBarStatus::Indeterminate),
                     progress: None,
@@ -483,6 +491,7 @@ async fn instalar(app: AppHandle, nueva: tauri_plugin_updater::Update) {
     // Si se llega aquí con éxito es que no se ha cerrado (fuera de Windows);
     // en Windows sólo se llega si ha fallado.
     if let Err(error) = resultado {
+        cierres::seguir(&app);
         pintar(&app, serde_json::json!({
             "fase": "error",
             "mensaje": format!("La descarga ha fallado ({error})."),
@@ -891,16 +900,24 @@ fn abrir_carpeta_de_datos(app: AppHandle) -> Result<(), String> {
     tauri_plugin_opener::open_path(carpeta, None::<&str>).map_err(|error| error.to_string())
 }
 
-/// El texto de «Copiar información para soporte» (ver `soporte.rs`).
+/// El sistema y los ajustes, para el informe de fallos (ver `soporte.rs`).
 #[tauri::command]
-fn informacion_de_soporte(app: AppHandle) -> String {
-    soporte::informacion(&app, &app.state::<AvanzadoAplicado>().0)
+fn informacion_de_soporte(app: AppHandle) -> Vec<String> {
+    soporte::informacion(&app.state::<AvanzadoAplicado>().0)
+}
+
+/// `aplicacion` o `motor` si algo se cerró solo; se contesta una vez (ver `cierres.rs`).
+#[tauri::command]
+fn cierre_inesperado(app: AppHandle) -> Option<&'static str> {
+    cierres::tomar(&app)
 }
 
 /// «Reiniciar ahora», para que valgan los cambios de «Avanzado». Tauri vuelve a
 /// lanzar la aplicación y sale; el job se lleva el backend por delante.
 #[tauri::command]
 fn reiniciar(app: AppHandle) {
+    // `restart` desde el hilo principal no pasa por `RunEvent::Exit`.
+    cierres::acabar(&app);
     app.restart();
 }
 
@@ -1058,7 +1075,9 @@ fn esperar_listo(salida: std::process::ChildStdout, app: AppHandle, registro: St
             }
         }
     }
-    if !listo {
+    if listo {
+        cierres::motor_cerrado(&app);
+    } else {
         // La salida se ha cerrado sin LISTO: el backend ha muerto al arrancar.
         // Lo que dijo está en el registro; se enseña el final, en todas las
         // ventanas y en las que se abran después.

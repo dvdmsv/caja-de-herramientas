@@ -87,6 +87,11 @@
             },
             "android": {
               "outputPath": "dist/android",
+              "sourceMap": {
+                "scripts": true,
+                "styles": false,
+                "hidden": true
+              },
               "fileReplacements": [
                 {
                   "replace": "src/app/core/plataforma.ts",

@@ -188,67 +188,6 @@ test('configura la carpeta habitual de Android y guarda junto al original autori
   expect(await page.evaluate(() => sessionStorage.getItem('último-guardado'))).toBe('autorizada');
 });
 
-test('muestra la versión instalada y copia o guarda un diagnóstico sin datos de los documentos', async ({ page }) => {
-  const peticiones: string[] = [];
-  await page.route('**/api/**', route => { peticiones.push(route.request().url()); return route.abort(); });
-  await page.addInitScript(() => {
-    const plugins = {
-      App: ['addListener', 'getLaunchUrl'], Llegadas: ['addListener'], Atajos: ['fijar'],
-      Filesystem: ['readdir', 'mkdir', 'writeFile', 'getUri', 'deleteFile'],
-      Documentos: ['leerPreferenciaDeGuardado', 'guardar'], Soporte: ['entorno'],
-    };
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-      writeText: async (texto: string) => { sessionStorage.setItem('informe-copiado', texto); },
-    } });
-    Object.assign(window, {
-      androidBridge: {},
-      Capacitor: {
-        PluginHeaders: Object.entries(plugins).map(([name, metodos]) => ({
-          name, methods: metodos.map(metodo => ({ name: metodo, rtype: 'promise' })),
-        })),
-        nativePromise: async (plugin: string, metodo: string, opciones?: { path?: string; nombre?: string; data?: string }) => {
-          if (plugin === 'Soporte') return {
-            version: '9.8.7', compilacion: 908073, android: '15', sdk: 35, webView: '135.0.7049.4',
-            arquitectura: 'aarch64', memoriaMiB: 6000, nucleos: 8,
-          };
-          if (plugin === 'Filesystem') {
-            if (metodo === 'readdir') return { files: [] };
-            if (metodo === 'getUri') return { uri: `file:///cache/${opciones?.path}` };
-            if (metodo === 'writeFile' && opciones?.data) sessionStorage.setItem('informe-binario', opciones.data);
-          }
-          if (plugin === 'Documentos') {
-            if (metodo === 'leerPreferenciaDeGuardado') return { modo: 'preguntar' };
-            return { guardado: true, nombre: opciones?.nombre };
-          }
-        },
-      },
-    });
-  });
-  await page.goto('/herramientas/unir-pdf');
-  await page.locator('app-file-queue input[type=file]').setInputFiles([
-    pdf('valido.pdf', 'Contenido normal'),
-    { name: 'nombre-reservado.pdf', mimeType: 'application/pdf', buffer: Buffer.from('documento-de-prueba-invalido') },
-  ]);
-  await page.getByRole('button', { name: 'Combinar PDF', exact: true }).click();
-  await page.getByRole('button', { name: 'Entendido', exact: true }).click();
-  await page.getByRole('link', { name: 'Ajustes', exact: true }).click();
-  await expect(page.getByText('Caja de herramientas · Android · versión 9.8.7 · compilación 908073')).toBeVisible();
-  await page.getByRole('button', { name: 'Copiar para soporte', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Información copiada.');
-  const informe = await page.evaluate(() => sessionStorage.getItem('informe-copiado'));
-  expect(informe).toContain('Sistema: Android 15 (API 35)');
-  expect(informe).toContain('WebView: 135.0.7049.4');
-  expect(informe).toMatch(/Unir PDF · HTTP \d{3}/);
-  expect(informe).not.toMatch(/nombre-reservado|documento-de-prueba-invalido|API: sin confirmación/);
-  await page.getByRole('button', { name: 'Guardar diagnóstico', exact: true }).click();
-  await expect(page.getByText('Guardado «diagnostico-caja-de-herramientas.txt»')).toBeVisible();
-  const guardado = await page.evaluate(() => sessionStorage.getItem('informe-binario'));
-  expect(Buffer.from(guardado!, 'base64').toString('utf8')).toBe(informe);
-  await page.getByRole('link', { name: 'Ver versión y licencias', exact: true }).click();
-  await expect(page.getByText('Android · versión 9.8.7 · compilación 908073', { exact: true })).toBeVisible();
-  expect(peticiones).toEqual([]);
-});
-
 test('renueva la retención del espacio Android al usar archivos y limpia al vencer o reiniciar', async ({ page, context }) => {
   const inicio = Date.UTC(2030, 0, 1, 10);
   const minutos = (valor: number) => new Date(inicio + valor * 60_000);

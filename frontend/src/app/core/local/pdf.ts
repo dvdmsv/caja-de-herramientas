@@ -133,7 +133,7 @@ export async function abrirPdf(m: Motor, entrada: EntradaMotor, password = ''): 
     if (error instanceof RangeError || /out of memory|cannot allocate|allocation failed/i.test(String(error))) {
       throw new ErrorMotor(413, 'No hay memoria suficiente para abrir el PDF.');
     }
-    throw new ErrorMotor(422, 'No se ha podido abrir el PDF. Puede estar dañado.');
+    throw new ErrorMotor(422, 'No se ha podido abrir el PDF. Puede estar dañado.', error);
   }
 }
 
@@ -337,7 +337,7 @@ async function abrirParaModificarSinClave(m: Motor, entrada: EntradaMotor): Prom
   const bytes = await entrada.blob.arrayBuffer();
   let doc: MuPDF.PDFDocument;
   try { doc = new m.PDFDocument(bytes); }
-  catch { throw new ErrorMotor(422, `No se ha podido abrir "${entrada.name}": puede estar dañado.`); }
+  catch (error) { throw new ErrorMotor(422, `No se ha podido abrir "${entrada.name}": puede estar dañado.`, error); }
   try {
     if (doc.needsPassword()) {
       throw new ErrorMotor(422, `"${entrada.name}" está protegido con contraseña. Quítasela primero.`);

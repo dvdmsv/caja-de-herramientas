@@ -1,3 +1,4 @@
+import { causaInterna, puntosDe, type Causa } from '../informe-fallos';
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse, HttpRequest } from '@angular/common/http';
 import { AlmacenLocal, metadatos } from './almacen';
@@ -288,7 +289,7 @@ export class LocalService {
           signal.throwIfAborted();
           const detalle = error instanceof Error ? ` ${error.message}` : '';
           throw new ErrorMotor(error instanceof ErrorMotor ? error.estado : 422,
-            `No se ha podido convertir "${entrada.name}".${detalle}`);
+            `No se ha podido convertir "${entrada.name}".${detalle}`, error);
         }
       }
       return { files: await guardar(archivos) };
@@ -565,7 +566,7 @@ export class LocalService {
           const mensaje = reconstruccion.huella === null
             ? `"${entrada.name}" no se ha podido abrir: el archivo está dañado o no es un PDF.`
             : `No se ha podido aplanar "${entrada.name}": su estructura interna está dañada y ni reparándolo se ha podido guardar.`;
-          throw new HttpErrorResponse({ status: 422, error: { error: mensaje } });
+          throw new HttpErrorResponse({ status: 422, error: { error: mensaje, causa: causaInterna(error) } });
         }
         resultado = await this.procesar({ ...peticion, archivos: arreglo, reconstruccion }, signal, avance, 'Aplanando documentos');
         reparados.push(entrada.name);
@@ -755,15 +756,16 @@ export class LocalService {
         }
         limpiar(esVistaMarkdown && data.tipo === 'resultado');
         if (data.tipo === 'resultado') resolve(data.resultado);
-        else if (data.estado !== undefined) reject(new HttpErrorResponse({ status: data.estado, error: { error: data.mensaje } }));
-        else reject(new Error(data.mensaje));
+        else if (data.estado !== undefined) reject(new HttpErrorResponse({ status: data.estado, error: { error: data.mensaje, causa: data.causa } }));
+        else reject(Object.assign(new Error(data.mensaje), { causa: data.causa }));
       };
       // Un worker que muere sin contestar: casi siempre es memoria (medido con
       // cuatro Tesseract a la vez), y muy pocas veces un WebView viejo.
-      worker.onerror = () => {
+      worker.onerror = ({ filename, lineno, colno }) => {
         if (terminado) return;
         limpiar();
-        reject(new Error('El motor local se ha detenido, probablemente por falta de memoria. Prueba con un documento más pequeño o cierra otras aplicaciones; si se repite, actualiza Android System WebView.'));
+        const causa: Causa = { tipo: 'MotorDetenido', puntos: puntosDe({ name: '', message: '', stack: `at ${filename}:${lineno}:${colno}` }) };
+        reject(Object.assign(new Error('El motor local se ha detenido, probablemente por falta de memoria. Prueba con un documento más pequeño o cierra otras aplicaciones; si se repite, actualiza Android System WebView.'), { causa }));
       };
       try {
         worker.postMessage(peticion);

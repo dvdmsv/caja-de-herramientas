@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { causaInterna } from '../informe-fallos';
 import { convertirEpub } from './epub';
 import { firmarLocal } from './firma';
 import { leerCodigos } from './codigos';
@@ -119,6 +120,6 @@ addEventListener('message', async ({ data }: MessageEvent<PeticionMotor | HeicDe
     postMessage({ tipo: 'resultado', resultado });
   } catch (error) {
     postMessage({ tipo: 'error', mensaje: error instanceof Error ? error.message : 'No se ha podido procesar el archivo.',
-      estado: error instanceof ErrorMotor ? error.estado : undefined });
+      estado: error instanceof ErrorMotor ? error.estado : undefined, causa: causaInterna(error) });
   }
 });

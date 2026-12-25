@@ -260,7 +260,7 @@ export async function leerCorreo(entrada: EntradaMotor): Promise<{ texto: string
   try { correo = /\.msg$/i.test(entrada.name) ? (await mensajeDeMsg(camposDeMsg(new Uint8Array(bytes)))).correo : await leerEml(bytes); }
   catch (error) {
     if (error instanceof ErrorMotor) throw error;
-    throw new ErrorMotor(422, `No se ha podido leer el correo «${entrada.name}».`);
+    throw new ErrorMotor(422, `No se ha podido leer el correo «${entrada.name}».`, error);
   }
   if (!(correo.de || correo.para || correo.asunto || correo.fecha)) {
     throw new ErrorMotor(422, `«${entrada.name}» no parece un correo: no tiene remitente, destinatario, asunto ni fecha.`);

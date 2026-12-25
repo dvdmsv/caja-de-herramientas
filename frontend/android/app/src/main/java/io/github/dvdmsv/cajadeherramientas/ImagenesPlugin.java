@@ -62,9 +62,9 @@ public class ImagenesPlugin extends Plugin {
             } catch (ImagenDemasiadoGrande e) {
                 call.reject(e.getMessage(), "413");
             } catch (DecodificacionHeic e) {
-                call.reject(e.getMessage(), ERROR_DECODIFICACION, e);
+                call.reject(e.getMessage(), ERROR_DECODIFICACION, e, Rastro.datos(e));
             } catch (Exception e) {
-                call.reject(MENSAJE_DECODIFICACION, e);
+                call.reject(MENSAJE_DECODIFICACION, null, e, Rastro.datos(e));
             }
         });
     }

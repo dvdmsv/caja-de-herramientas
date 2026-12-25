@@ -241,7 +241,8 @@ public class GhostscriptPlugin extends Plugin {
                     if (trabajo.cancelado.get() || fallo != null) descartar(id, trabajo);
                     if (trabajo.cancelado.get()) call.reject("Operación cancelada.", "CANCELADO");
                     else if (fallo != null) {
-                        call.reject(fallo.getMessage() == null ? "El motor no ha podido terminar." : fallo.getMessage());
+                        call.reject(fallo.getMessage() == null ? "El motor no ha podido terminar." : fallo.getMessage(),
+                            null, null, Rastro.datos(fallo));
                     }
                     else call.resolve(resultado);
                 }

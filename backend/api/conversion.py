@@ -32,7 +32,7 @@ import time
 from flask import current_app
 
 import config
-from api import progreso
+from api import progreso, rastro
 from errors import ApiError
 
 # Cuántos de estos trabajos pueden correr a la vez **en cada worker**.
@@ -192,7 +192,8 @@ def ejecutar(orden: list[str], tiempo_limite: int, programa: str, no_disponible:
                        else 'sube el tope de memoria por trabajo del servidor')
             raise ApiError(
                 f'{trabajo} se ha quedado sin memoria con este documento. '
-                f'Prueba con uno más corto, o {remedio}.', 413)
+                f'Prueba con uno más corto, o {remedio}.', 413,
+                rastro.de_programa(programa, resultado.returncode))
         return resultado
     finally:
         _turno.release()

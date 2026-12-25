@@ -4,12 +4,13 @@ import { Subject } from 'rxjs';
 import Swal from 'sweetalert2';
 
 import {
-  AVISO_DESDE_MS, EVENTO_ABIERTOS, EVENTO_ACTUALIZACION, abrirCarpetaDeDatos, acortarCarpeta, actualizacionPendiente,
-  responderActualizacion, aplicarMenuContextual, avisarFin, buscarActualizacionAhora, describirGuardado, elegirCarpeta,
+  AVISO_DESDE_MS, EVENTO_ABIERTOS, EVENTO_ACTUALIZACION, EVENTO_MOTOR, abrirCarpetaDeDatos, acortarCarpeta, actualizacionPendiente,
+  responderActualizacion, aplicarMenuContextual, avisarFin, buscarActualizacionAhora, cierreInesperado, describirGuardado, elegirCarpeta,
   elegirCarpetaDeGuardado, elegirDestino, esFaltaDePermiso, guardarAjustes, guardarConDialogo, guardarEnDestino,
   informacionDeSoporte, leerAjustes, leerMenuContextual, mostrarGuardado, nuevaVentana, progresoTarea, puente,
   recogerAbiertos, reiniciar, textoDelAviso, vaAlVisor, versionDeLaAplicacion,
 } from './escritorio';
+import type { CierreNativo } from './cierres';
 import type { Llegada } from './escritorio';
 import type { AjustesEscritorio, CambiosAjustes, EstadoAjustes } from './ajustes-escritorio';
 import { AvanceTrabajo } from '../shared/progreso';
@@ -359,8 +360,17 @@ export class EscritorioService {
     await abrirCarpetaDeDatos(this.puenteOLanzar());
   }
 
-  async informacionDeSoporte(): Promise<string> {
+  async informacionDeSoporte(): Promise<string[]> {
     return informacionDeSoporte(this.puenteOLanzar());
+  }
+
+  cierreInesperado(): Promise<CierreNativo> {
+    return cierreInesperado(this.puenteOLanzar());
+  }
+
+  /** Cuando se cae el motor con la ventana abierta (`cierres.rs`). */
+  alCaerElMotor(avisar: () => void): void {
+    if (this.tauri) window.addEventListener(EVENTO_MOTOR, () => this.zona.run(avisar));
   }
 
   async reiniciar(): Promise<void> {

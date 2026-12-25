@@ -110,7 +110,9 @@ es). Python (Pyodide) no cabe junto a una foto de 40 MP: no lo cargues en el mis
 trabajo que decodifica imágenes grandes.
 
 La app desactiva el backup automático y la transferencia de sus datos privados.
-No incluye anuncios, cuentas ni analítica. La TSA opcional es el único servicio remoto de procesamiento. No pide acceso
+No incluye anuncios, cuentas ni analítica. El informe de fallos sólo sale si la persona lo comparte: `Rastro.java`
+da la clase y los puntos de un error nativo, nunca su mensaje, y `Cierres.java` pregunta al sistema cómo acabó la vez
+anterior (Android 11 o posterior; en 8 a 10 sólo se detectan los errores de Java). La TSA opcional es el único servicio remoto de procesamiento. No pide acceso
 general al almacenamiento: el usuario selecciona cada archivo y cada destino.
 Las exportaciones temporales se borran al terminar; tras una interrupción se
 limpian en el siguiente arranque.

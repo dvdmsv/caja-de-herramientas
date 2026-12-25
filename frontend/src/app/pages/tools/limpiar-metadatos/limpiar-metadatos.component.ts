@@ -8,7 +8,7 @@ import { PaginaHerramienta } from '../../../shared/pagina-herramienta';
 import { ResultListComponent } from '../../../shared/result-list/result-list.component';
 import { ToolControlsComponent } from '../../../shared/tool-controls/tool-controls.component';
 import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component';
-import { avisoError, mensajeDeError } from '../../../shared/notify';
+import { avisoFallo } from '../../../shared/notify';
 
 @Component({
   selector: 'app-limpiar-metadatos',
@@ -109,7 +109,7 @@ export class LimpiarMetadatosComponent extends PaginaHerramienta {
       },
       error: err => {
         this.inspeccionando = false;
-        avisoError(mensajeDeError(err, 'No se han podido leer los metadatos.'));
+        avisoFallo(err, 'No se han podido leer los metadatos.');
       },
     });
   }

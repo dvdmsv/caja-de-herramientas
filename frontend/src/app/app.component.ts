@@ -17,12 +17,15 @@ import { UsoService } from './core/uso.service';
 import { UsoSesion } from './core/api.service';
 import { duracionDelPlazo } from './shared/uso';
 import { MenuPrincipalComponent } from './shared/menu-principal/menu-principal.component';
+import { AvisoCierreComponent } from './shared/aviso-cierre/aviso-cierre.component';
+import { InformeService } from './shared/informe/informe.service';
 import { UsoSesionComponent } from './shared/uso-sesion/uso-sesion.component';
 import { SIN_SERVIDOR } from './core/plataforma';
 
 @Component({
   selector: 'app-root',
-  imports: [AsyncPipe, RouterOutlet, RouterLink, RouterLinkActive, MenuPrincipalComponent, UsoSesionComponent],
+  imports: [AsyncPipe, RouterOutlet, RouterLink, RouterLinkActive, MenuPrincipalComponent, UsoSesionComponent,
+    AvisoCierreComponent],
   templateUrl: './app.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.component.css',
@@ -58,6 +61,7 @@ export class AppComponent {
     // Dentro de la aplicación de Windows, recoge lo abierto con «Abrir con…».
     // En la web no hace nada.
     this.escritorio.iniciar();
+    void inject(InformeService).iniciar();
     const zona = inject(NgZone);
     inject(AvisosTrabajosService).escucharApertura(() => {
       void zona.run(() => this.router.navigate(['/trabajos']));

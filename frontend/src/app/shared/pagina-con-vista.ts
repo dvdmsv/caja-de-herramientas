@@ -3,7 +3,7 @@ import { Directive, OnDestroy } from '@angular/core';
 import { Subscription } from 'rxjs';
 
 import { PaginaHerramienta } from './pagina-herramienta';
-import { avisoError, mensajeDeError } from './notify';
+import { avisoFallo } from './notify';
 
 /**
  * Una página de herramienta que enseña cómo va a quedar el resultado.
@@ -151,7 +151,7 @@ export abstract class PaginaConVista extends PaginaHerramienta implements OnDest
           }
           this.previsualizando = false;
           this.olvidarVista();
-          avisoError(mensajeDeError(err, 'No se ha podido preparar la vista previa.'));
+          avisoFallo(err, 'No se ha podido preparar la vista previa.');
         },
       });
   }

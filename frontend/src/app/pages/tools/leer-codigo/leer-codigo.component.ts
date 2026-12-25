@@ -5,7 +5,7 @@ import { CampoLeido, desglosar } from '../../../shared/codigos';
 import { FileQueueComponent } from '../../../shared/file-queue/file-queue.component';
 import { PaginaHerramienta } from '../../../shared/pagina-herramienta';
 import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component';
-import { avisoError, avisoExito, mensajeDeError } from '../../../shared/notify';
+import { avisoError, avisoExito, avisoFallo } from '../../../shared/notify';
 import { copiarAlPortapapeles } from '../../../shared/portapapeles';
 
 /**
@@ -42,7 +42,7 @@ export class LeerCodigoComponent extends PaginaHerramienta {
       error: err => {
         this.leyendo = false;
         this.informes = [];
-        avisoError(mensajeDeError(err, 'No se han podido leer los códigos.'));
+        avisoFallo(err, 'No se han podido leer los códigos.');
       },
     });
   }

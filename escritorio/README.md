@@ -354,9 +354,16 @@ no cambia nunca:
     borra las sesiones al volver a arrancar. Si
     una actualización ha dejado algo, sale también: se borra solo al volver a
     abrir, pero no ocupa sitio sin que se sepa.
-  - **Ayuda**: «Copiar información para soporte» (`soporte.rs`: versión,
-    Windows, memoria, ajustes cambiados y el final del registro; sin nombres de
-    archivo) y la carpeta de registros.
+  - **Ayuda**: el informe de fallos, el mismo que en la Web y Android (ver el
+    `README.md` de la raíz), y la carpeta de registros. De aquí salen Windows, la
+    memoria y los ajustes cambiados (`soporte.rs`). Hasta la 0.6.0 se copiaba
+    también el final de `backend.log`, donde **sí** podían ir nombres y rutas de
+    archivos: ya no, y el registro sólo se ve abriendo la carpeta.
+  - **Los cierres inesperados** los ve `cierres.rs`: el motor, al cerrarse su
+    salida; la aplicación, con una marca (`en-marcha.txt`) que se quita al salir,
+    reiniciar o actualizar. Lleva la versión, el inicio de sesión y la hora de
+    arranque de Windows, para que apagar el equipo o instalar otra versión encima
+    no cuenten. Una salida nueva a propósito tiene que llamar a `cierres::acabar`.
   - **Avanzado**: memoria máxima, prioridad baja, tamaño máximo de subida,
     espacio por ventana y servidor de sello de tiempo (para «Firmar con certificado» y «Marca de tiempo»). **Se aplican al volver a
     abrir** (el job y las variables de entorno del backend se fijan al
