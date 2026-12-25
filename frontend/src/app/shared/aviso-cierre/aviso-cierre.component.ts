@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
 import { avisoError, mensajeDeError } from '../notify';
 import { InformeService } from '../informe/informe.service';
@@ -11,8 +11,8 @@ import { InformeService } from '../informe/informe.service';
   selector: 'app-aviso-cierre',
   template: `
     <div role="status">
-      @if (cierre()) {
-        <div class="franja border-bottom">
+      @if (cierre() === 'motor' || (cierre() && !completa())) {
+        <div class="franja border-bottom" [class.franja--motor]="cierre() === 'motor'">
           <div class="container franja__contenido">
             <p class="mb-0">{{ texto() }}</p>
             <div class="franja__botones">
@@ -31,6 +31,8 @@ import { InformeService } from '../informe/informe.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AvisoCierreComponent {
+  /** En el visor, que ocupa toda la pantalla, espera a que se salga de él. */
+  readonly completa = input(false);
   readonly informe = inject(InformeService);
   readonly cierre = this.informe.cierre.asReadonly();
   readonly texto = computed(() => ({
