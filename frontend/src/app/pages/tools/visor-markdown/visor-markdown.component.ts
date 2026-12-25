@@ -4,7 +4,7 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { filter, finalize, first, map, switchMap, type Subscription } from 'rxjs';
 
 import { FileQueueComponent } from '../../../shared/file-queue/file-queue.component';
-import { avisoError, mensajeDeError } from '../../../shared/notify';
+import { avisoError, avisoFallo, mensajeDeError } from '../../../shared/notify';
 import { PaginaHerramienta } from '../../../shared/pagina-herramienta';
 import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component';
 import { nombreDelTexto } from './nombre';
@@ -154,7 +154,7 @@ export class VisorMarkdownComponent extends PaginaHerramienta implements OnDestr
       const blob = new Blob([this.texto], { type: 'text/markdown;charset=utf-8' });
       await this.api.guardarArchivo(blob, `${nombreDelTexto(this.texto)}.md`);
     } catch (err) {
-      avisoError(mensajeDeError(err, 'No se ha podido guardar el archivo.'));
+      avisoFallo(err, 'No se ha podido guardar el archivo.');
     } finally {
       this.descargando = null;
     }
@@ -219,7 +219,7 @@ export class VisorMarkdownComponent extends PaginaHerramienta implements OnDestr
       },
       error: err => {
         this.cargando = false;
-        avisoError(mensajeDeError(err, 'No se ha podido preparar la vista.'));
+        avisoFallo(err, 'No se ha podido preparar la vista.');
       },
     });
   }

@@ -23,7 +23,7 @@ import {
 } from '../../core/pdf.service';
 import { VisorRenderService } from '../../core/visor-render.service';
 import {
-  avisoError, avisoExito, aviso, confirmar, mensajeDeError, pedirContrasena,
+  aviso, avisoError, avisoExito, avisoFallo, confirmar, mensajeDeError, pedirContrasena,
 } from '../../shared/notify';
 import { IDS_DE_DATO, nombreDeDato } from '../../shared/datos-personales';
 import { avisosSinRevisar } from '../../shared/sin-revisar';
@@ -918,7 +918,7 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
       const contenido = await this.documento!.contenidoDeAdjunto(adjunto.id);
       await this.api.guardarArchivo(new Blob([contenido as BlobPart]), adjunto.nombre);
     } catch (err) {
-      avisoError(mensajeDeError(err, 'No se ha podido guardar el adjunto.'));
+      avisoFallo(err, 'No se ha podido guardar el adjunto.');
     }
   }
 
@@ -1229,7 +1229,7 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
       this.elegirHerramienta('tachar');
       this.refrescarMarcas();
     } catch (err) {
-      if (apertura === this.apertura) avisoError(mensajeDeError(err, 'No se han podido buscar los datos personales.'));
+      if (apertura === this.apertura) avisoFallo(err, 'No se han podido buscar los datos personales.');
     } finally {
       if (apertura === this.apertura) {
         this.buscandoDatos = false;
@@ -1620,7 +1620,7 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
       this.memoria.guardar(this.huella, this.recuerdoActual(false));
       avisoExito('Documento guardado');
     } catch (err) {
-      if (apertura === this.apertura) avisoError(mensajeDeError(err, 'No se han podido guardar los cambios.'));
+      if (apertura === this.apertura) avisoFallo(err, 'No se han podido guardar los cambios.');
     } finally {
       if (apertura === this.apertura) this.guardando = false;
       this.cd.markForCheck();
@@ -1698,7 +1698,7 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
       }
     } catch (err) {
       if (!cancelar.signal.aborted && (err as { name?: string })?.name !== 'AbortError') {
-        avisoError(mensajeDeError(err, 'No se ha podido preparar la impresión.'));
+        avisoFallo(err, 'No se ha podido preparar la impresión.');
       }
     } finally {
       this.imprimiendo = null;
@@ -1723,7 +1723,7 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     }
     if (this.resultado) {
       this.api.descargar(this.resultado).subscribe({
-        error: err => avisoError(mensajeDeError(err, 'No se ha podido descargar el archivo.')),
+        error: err => avisoFallo(err, 'No se ha podido descargar el archivo.'),
       });
     }
   }
@@ -1736,7 +1736,7 @@ export class VisorComponent implements AfterViewInit, OnDestroy {
     try {
       await this.api.guardarArchivo(this.archivo, this.archivo.name);
     } catch (err) {
-      avisoError(mensajeDeError(err, 'No se ha podido guardar la copia.'));
+      avisoFallo(err, 'No se ha podido guardar la copia.');
     }
   }
 

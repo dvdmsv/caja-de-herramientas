@@ -8,7 +8,7 @@ import { PaginaHerramienta } from '../../../shared/pagina-herramienta';
 import { ResultListComponent } from '../../../shared/result-list/result-list.component';
 import { ToolControlsComponent } from '../../../shared/tool-controls/tool-controls.component';
 import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component';
-import { avisoError, mensajeDeError } from '../../../shared/notify';
+import { avisoFallo } from '../../../shared/notify';
 
 interface OpcionResolucion {
   id: string;
@@ -55,7 +55,7 @@ export class PdfAImagenComponent extends PaginaHerramienta implements OnInit {
           this.formato = formatos[0]?.id ?? '';
         }
       },
-      error: err => avisoError(mensajeDeError(err, 'No se han podido cargar los formatos.')),
+      error: err => avisoFallo(err, 'No se han podido cargar los formatos.'),
     });
   }
 

@@ -1,0 +1,43 @@
+.franja {
+  background-color: var(--bs-tertiary-bg);
+}
+
+/* Se cae a mitad de lo que se esté haciendo, quizá con la página desplazada o en
+   el visor: en su sitio quedaba fuera de la vista. Encima de la barra, porque
+   hasta reiniciar no funciona nada. */
+.franja--motor {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1030;
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 25%);
+}
+
+.franja__contenido {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-block: 0.5rem;
+}
+
+.franja__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/*
+ * ESTRECHA (core/pantalla.ts): el texto y los botones no caben en una línea, y
+ * al partirse los botones quedaban sueltos a la izquierda, cada uno de un ancho.
+ * Se reparten la línea de abajo a partes iguales.
+ */
+@media (max-width: 575.98px) {
+  .franja__botones {
+    width: 100%;
+  }
+
+  .franja__botones .btn {
+    flex: 1 1 auto;
+  }
+}

@@ -61,7 +61,8 @@ final class MotorGhostscript {
             }
             if(cancelado.get())throw new IOException("Operación cancelada.");
             if((proceso.exitValue()!=0 && !(qpdf && proceso.exitValue()==3)) || !salida.isFile() || salida.length()==0)
-                throw new IOException("No se ha podido convertir el PDF. Comprueba que no esté dañado ni protegido con contraseña.");
+                throw new Rastro.MotorFallido((qpdf ? "qpdf" : "gs") + ".codigo" + proceso.exitValue(),
+                    "No se ha podido convertir el PDF. Comprueba que no esté dañado ni protegido con contraseña.");
             if(salida.length()>MAX_SALIDA)throw new IOException("El resultado supera 250 MB.");
             try(InputStream in=new FileInputStream(salida)) {
                 byte[] magic=new byte[5];

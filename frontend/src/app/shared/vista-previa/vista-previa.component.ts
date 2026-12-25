@@ -11,7 +11,7 @@ import { ApiService, ArchivoServidor } from '../../core/api.service';
 import { TraspasoService } from '../../core/traspaso.service';
 import { PesoPipe } from '../peso.pipe';
 import { TipoVistaPrevia, tipoDeVistaPrevia } from '../tipos-archivo';
-import { avisoError, mensajeDeError } from '../notify';
+import { avisoFallo } from '../notify';
 import { SIN_SERVIDOR } from '../../core/plataforma';
 
 /**
@@ -98,7 +98,7 @@ export class VistaPreviaComponent implements OnChanges, OnDestroy {
       return;
     }
     this.api.descargar(this.archivo).subscribe({
-      error: err => avisoError(mensajeDeError(err, 'No se ha podido descargar el archivo.')),
+      error: err => avisoFallo(err, 'No se ha podido descargar el archivo.'),
     });
   }
 
@@ -117,7 +117,7 @@ export class VistaPreviaComponent implements OnChanges, OnDestroy {
       error: err => {
         this.cargando = false;
         this.cerrado.emit();
-        avisoError(mensajeDeError(err, 'No se ha podido abrir el archivo.'));
+        avisoFallo(err, 'No se ha podido abrir el archivo.');
       },
     });
   }

@@ -10,7 +10,7 @@ import { PaginaHerramienta } from '../../../shared/pagina-herramienta';
 import { ResultListComponent } from '../../../shared/result-list/result-list.component';
 import { ToolControlsComponent } from '../../../shared/tool-controls/tool-controls.component';
 import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component';
-import { avisoError, mensajeDeError } from '../../../shared/notify';
+import { avisoError, avisoFallo, mensajeDeError } from '../../../shared/notify';
 import { LienzoFirmaComponent } from '../../../shared/firma/lienzo-firma.component';
 import { PizarraComponent } from '../../../shared/firma/pizarra.component';
 import { BovedaService } from '../../../core/boveda.service';
@@ -300,7 +300,7 @@ export class FirmarComponent extends PaginaHerramienta implements OnDestroy {
       error: err => {
         firma.preparando = false;
         firma.fallo = true;
-        avisoError(mensajeDeError(err, 'No se ha podido preparar la firma.'));
+        avisoFallo(err, 'No se ha podido preparar la firma.');
       },
     });
   }

@@ -10,6 +10,16 @@ if (firma.any { System.getenv(it) } && !conFirma) {
 def VERSION = System.getenv('CAJA_VERSION_NAME') ?: '0.8.0'
 if (!(VERSION ==~ /\d+\.\d+\.\d+/)) throw new GradleException("CAJA_VERSION_NAME tiene que ser X.Y.Z, no «${VERSION}».")
 
+// La revisión, para saber qué código es el de un informe de fallos. Sin git, vacía.
+def revision = ''
+try {
+    revision = providers.exec {
+        workingDir rootProject.projectDir
+        commandLine 'git', 'rev-parse', '--short=12', 'HEAD'
+        ignoreExitValue = true
+    }.standardOutput.asText.get().trim()
+} catch (Exception ignorada) { }
+
 def tsaUrl = (System.getenv('TSA_URL') ?: '').trim() ?: 'https://freetsa.org/tsr'
 try {
     def uri = new URI(tsaUrl)
@@ -51,6 +61,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode codigoDeVersion(VERSION) * 10
         versionName VERSION
+        buildConfigField 'String', 'REVISION', groovy.json.JsonOutput.toJson(revision)
         buildConfigField 'String', 'TSA_URL', groovy.json.JsonOutput.toJson(tsaUrl)
         buildConfigField 'int', 'TSA_TIMEOUT_SECONDS', tsaEspera.toInteger().toString()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

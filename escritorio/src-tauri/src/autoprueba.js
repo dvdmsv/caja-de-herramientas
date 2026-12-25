@@ -47,6 +47,10 @@
     // Sin versión nueva contesta `null`; lo que importa es que conteste él.
     actualizacion: await probar(() => t.invoke('actualizacion_pendiente')),
     ajustes: await probar(() => t.invoke('leer_ajustes')),
+    soporte: await probar(() => t.invoke('informacion_de_soporte')),
+    cierre: await probar(() => t.invoke('cierre_inesperado')),
+    // Si la vez anterior acabó mal, la página ya lo ha preguntado y apuntado.
+    fallos: localStorage.getItem('caja-fallos'),
   };
   await t.invoke('resultado_autoprueba', { resultado: JSON.stringify(resultado) });
 })();

@@ -14,8 +14,9 @@ import { sinAhorro } from './ahorro';
 import {
   conEsperaDeLote, EstadoLote, FalloDeLote, finalDelLote, sumarResumen, textoDelLote,
 } from './lote';
-import { aviso, avisoError, avisoExito, avisoInfo, mensajeDeError } from './notify';
+import { aviso, avisoErrorConInforme, avisoExito, avisoFallo, avisoInfo, mensajeDeError } from './notify';
 import { AvanceTrabajo, avance, EstadoTrabajo } from './progreso';
+import { esInformable } from '../core/informe-fallos';
 import { repartirSubida } from './subida';
 import { queElegir } from './tipos-archivo';
 
@@ -288,6 +289,7 @@ export abstract class PaginaHerramienta {
     const fallos: FalloDeLote[] = [];
     let hechos = 0;
     let cancelado = false;
+    let informable = false;
 
     for (const [indice, archivo] of cola.entries()) {
       if (this.cancelando) {
@@ -307,6 +309,7 @@ export abstract class PaginaHerramienta {
           cancelado = true;
           break;
         }
+        informable ||= esInformable(err);
         fallos.push({ nombre: archivo.name, mensaje: mensajeDeError(err, 'No se ha podido completar.') });
       }
     }
@@ -321,8 +324,8 @@ export abstract class PaginaHerramienta {
     switch (final.tipo) {
       case 'exito': this.avisarExito(); break;
       case 'info': avisoInfo(final.texto); break;
-      case 'aviso': aviso(final.texto); break;
-      case 'error': avisoError(final.texto); break;
+      case 'aviso': informable ? avisoErrorConInforme(final.texto, true) : aviso(final.texto); break;
+      case 'error': avisoErrorConInforme(final.texto, informable); break;
     }
   }
 
@@ -345,7 +348,7 @@ export abstract class PaginaHerramienta {
       error: err => {
         this.cancelando = false;
         this.actualizarSeguimiento();
-        avisoError(mensajeDeError(err, 'No se ha podido cancelar el trabajo.'));
+        avisoFallo(err, 'No se ha podido cancelar el trabajo.');
       },
     });
   }
@@ -439,7 +442,7 @@ export abstract class PaginaHerramienta {
   empezarDeCero(): void {
     // El reinicio lo hace `alVaciarSesion`, igual que si se vacía desde la barra.
     this.usoSesion.vaciar().subscribe({
-      error: err => avisoError(mensajeDeError(err, 'No se han podido borrar los archivos.')),
+      error: err => avisoFallo(err, 'No se han podido borrar los archivos.'),
     });
   }
 
@@ -528,10 +531,10 @@ export abstract class PaginaHerramienta {
  */
 function avisar(err: unknown, respaldo: string): void {
   const codigo = (err as { status?: number })?.status;
-  const texto = mensajeDeError(err, respaldo);
-  if (codigo === 429 || codigo === 503) {
-    avisoInfo(texto);
+  // Un 503 con causa no es saturación: el trabajo se cayó, y repetirlo no lo arregla.
+  if ((codigo === 429 || codigo === 503) && !esInformable(err)) {
+    avisoInfo(mensajeDeError(err, respaldo));
   } else {
-    avisoError(texto);
+    avisoFallo(err, respaldo);
   }
 }

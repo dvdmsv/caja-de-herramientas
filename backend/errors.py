@@ -9,12 +9,17 @@ import config
 
 
 class ApiError(Exception):
-    """Error esperado: se traduce a una respuesta JSON con su código."""
+    """Error esperado: se traduce a una respuesta JSON con su código.
 
-    def __init__(self, message: str, status: int = 400):
+    `causa` (`api/rastro.py`) es para cuando lo que ha fallado no es cosa de quien
+    lo usa: con ella, el aviso ofrece ver un informe que puede enviar.
+    """
+
+    def __init__(self, message: str, status: int = 400, causa: dict | None = None):
         super().__init__(message)
         self.message = message
         self.status = status
+        self.causa = causa
 
 
 # Las bibliotecas que leen los archivos. Lo que dicen al fallar está en inglés y
@@ -44,10 +49,33 @@ def _sin_detalle_interno(err: ApiError) -> str:
     return f'{mensaje}{dano}.'
 
 
+def _causa(err: ApiError) -> dict | None:
+    """Lo que hay que contar en un informe, o `None` si no hay nada que arreglar aquí.
+
+    No lo hay cuando el error lo ha escrito la herramienta por algo que puede
+    resolver quien la usa (el formato, la contraseña, el tamaño, la cola).
+    """
+    from api import rastro
+
+    if err.causa is not None:
+        return err.causa
+    origen = err.__cause__ or err.__context__
+    if origen is not None and err.status in (422, 500) and 'Password' not in type(origen).__name__ \
+            and type(origen).__module__.split('.')[0] in _BIBLIOTECAS:
+        return rastro.de(origen)
+    return rastro.de(err) if err.status == 500 else None
+
+
+def _respuesta(mensaje: str, estado: int, causa: dict | None = None):
+    return jsonify({'error': mensaje, **({'causa': causa} if causa else {})}), estado
+
+
 def register_error_handlers(app):
+    from api import rastro
+
     @app.errorhandler(ApiError)
     def _handle_api_error(err: ApiError):
-        return jsonify({'error': _sin_detalle_interno(err)}), err.status
+        return _respuesta(_sin_detalle_interno(err), err.status, _causa(err))
 
     @app.errorhandler(RequestEntityTooLarge)
     def _handle_too_large(_err):
@@ -74,7 +102,7 @@ def register_error_handlers(app):
             return jsonify({'error': 'El resultado no cabe en el espacio disponible. '
                                      'Prueba con un archivo más pequeño.'}), 413
         app.logger.exception('Error del sistema: %s', err)
-        return jsonify({'error': 'Error interno del servidor.'}), 500
+        return _respuesta('Error interno del servidor.', 500, rastro.de(err))
 
     @app.errorhandler(HTTPException)
     def _handle_http(err: HTTPException):
@@ -97,7 +125,7 @@ def register_error_handlers(app):
         # herramienta no lo haya previsto. Por el nombre: `web` no carga PyMuPDF.
         if type(err).__name__ == 'FileDataError':
             app.logger.warning('PDF que no se puede abrir: %s', err)
-            return jsonify({'error': 'No se ha podido abrir el PDF: puede estar dañado.'}), 422
+            return _respuesta('No se ha podido abrir el PDF: puede estar dañado.', 422, rastro.de(err))
 
         app.logger.exception('Error no controlado: %s', err)
-        return jsonify({'error': 'Error interno del servidor.'}), 500
+        return _respuesta('Error interno del servidor.', 500, rastro.de(err))

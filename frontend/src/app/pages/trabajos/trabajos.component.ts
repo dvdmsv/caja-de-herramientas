@@ -2,7 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 
 import { TrabajosService } from '../../core/trabajos.service';
 import { ResultListComponent } from '../../shared/result-list/result-list.component';
-import { avisoError, mensajeDeError } from '../../shared/notify';
+import { avisoError, avisoFallo } from '../../shared/notify';
 
 @Component({
   imports: [ResultListComponent],
@@ -131,7 +131,7 @@ export class TrabajosComponent implements OnInit {
     try { await this.servicio.abrirSesionAnterior(id); }
     catch (error) {
       void this.servicio.consultarSesionesAnteriores();
-      avisoError(mensajeDeError(error, 'No se ha podido abrir la sesión anterior.'));
+      avisoFallo(error, 'No se ha podido abrir la sesión anterior.');
     } finally { this.abriendoAnterior.set(false); }
   }
 }

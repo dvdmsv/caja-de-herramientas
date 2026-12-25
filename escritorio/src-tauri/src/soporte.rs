@@ -1,55 +1,34 @@
-//! «Ayuda y diagnóstico», en Ajustes: el texto de «Copiar información para
-//! soporte» y la carpeta de datos.
+//! «Ayuda y diagnóstico», en Ajustes: lo que Windows pone en el informe de
+//! fallos y la carpeta de datos.
 //!
-//! Cuando alguien escribe con un fallo, lo que hace falta saber es qué versión
-//! tiene, en qué Windows, con cuánta memoria y qué dijo el backend. Todo eso está
-//! en su equipo y no en el correo; esto lo junta en un texto para pegar.
-//!
-//! **No lleva nombres de archivos ni su contenido**, y la página lo dice antes
-//! de copiar. El registro del backend tampoco los apunta: registra errores y
-//! rutas de la API, no lo que se sube.
+//! El informe lo compone la página (`core/informe-fallos.ts`), igual en la Web,
+//! Windows y Android; de aquí salen el sistema, la memoria y los ajustes
+//! avanzados cambiados. **Nada del registro del backend**: ahí pueden aparecer
+//! nombres y rutas de archivos (hasta la 0.6.0 se copiaban sus últimas líneas).
 
-use std::fs;
 use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager};
 
 use crate::ajustes::Avanzado;
 
-/// Cuántas líneas del final del registro del backend van en el texto.
-const LINEAS_DEL_REGISTRO: usize = 40;
-
 /// `%LOCALAPPDATA%\merge-pdf`: registros, ajustes y archivos de trabajo.
 pub fn carpeta_de_datos(app: &AppHandle) -> Option<PathBuf> {
     Some(app.path().local_data_dir().ok()?.join("merge-pdf"))
 }
 
-pub fn informacion(app: &AppHandle, aplicado: &Avanzado) -> String {
-    let mut texto = vec![
-        format!("Caja de herramientas {}", app.package_info().version),
-        format!("Windows: {}", version_de_windows()),
-        format!("Memoria: {}", memoria()),
-        format!("Núcleos: {}", std::thread::available_parallelism().map_or(0, |n| n.get())),
-    ];
+pub fn informacion(aplicado: &Avanzado) -> Vec<String> {
     let cambiados = ajustes_cambiados(aplicado);
-    texto.push(if cambiados.is_empty() {
-        "Ajustes avanzados: los de serie".into()
-    } else {
-        format!("Ajustes avanzados: {}", cambiados.join(", "))
-    });
-
-    let carpeta = carpeta_de_datos(app);
-    for (titulo, archivo, lineas) in [("Registro del backend", "backend.log", LINEAS_DEL_REGISTRO),
-                                     ("Registro del job", "backend.job.log", 10)] {
-        let Some(contenido) = carpeta.as_ref().and_then(|c| fs::read_to_string(c.join(archivo)).ok()) else {
-            continue;
-        };
-        let todas: Vec<&str> = contenido.lines().collect();
-        texto.push(String::new());
-        texto.push(format!("--- {titulo} (últimas {} líneas) ---", lineas.min(todas.len())));
-        texto.extend(todas[todas.len().saturating_sub(lineas)..].iter().map(|linea| linea.to_string()));
-    }
-    texto.join("\n")
+    vec![
+        format!("Sistema: {}", version_de_windows()),
+        format!("Núcleos disponibles: {}", std::thread::available_parallelism().map_or(0, |n| n.get())),
+        format!("Memoria: {}", memoria()),
+        if cambiados.is_empty() {
+            "Ajustes avanzados: los de serie".into()
+        } else {
+            format!("Ajustes avanzados: {}", cambiados.join(", "))
+        },
+    ]
 }
 
 fn ajustes_cambiados(avanzado: &Avanzado) -> Vec<String> {

@@ -9,7 +9,7 @@ import {
 } from '../../core/tools';
 import { prepararTraspaso, TraspasoService } from '../../core/traspaso.service';
 import { MARCO_HERRAMIENTA } from '../marco-herramienta';
-import { avisoError, mensajeDeError } from '../notify';
+import { avisoFallo } from '../notify';
 
 interface GrupoDestinos {
   categoria: Categoria;
@@ -83,7 +83,7 @@ export class UsarEnComponent {
       this.abierto = false;
       await this.router.navigateByUrl(rutaDe(herramienta));
     } catch (err) {
-      avisoError(mensajeDeError(err, 'No se ha podido pasar el archivo a la otra herramienta.'));
+      avisoFallo(err, 'No se ha podido pasar el archivo a la otra herramienta.');
     } finally {
       this.cargando = false;
     }

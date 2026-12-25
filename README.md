@@ -829,6 +829,37 @@ ya comprimida, centrada y sin deformar. Con el tamaño "como la imagen" la pági
 mide lo que la imagen (según sus ppp, o 96 si no los declara) y se limita a unos
 70 cm de lado para que un JPG de muchos megapíxeles no acabe siendo un póster.
 
+### El informe de fallos
+
+No hay telemetría: ni analítica, ni avisos automáticos, ni un servidor que los
+recoja. Cuando algo falla por dentro, el aviso ofrece **«Ver informe»**, igual en
+la Web, Windows y Android: se enseña el texto entero y es la persona quien lo
+comparte, lo copia o lo guarda. También está en *Ajustes → Ayuda y diagnóstico*,
+donde se pueden borrar los fallos apuntados.
+
+- **Lleva** la versión, el equipo (sistema, navegador o modelo de teléfono,
+  memoria), y de cada fallo la fecha, la herramienta, el código, la clase del error,
+  los puntos del código por los que pasó y cuántos archivos eran, con su extensión y
+  un tramo de tamaño.
+- **No lleva** mensajes de error, nombres, rutas, contenido, opciones, contraseñas
+  ni ningún identificador. No se limpia un texto: se construye con una lista cerrada
+  de campos validados (`core/informe-fallos.ts`), porque el mensaje de una
+  biblioteca suele traer el nombre del archivo.
+- **No se ofrece** en lo que puede arreglar quien la usa: el formato, la
+  contraseña, el tamaño, la cola llena o cancelar.
+- Se guardan como mucho quince fallos y siete días, en el navegador o la
+  aplicación de esa persona.
+- Si se cierra sola trabajando (la pestaña, la aplicación o el motor de Windows),
+  al volver sale una franja que no interrumpe, una vez (`core/cierres.ts`).
+
+Compartir usa la hoja del sistema, y los navegadores sólo la dan con HTTPS: por
+HTTP quedan «Copiar» y «Guardar».
+
+El servidor manda dónde ha fallado en la `causa` de la respuesta
+(`backend/api/rastro.py`). En Android los puntos son del JavaScript comprimido:
+`node scripts/descifrar-informe.mjs informe.txt` recompila esa revisión y los
+traduce a líneas del código.
+
 ## Puesta en marcha
 
 ### Con Docker (recomendado, y es como corre en producción)

@@ -24,7 +24,7 @@ from flask import Blueprint, current_app, jsonify
 
 import config
 from api import limites
-from api import conversion, current_session, params, progreso
+from api import conversion, current_session, params, progreso, rastro
 from errors import ApiError
 from storage import storage, cambiar_extension
 
@@ -75,7 +75,7 @@ def documento_a_pdf():
     with storage.lote_salidas(session_id) as reservar, tempfile.TemporaryDirectory() as temporal:
         with progreso.estimando('Convirtiendo con LibreOffice',
                                 ARRANQUE + len(entradas) * SEGUNDOS_POR_DOCUMENTO):
-            _convertir([origen for _, origen in entradas], temporal)
+            codigo = _convertir([origen for _, origen in entradas], temporal)
 
         for record, origen in entradas:
             # LibreOffice nombra la salida como el archivo de entrada, que en
@@ -83,7 +83,8 @@ def documento_a_pdf():
             generado = os.path.join(temporal, os.path.splitext(os.path.basename(origen))[0] + '.pdf')
             if not os.path.isfile(generado):
                 raise ApiError(f'No se ha podido convertir "{record.name}": puede estar dañado '
-                               'o protegido con contraseña.', 422)
+                               'o protegido con contraseña.', 422,
+                               rastro.de_programa('soffice', codigo))
             destino, salida = reservar(cambiar_extension(record.name, '.pdf'))
             shutil.move(generado, destino)
             resultados.append(storage.commit_output(session_id, salida).to_json())
@@ -91,8 +92,8 @@ def documento_a_pdf():
     return jsonify({'files': resultados}), 201
 
 
-def _convertir(origenes: list[str], carpeta_salida: str) -> None:
-    """Pasa todos los documentos a PDF de una tacada."""
+def _convertir(origenes: list[str], carpeta_salida: str) -> int:
+    """Pasa todos los documentos a PDF de una tacada. Devuelve el código de salida."""
     # Perfil de usuario propio y desechable: LibreOffice se niega a arrancar dos
     # veces sobre el mismo, y aquí las peticiones vienen seguidas.
     with tempfile.TemporaryDirectory() as perfil:
@@ -117,3 +118,4 @@ def _convertir(origenes: list[str], carpeta_salida: str) -> None:
     if resultado.returncode != 0:
         current_app.logger.warning('soffice salió con %s: %s', resultado.returncode,
                                    (resultado.stderr or '').strip()[:500])
+    return resultado.returncode

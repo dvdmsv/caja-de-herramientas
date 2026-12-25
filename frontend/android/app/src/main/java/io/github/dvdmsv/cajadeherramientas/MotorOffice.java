@@ -29,7 +29,7 @@ final class MotorOffice {
         Intent destino = new Intent(context, OfficeService.class);
         Conexion conexion = new Conexion(dir, extension, cancelado);
         if (!context.bindService(destino, conexion, Context.BIND_AUTO_CREATE)) {
-            throw new IOException("No se ha podido iniciar Office.");
+            throw new Rastro.MotorFallido("office.iniciar", "No se ha podido iniciar Office.");
         }
         try (conexion) {
             long desde = System.nanoTime();
@@ -45,8 +45,8 @@ final class MotorOffice {
                 } catch (TimeoutException ignorado) { /* vuelve a comprobar la cancelación */ }
             }
             if (cancelado.get()) throw new IOException("Operación cancelada.");
-            String error = conexion.resultado.get();
-            if (error != null) throw new IOException(error);
+            IOException error = conexion.resultado.get();
+            if (error != null) throw error;
         } finally {
             context.unbindService(conexion);
             if (conexion.sinProcesoActivo()) limpiarTemporales(context);
@@ -60,20 +60,30 @@ final class MotorOffice {
         }
     }
 
+    /** Lo que contesta el otro proceso: el texto para la persona y, si es un fallo de dentro, dónde. */
+    private static IOException fallo(Bundle datos) {
+        String mensaje = datos.getString("error"), tipo = datos.getString("tipo");
+        if (mensaje == null) return null;
+        java.util.List<String> puntos = datos.getStringArrayList("puntos");
+        return tipo == null ? new IOException(mensaje)
+            : new Rastro.MotorFallido(new Rastro(tipo, puntos == null ? new java.util.ArrayList<>() : puntos), mensaje);
+    }
+
     private static final class Conexion implements ServiceConnection, AutoCloseable {
         private final File directorio;
         private final String extension;
         private final AtomicBoolean cancelado;
-        private final CompletableFuture<String> resultado = new CompletableFuture<>();
+        private final CompletableFuture<IOException> resultado = new CompletableFuture<>();
         private final CompletableFuture<Void> procesoCerrado = new CompletableFuture<>();
         private final Handler recepcion = new Handler(Looper.getMainLooper(), mensaje -> {
-            if (mensaje.what == RESULTADO) resultado.complete(mensaje.getData().getString("error"));
+            if (mensaje.what == RESULTADO) resultado.complete(fallo(mensaje.getData()));
             return true;
         });
         private final IBinder.DeathRecipient muerte = () -> {
             procesoCerrado.complete(null);
             // Una respuesta que ya está en la cola principal precede al cierre.
-            recepcion.post(() -> resultado.complete("El motor Office se ha cerrado antes de terminar."));
+            recepcion.post(() -> resultado.complete(
+                new Rastro.MotorFallido("office.cerrado", "El motor Office se ha cerrado antes de terminar.")));
         };
         private final Messenger respuesta = new Messenger(recepcion);
         private IBinder remoto;
@@ -99,7 +109,7 @@ final class MotorOffice {
                 orden.setData(datos);
                 new Messenger(binder).send(orden);
             } catch (RemoteException error) {
-                resultado.complete("No se ha podido iniciar Office.");
+                resultado.complete(new Rastro.MotorFallido("office.iniciar", "No se ha podido iniciar Office."));
                 if (!binder.isBinderAlive()) procesoCerrado.complete(null);
             }
         }
@@ -111,7 +121,7 @@ final class MotorOffice {
 
         @Override
         public void onNullBinding(ComponentName nombre) {
-            resultado.complete("No se ha podido iniciar Office.");
+            resultado.complete(new Rastro.MotorFallido("office.iniciar", "No se ha podido iniciar Office."));
         }
 
         synchronized boolean sinProcesoActivo() {

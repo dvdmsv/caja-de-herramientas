@@ -17,7 +17,7 @@ import pikepdf
 from flask import Blueprint, current_app, jsonify
 
 import config
-from api import conversion, current_session, params, progreso
+from api import conversion, current_session, params, progreso, rastro
 from api.pdf_grises import preparar_grises, reintegrar_grises
 from errors import ApiError
 from storage import storage, nombre_seguro
@@ -109,5 +109,6 @@ def _convertir(origen: str, destino: str) -> None:
         if resultado.returncode != 0 or not os.path.isfile(provisional) or not os.path.getsize(provisional):
             current_app.logger.warning('gs salió con %s: %s', resultado.returncode,
                                        (resultado.stderr or '').strip()[:500])
-            raise ApiError('No se ha podido pasar el PDF a grises: puede estar dañado.', 422)
+            raise ApiError('No se ha podido pasar el PDF a grises: puede estar dañado.', 422,
+                           rastro.de_programa('gs', resultado.returncode))
         reintegrar_grises(origen, provisional, destino)

@@ -12,7 +12,7 @@ import { PaginaHerramienta } from '../../../shared/pagina-herramienta';
 import { ResultListComponent } from '../../../shared/result-list/result-list.component';
 import { ToolControlsComponent } from '../../../shared/tool-controls/tool-controls.component';
 import { ToolPageComponent } from '../../../shared/tool-page/tool-page.component';
-import { avisoError, avisoExito, mensajeDeError } from '../../../shared/notify';
+import { avisoError, avisoExito, avisoFallo, mensajeDeError } from '../../../shared/notify';
 import { COLOCACION_INICIAL, Colocacion } from '../../../shared/firma/colocacion';
 import { LienzoFirmaComponent } from '../../../shared/firma/lienzo-firma.component';
 import { PizarraComponent } from '../../../shared/firma/pizarra.component';
@@ -354,7 +354,7 @@ export class FirmarCertificadoComponent extends PaginaHerramienta implements OnD
       },
       error: err => {
         this.comprobando = false;
-        avisoError(mensajeDeError(err, 'No se ha podido abrir el certificado.'));
+        avisoFallo(err, 'No se ha podido abrir el certificado.');
       },
     });
   }
@@ -415,7 +415,7 @@ export class FirmarCertificadoComponent extends PaginaHerramienta implements OnD
           return;
         }
         this.dibujandoSello = false;
-        avisoError(mensajeDeError(err, 'No se ha podido dibujar el sello.'));
+        avisoFallo(err, 'No se ha podido dibujar el sello.');
       },
     });
   }

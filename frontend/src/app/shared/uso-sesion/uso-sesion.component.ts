@@ -7,7 +7,7 @@ import { filter } from 'rxjs';
 
 import { EscritorioService } from '../../core/escritorio.service';
 import { UsoService } from '../../core/uso.service';
-import { avisoError, avisoExito, mensajeDeError } from '../notify';
+import { avisoExito, avisoFallo } from '../notify';
 import { PesoPipe } from '../peso.pipe';
 import { NivelDeUso, duracionDelPlazo, horaDeBorrado, nivelDeUso, porcentajeDeUso } from '../uso';
 
@@ -88,7 +88,7 @@ export class UsoSesionComponent implements OnInit {
       },
       error: err => {
         this.vaciando = false;
-        avisoError(mensajeDeError(err, 'No se han podido borrar los archivos.'));
+        avisoFallo(err, 'No se han podido borrar los archivos.');
       },
     });
   }

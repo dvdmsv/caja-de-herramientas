@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        Cierres.vigilar(this);
         prepararCacheDeProceso(getCacheDir());
         registerPlugin(DocumentosPlugin.class);
         registerPlugin(CertificadosPlugin.class);

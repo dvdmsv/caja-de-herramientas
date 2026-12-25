@@ -12,7 +12,7 @@ import { UsarEnComponent } from '../usar-en/usar-en.component';
 import { VistaPreviaComponent } from '../vista-previa/vista-previa.component';
 import { tipoDeVistaPrevia } from '../tipos-archivo';
 import { porcentajeAhorro, sinAhorro } from '../ahorro';
-import { avisoError, avisoExito, mensajeDeError } from '../notify';
+import { avisoError, avisoExito, avisoFallo, mensajeDeError } from '../notify';
 import { admiteDestinoDeCarpetaWeb, guardarTodosEnWeb } from '../carpetas-web';
 
 /**
@@ -129,7 +129,7 @@ export class ResultListComponent implements OnChanges {
       },
       error: err => {
         this.guardando = false;
-        avisoError(mensajeDeError(err, 'No se ha podido cambiar el nombre.'));
+        avisoFallo(err, 'No se ha podido cambiar el nombre.');
       },
     });
   }
@@ -138,7 +138,7 @@ export class ResultListComponent implements OnChanges {
 
   descargar(archivo: ArchivoServidor): void {
     this.api.descargar(archivo).subscribe({
-      error: err => avisoError(mensajeDeError(err, 'No se ha podido descargar el archivo.')),
+      error: err => avisoFallo(err, 'No se ha podido descargar el archivo.'),
     });
   }
 
@@ -153,7 +153,7 @@ export class ResultListComponent implements OnChanges {
         import('../../core/local/android'), firstValueFrom(this.api.contenido(archivo))]);
       await compartirEnAndroid(contenido, archivo.name);
     } catch (err) {
-      avisoError(mensajeDeError(err, 'No se ha podido compartir el archivo.'));
+      avisoFallo(err, 'No se ha podido compartir el archivo.');
     } finally {
       this.compartiendo = false;
     }
@@ -170,7 +170,7 @@ export class ResultListComponent implements OnChanges {
       },
       error: err => {
         this.empaquetando = false;
-        avisoError(mensajeDeError(err, 'No se ha podido preparar el ZIP.'));
+        avisoFallo(err, 'No se ha podido preparar el ZIP.');
       },
     });
   }

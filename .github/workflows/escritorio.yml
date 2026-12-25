@@ -411,6 +411,8 @@ jobs:
           if ($r.menu.error) { $fallos += "menu_contextual: $($r.menu.error)" }
           if ($r.actualizacion.error) { $fallos += "actualizacion_pendiente: $($r.actualizacion.error)" }
           if ($r.ajustes.error -or -not $r.ajustes.ok.ajustes.avisos) { $fallos += "leer_ajustes: $($r.ajustes | ConvertTo-Json -Compress -Depth 5)" }
+          if ($r.soporte.error -or $r.soporte.ok[0] -notmatch '^Sistema: Windows') { $fallos += "informacion_de_soporte: $($r.soporte | ConvertTo-Json -Compress)" }
+          if ($r.cierre.error -or $r.cierre.ok -or $r.fallos) { $fallos += "cierre_inesperado en el primer arranque: $($r.cierre | ConvertTo-Json -Compress) $($r.fallos)" }
           if ($r.enlaceCancelado -ne $false) { $fallos += "un script cancela los enlaces externos: $($r.enlaceCancelado)" }
           if ($fallos) { throw ("El puente con Tauri no funciona:`n - " + ($fallos -join "`n - ")) }
           'El puente con Tauri funciona: la página llega a los comandos de la aplicación.'
@@ -421,6 +423,24 @@ jobs:
           $vivo = Get-Process merge-pdf-backend -ErrorAction SilentlyContinue
           if ($vivo) { throw 'El backend sigue vivo después de matar la aplicación.' }
           'El backend ha muerto con la aplicación.'
+
+          # Ese cierre de golpe tiene que salir en el informe al volver a abrir
+          # (src-tauri/src/cierres.rs), y cerrar con normalidad quita la marca.
+          $marca = "$env:LOCALAPPDATA\merge-pdf\en-marcha.txt"
+          if (-not (Test-Path $marca)) { throw 'La aplicación no ha dejado su marca de arranque.' }
+          $env:CAJA_AUTOPRUEBA = "$env:RUNNER_TEMP\autoprueba-cierre.json"
+          $app = Start-Process $exe.FullName -PassThru
+          foreach ($i in 1..120) { if (Test-Path $env:CAJA_AUTOPRUEBA) { break }; Start-Sleep 1 }
+          $tras = Get-Content $env:CAJA_AUTOPRUEBA -Raw -ErrorAction Stop | ConvertFrom-Json
+          if ($tras.fallos -notmatch '"cierre":"aplicacion"') { throw "No se ha apuntado el cierre inesperado: $($tras.fallos)" }
+          [void] $app.CloseMainWindow()
+          if (-not $app.WaitForExit(20000)) { throw 'La aplicación no se cierra con normalidad.' }
+          if (Test-Path $marca) { throw 'Al cerrar con normalidad queda la marca de arranque.' }
+          'Un cierre de golpe se apunta en el informe y uno normal no deja marca.'
+          foreach ($i in 1..30) {
+            if (-not (Get-Process merge-pdf-backend -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Seconds 1
+          }
 
           # Una pasada sobre el binario que dejó el instalador, con datos aislados.
           $datosParidad = "$env:RUNNER_TEMP\paridad-instalada"
