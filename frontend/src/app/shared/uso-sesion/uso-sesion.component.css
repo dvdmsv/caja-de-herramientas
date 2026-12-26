@@ -33,8 +33,7 @@
   line-height: 1;
 }
 
-/* Entera en una línea: con la barra justa (992–1199 px, el contenedor mide
-   960) se partía en «0 B / 20» y «GB». */
+/* Entera en una línea: con la barra justa se partía en «0 B / 20» y «GB». */
 .uso__cifras {
   white-space: nowrap;
 }
@@ -103,6 +102,30 @@
 
 .progress {
   height: 0.4rem;
+}
+
+/*
+ * Barra horizontal pero contenedor de 960 px (992–1199): con favoritas, bóveda,
+ * «Trabajos» y, en Windows, «Nueva ventana», las cifras no caben y la barra se
+ * salía por la derecha. Se queda en icono, como en móvil; las cifras siguen en
+ * el título y en el panel.
+ */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .uso__boton {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.3rem;
+    min-width: 2.75rem;
+    padding: 0 0.25rem;
+  }
+
+  .uso__cifras {
+    display: none;
+  }
+
+  .uso__barra {
+    width: 1.6rem;
+  }
 }
 
 /*

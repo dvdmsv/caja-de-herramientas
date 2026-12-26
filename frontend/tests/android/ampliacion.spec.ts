@@ -28,6 +28,29 @@ for (const ancho of [320, 360, 412]) {
   });
 }
 
+for (const ancho of [992, 1024, 1199]) {
+  test(`la barra superior con el menú a la vista no se sale a ${ancho} px`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 700 });
+    await page.addInitScript(() => localStorage.setItem('favoritos', JSON.stringify(['unir-pdf'])));
+    // «Documentos» activa va en negrita, y es la sección más ancha.
+    await page.goto('/herramientas/markdown-a-pdf');
+    await expect(page.locator('app-tool-page h1')).toBeVisible();
+    await expect(page.locator('.seccion__estrella')).toBeVisible();
+    await expect(page.locator('.uso__boton')).toBeVisible();
+    // El peor caso es Windows: Trabajos, Bóveda, Ajustes, Nueva ventana y Tema.
+    const sobra = await page.evaluate(() => {
+      const barra = document.querySelector('.barra-iconos')!;
+      const icono = barra.querySelector('.boton-tema')!;
+      while (barra.querySelectorAll('.boton-tema').length < 5) icono.before(icono.cloneNode(true));
+      const marco = document.querySelector('nav.navbar > .container')!;
+      return barra.getBoundingClientRect().right
+        - (marco.getBoundingClientRect().right - parseFloat(getComputedStyle(marco).paddingRight));
+    });
+    expect(sobra).toBeLessThanOrEqual(0.5);
+    expect((await medir(page)).lateral).toBeLessThanOrEqual(0);
+  });
+}
+
 test('con zoom al 400 % las barras no se quedan fijas tapando la página', async ({ page }) => {
   // 1280 × 1024 al 400 %.
   await page.setViewportSize({ width: 320, height: 256 });
