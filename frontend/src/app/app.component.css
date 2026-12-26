@@ -104,6 +104,14 @@
   }
 }
 
+/* Contenedor de 960 px con el menú a la vista: con todos los iconos y las
+   favoritas faltaban 6 px. Cada botón mide 44 px, así que juntos no se pegan. */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .barra-iconos {
+    gap: 0 !important;
+  }
+}
+
 /*
  * Móvil en vertical (`ESTRECHA` en core/pantalla.ts): la marca, el indicador de
  * espacio, el tema y el menú no cabían en una línea (hacían falta unos 425 px),

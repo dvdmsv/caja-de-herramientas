@@ -157,8 +157,8 @@
 }
 
 /* Barra horizontal pero contenedor de 960 px (992–1199): «Favoritas» se queda
-   en su estrella para que quepan el contador de uso y, en la aplicación, los
-   botones de Ajustes, la bóveda y Nueva ventana. El texto sigue ahí para el
+   en su estrella para que quepan los iconos de la barra (el contador de uso, en
+   uso-sesion.component.css, hace lo mismo). El texto sigue ahí para el
    lector de pantalla, como el `visually-hidden` de Bootstrap. */
 @media (min-width: 992px) and (max-width: 1199.98px) {
   .seccion__titulo--favoritas {
