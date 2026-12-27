@@ -51,7 +51,14 @@ def _poner_fuente(pagina, fuente: fitz.Font) -> str:
     pdf = motor.pdf_document_from_fz_document(pagina.parent.this)
     hoja = motor.pdf_page_from_fz_page(pagina.this)
     recursos = motor.pdf_page_resources(hoja)
-    recursos = motor.pdf_copy_dict(recursos) if motor.pdf_is_dict(recursos) else motor.pdf_new_dict(pdf, 1)
+    # La copia tiene que ser entera. Con `pdf_copy_dict` el diccionario de
+    # imágenes seguía siendo el mismo objeto en todas las páginas que comparten
+    # recursos, y al guardar con `garbage` MuPDF lo renumeraba una vez por cada
+    # una: imágenes perdidas o cambiadas por otra, sin ningún error. Y hay que
+    # resolver antes la referencia, porque de una indirecta sólo copia el número
+    # y se acabaría escribiendo en los recursos compartidos.
+    recursos = (motor.pdf_deep_copy_obj(motor.pdf_resolve_indirect(recursos))
+                if motor.pdf_is_dict(recursos) else motor.pdf_new_dict(pdf, 1))
     fuentes = motor.pdf_dict_gets(recursos, 'Font')
     fuentes = motor.pdf_copy_dict(fuentes) if motor.pdf_is_dict(fuentes) else motor.pdf_new_dict(pdf, 1)
     nombre = 'CajaTexto'
