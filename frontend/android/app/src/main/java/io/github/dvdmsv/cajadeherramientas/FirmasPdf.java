@@ -127,7 +127,7 @@ final class FirmasPdf {
                     || !"DocTimeStamp".equals(ultimo.getCOSObject().getNameAsString(com.tom_roush.pdfbox.cos.COSName.TYPE))) {
                 throw selloIncompleto();
             }
-            TimeStampToken token = new TimeStampToken(new CMSSignedData(ultimo.getContents(bytes)));
+            TimeStampToken token = new TimeStampToken(new CMSSignedData(leerContenidoCms(ultimo.getContents(bytes))));
             Collection<X509CertificateHolder> certificados = token.getCertificates().getMatches(token.getSID());
             if (certificados.isEmpty()) throw selloIncompleto();
             SignerInformationVerifier verificador = new JcaSimpleSignerInfoVerifierBuilder().setProvider(BC)
@@ -189,6 +189,19 @@ final class FirmasPdf {
                 java.security.MessageDigest.getInstance("SHA-1").digest(der));
     }
 
+    /** Lee el ContentInfo de /Contents: en PDF suele llevar relleno de ceros hasta el hueco reservado. */
+    static org.bouncycastle.asn1.cms.ContentInfo leerContenidoCms(byte[] contents) throws IOException {
+        try (org.bouncycastle.asn1.ASN1InputStream entrada = new org.bouncycastle.asn1.ASN1InputStream(contents)) {
+            org.bouncycastle.asn1.ASN1Primitive objeto = entrada.readObject();
+            if (objeto == null) throw new IOException("No content found.");
+            int b;
+            while ((b = entrada.read()) != -1) {
+                if (b != 0) throw new IOException("Datos inesperados tras la firma CMS.");
+            }
+            return org.bouncycastle.asn1.cms.ContentInfo.getInstance(objeto);
+        }
+    }
+
     private static String cobertura(byte[] bytes, int[] rango) {
         int fin = rango[2] + rango[3];
         boolean gap = rango[2] - rango[1] >= 2 && bytes[rango[1]] == '<' && bytes[rango[2] - 1] == '>';
@@ -215,7 +228,8 @@ final class FirmasPdf {
         try {
             int[] range = rangoValido(sig, bytes.length);
             byte[] contents=sig.getContents(bytes),signed=sig.getSignedContent(bytes);
-            CMSSignedData cms=sello?new CMSSignedData(contents):new CMSSignedData(new CMSProcessableByteArray(signed),contents);
+            org.bouncycastle.asn1.cms.ContentInfo info = leerContenidoCms(contents);
+            CMSSignedData cms=sello?new CMSSignedData(info):new CMSSignedData(new CMSProcessableByteArray(signed),info);
             Collection<SignerInformation> signers=cms.getSignerInfos().getSigners();
             if(signers.size()!=1)throw new IOException("El contenedor debe identificar un firmante.");
             SignerInformation signer=signers.iterator().next();

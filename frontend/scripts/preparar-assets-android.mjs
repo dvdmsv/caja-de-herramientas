@@ -34,7 +34,7 @@ for (const nombre of piezas) {
   avisos.push(`\n${nombre} ${paquete.version}\n`);
   for (const archivo of archivos) avisos.push(await readFile(join(raiz, archivo.name), 'utf8'));
 }
-avisos.push('Bouncy Castle bcprov/bcpkix/bcutil 1.79 (componentes Android)');
+avisos.push('Bouncy Castle bcprov/bcpkix/bcutil 1.87 (componentes Android)');
 avisos.push(await readFile('src/assets/legal/BOUNCY-CASTLE.txt', 'utf8'));
 avisos.push(await readFile('src/assets/legal/GHOSTSCRIPT.txt', 'utf8'));
 avisos.push(await readFile('src/assets/legal/QPDF.txt', 'utf8'));

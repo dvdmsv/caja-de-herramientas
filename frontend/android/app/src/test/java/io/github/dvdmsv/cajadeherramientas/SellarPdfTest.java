@@ -55,7 +55,7 @@ public class SellarPdfTest {
                 for (PDSignature firma : doc.getSignatureDictionaries()) {
                     assertEquals("ETSI.CAdES.detached", firma.getSubFilter());
                     assertNotNull(firma.getSignDate());
-                    SignerInformation firmante = new CMSSignedData(firma.getContents(bytes)).getSignerInfos().iterator().next();
+                    SignerInformation firmante = new CMSSignedData(FirmasPdf.leerContenidoCms(firma.getContents(bytes))).getSignerInfos().iterator().next();
                     AttributeTable atributos = firmante.getSignedAttributes();
                     assertNotNull(atributos.get(PKCSObjectIdentifiers.id_aa_signingCertificateV2));
                     assertNull(atributos.get(CMSAttributes.signingTime));
