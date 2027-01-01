@@ -38,7 +38,7 @@ def unir_pdf():
                     if isinstance(formulario, pikepdf.Dictionary):
                         # El copiador registra campos página a página. Se une el árbol después de copiar las páginas.
                         del origen.Root['/AcroForm']
-                    salida.add_pages_from(origen, forms='preserve')
+                    salida.add_pages_from(origen, forms='preserve', outlines='ignore')
                     if isinstance(formulario, pikepdf.Dictionary):
                         unir_formulario(salida, origen, formulario, nombres)
                     for n in range(inicio, len(salida.pages)):
@@ -75,7 +75,7 @@ def _copiar_marcador(nodo, origen, salida, paginas):
         # Copiar los atributos de navegación. Una referencia remota conserva
         # intactos el archivo, el destino y su sistema de coordenadas.
         navegacion = pikepdf.Dictionary({k: v for k, v in accion.items() if k != '/Next'})
-        copia.action = navegacion.with_same_owner_as(salida.Root)
+        copia.action = salida.copy_foreign(origen.make_indirect(navegacion))
     copia.children = [_copiar_marcador(hijo, origen, salida, paginas) for hijo in nodo.children]
     return copia
 
